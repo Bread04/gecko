@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field
 import sympy as sp
 
 from .buggy import BUGS, buggy_derivatives, correct_derivative
-from .parse import LOCALS, Line, display_latex, parse_line, x
+from .parse import LOCALS, Line, display_latex, parse_expression, parse_line, strip_comment, x
 
 _POINTS = [0.37, 0.71, 1.13, 1.61, 2.29, 2.83]
 # show the symbol u_p as u' when we render a student's line
@@ -59,6 +59,7 @@ class LineResult:
     mistake: str | None = None  # bug tag
     idea: str | None = None
     site: str | None = None  # the part of the function where the mistake happened
+    segments: list | None = None  # for the first wrong line: which part of the text to circle
 
 
 @dataclass
@@ -73,9 +74,19 @@ class CheckResult:
     idea: str | None = None
     site_latex: str | None = None
     site_info: dict = field(default_factory=dict)
+    carried: list[int] = field(default_factory=list)   # lines that only carry the first slip forward
+    checked: int = 0                                    # how many lines were checked
+    # kept for hints (not sent): what the wrong step was about, and what the student wrote
+    error_target: object = None
+    error_value: object = None
 
     def to_dict(self) -> dict:
+        target, value = self.error_target, self.error_value
+        self.error_target = self.error_value = None
         d = asdict(self)
+        self.error_target, self.error_value = target, value
+        d.pop("error_target", None)
+        d.pop("error_value", None)
         d["site_info"] = {k: (sp.latex(v) if isinstance(v, sp.Basic) else str(v)) for k, v in self.site_info.items()}
         return d
 
@@ -92,6 +103,103 @@ def classify(target: sp.Expr, wrong: sp.Expr):
         if equivalent(wrong, buggy):
             return tag, site
     return None, None
+
+
+def _pieces(raw: str) -> list[tuple[int, int]]:
+    """(start, end) of each piece of a line between '=' signs (comment removed)."""
+    body = strip_comment(raw)
+    spans, start = [], 0
+    for j, ch in enumerate(body):
+        if ch == "=":
+            spans.append((start, j))
+            start = j + 1
+    spans.append((start, len(body)))
+    return spans
+
+
+def _terms(text: str) -> list[tuple[int, int]]:
+    """Spans of the top-level + / - terms in text (signs stay with their term)."""
+    spans, depth, start = [], 0, 0
+    for j, ch in enumerate(text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch in "+-" and depth == 0 and j > 0:
+            prev = text[:j].rstrip()
+            if prev and prev[-1] not in "^*/(+-eE":
+                spans.append((start, j))
+                start = j
+    spans.append((start, len(text)))
+    return [(a, b) for a, b in spans if text[a:b].strip()]
+
+
+def wrong_segments(raw: str, part_index: int, expected, subs: dict) -> list[dict]:
+    """Split a wrong line into pieces of text, marking the ones to circle.
+
+    Each item is {"text": ..., "mark": None | "wrong" | "missing"}. Joined
+    together, the texts give back the line (without its margin comment).
+    """
+    body = strip_comment(raw)
+    pieces = _pieces(raw)
+    if part_index is None:
+        return [{"text": body, "mark": None}]
+    # piece 0 is the left-hand side when the line has an "=" (e.g. "dy/dx")
+    has_lhs = len(pieces) > 1 and body[: pieces[0][1]].strip() != ""
+    k = part_index + (1 if has_lhs else 0)
+    k = min(k, len(pieces) - 1)
+    a, b = pieces[k]
+    piece = body[a:b]
+    lead = len(piece) - len(piece.lstrip())
+    trail = len(piece.rstrip())
+    core_a, core_b = a + lead, a + trail
+    before, after = body[:core_a], body[core_b:]
+    core = body[core_a:core_b]
+
+    marks: list[tuple[int, int, str | None]] = []
+    if expected is not None:
+        want = list(sp.Add.make_args(expected))
+        terms = _terms(core)
+        matched_terms = set()
+        for (ta, tb) in terms:
+            txt = core[ta:tb].strip()
+            ok = False
+            try:
+                val = _sub(parse_expression(txt.lstrip("+")), subs)
+                for wi, w in enumerate(want):
+                    if wi not in matched_terms and equivalent(val, w):
+                        matched_terms.add(wi)
+                        ok = True
+                        break
+            except Exception:
+                ok = False
+            marks.append((ta, tb, None if ok else "wrong"))
+        if all(m[2] is None for m in marks) and (len(terms) > 1 or len(want) > len(terms)):
+            segs = [{"text": before, "mark": None}, {"text": core, "mark": None},
+                    {"text": "", "mark": "missing"}, {"text": after, "mark": None}]
+            return [s for s in segs if s["text"] or s["mark"]]
+        if all(m[2] == "wrong" for m in marks) or len(terms) <= 1:
+            marks = [(0, len(core), "wrong")]
+    else:
+        marks = [(0, len(core), "wrong")]
+
+    segs = [{"text": before, "mark": None}]
+    pos = 0
+    for ta, tb, mark in marks:
+        if ta > pos:
+            segs.append({"text": core[pos:ta], "mark": None})
+        piece_txt = core[ta:tb]
+        # keep a leading sign/space outside the ring
+        strip_n = len(piece_txt) - len(piece_txt.lstrip(" +"))
+        if mark and strip_n:
+            segs.append({"text": piece_txt[:strip_n], "mark": None})
+            piece_txt = piece_txt[strip_n:]
+        segs.append({"text": piece_txt, "mark": mark})
+        pos = tb
+    if pos < len(core):
+        segs.append({"text": core[pos:], "mark": None})
+    segs.append({"text": after, "mark": None})
+    return [s for s in segs if s["text"] or s["mark"]]
 
 
 def check(f: sp.Expr, raw_lines: list[str]) -> CheckResult:
@@ -142,9 +250,11 @@ def check(f: sp.Expr, raw_lines: list[str]) -> CheckResult:
             elif first_error is None:
                 tag, site = classify(named[name], claim)
                 first_error = i
-                error_info = {"tag": tag, "site": site, "part": named[name]}
-                results.append(LineResult(i, raw, kind, "error", "This is the first step that doesn't check out.", latex,
-                                          tag, BUGS[tag]["idea"] if tag else None, sp.latex(site.node) if site else sp.latex(named[name])))
+                error_info = {"tag": tag, "site": site, "part": named[name], "target": named[name], "value": claim}
+                lr = LineResult(i, raw, kind, "error", "This is the first step that doesn't check out.", latex,
+                                tag, BUGS[tag]["idea"] if tag else None, sp.latex(site.node) if site else sp.latex(named[name]))
+                lr.segments = wrong_segments(raw, len(line.parts) - 1, None, {})
+                results.append(lr)
             else:
                 results.append(LineResult(i, raw, kind, "error", "This step doesn't check out either.", latex))
             last_kind = None
@@ -153,8 +263,10 @@ def check(f: sp.Expr, raw_lines: list[str]) -> CheckResult:
         # function or derivative lines: every part after = must hold
         expected = f if kind == "function" else truth
         status, message, tag, site = "ok", "", None, None
-        for part in line.parts:
+        bad_part, bad_value = None, None
+        for p_index, part in enumerate(line.parts):
             student = _sub(part, {**named, **claimed})
+            bad_part, bad_value = p_index, student
             if equivalent(student, expected):
                 continue
             with_true = _sub(part, {**named, **true_d})
@@ -173,20 +285,28 @@ def check(f: sp.Expr, raw_lines: list[str]) -> CheckResult:
             break
         if kind == "derivative" and status in ("ok", "carried"):
             prev_value = _sub(line.parts[-1], {**named, **claimed})
+        segments = None
         if status == "error" and first_error is None:
             first_error = i
-            error_info = {"tag": tag, "site": site, "part": f}
+            error_info = {"tag": tag, "site": site, "part": f,
+                          "target": f if kind == "derivative" else None, "value": bad_value}
             prev_value = _sub(line.parts[-1], {**named, **claimed})
+            segments = wrong_segments(raw, bad_part, expected, {**named, **claimed})
         if status == "ok":
             message = "Correct." if kind == "derivative" else "Matches the question."
             if kind == "derivative":
                 saw_correct_derivative = True
         idea = BUGS[tag]["idea"] if tag else None
-        results.append(LineResult(i, raw, kind, status, message, latex, tag, idea,
-                                  sp.latex(site.node) if site else None))
+        lr = LineResult(i, raw, kind, status, message, latex, tag, idea, sp.latex(site.node) if site else None)
+        lr.segments = segments
+        results.append(lr)
         last_kind = kind
 
     res = CheckResult(sp.sstr(f), sp.latex(f), "empty", "", results)
+    res.carried = [r.index for r in results if r.status == "carried"]
+    res.checked = len([r for r in results if r.status in ("ok", "error", "carried", "given")])
+    res.error_target = error_info.get("target")
+    res.error_value = error_info.get("value")
     if not [r for r in results if r.status not in ("blank",)]:
         res.summary = "Write your working one step per line, then check."
         return res

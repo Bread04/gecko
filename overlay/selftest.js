@@ -1,78 +1,49 @@
-// Run with GUIDEAI_SELFTEST=1: drives the real windows and saves screenshots
+// Run with GUIDEAI_SELFTEST=1 and GUIDEAI_DEMO_TRANSCRIPT=<file>: opens a stand-in
+// PDF reader with handwritten working, writes a matching "screen reading" (what
+// Claude would return) to that file, presses the shortcut, and saves screenshots
 // to ./selftest-out. Used to check the app before shipping. Not part of the product.
-const { BrowserWindow, ipcMain } = require("electron");
+const { BrowserWindow, screen } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
 const OUT = path.join(__dirname, "selftest-out");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const ENGINE = process.env.GUIDEAI_URL || "http://localhost:8787";
 
-async function drive(win, js) { return win.webContents.executeJavaScript(js, true); }
-async function shot(win, name) {
-  const img = await win.capturePage();
-  fs.writeFileSync(path.join(OUT, name), img.toPNG());
-  return img.getSize();
-}
-
-const fill = (problemIndex, working) => `
-  (async () => {
-    const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    for (let i = 0; i < 40 && !document.querySelector('#problemList li'); i++) await wait(100);
-    const items = document.querySelectorAll('#problemList li button');
-    if (items[${problemIndex}]) items[${problemIndex}].click();
-    else { document.getElementById('ownInput').value = 'y = x^2 sin(3x)'; document.getElementById('ownBtn').click(); }
-    document.getElementById('working').value = ${JSON.stringify(working)};
-    document.querySelector('.confidence button[data-c="sure"]').click();
-    document.getElementById('checkBtn').click();
-    await wait(800);
-    return document.getElementById('summary').textContent;
-  })()`;
-const hints = (n) => `
-  (async () => {
-    const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    for (let i = 0; i < ${n}; i++) { document.getElementById('hintBtn').click(); await wait(600); }
-    return [...document.querySelectorAll('.hint')].map(h => h.innerText.replace(/\\s+/g, ' ')).join(' || ');
-  })()`;
-
-module.exports = async function selftest(app, buddy, pointer) {
+module.exports = async function selftest(app, layer, captureAndCheck) {
   fs.mkdirSync(OUT, { recursive: true });
   const report = {};
   try {
-    // 1. full web app
-    const web = new BrowserWindow({ width: 1280, height: 900, show: true, webPreferences: { contextIsolation: true } });
-    await web.loadURL(ENGINE + "/");
+    const d = screen.getPrimaryDisplay();
+    const reader = new BrowserWindow({ x: 40, y: 30, width: 900, height: 820, show: true, webPreferences: { contextIsolation: true } });
+    await reader.loadFile(path.join(__dirname, "selftest-notes.html"));
+    await wait(1200);
+    const rects = await reader.webContents.executeJavaScript(
+      `[...document.querySelectorAll('.ink span')].map(s => { const r = s.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, s.textContent]; })`);
+    const cb = reader.getContentBounds();
+    const lines = rects.map(([l, t, r, b, text]) => ({
+      text: text.replace(/²/g, "^2").replace(/′/g, "'"),
+      box: [(cb.x + l) / d.bounds.width, (cb.y + t) / d.bounds.height, (cb.x + r) / d.bounds.width, (cb.y + b) / d.bounds.height],
+    }));
+    fs.writeFileSync(process.env.GUIDEAI_DEMO_TRANSCRIPT, JSON.stringify({ problem: "y = x^2 sin(3x)", lines }));
+    report.lines = lines.map((l) => l.text);
+    report.reader_bounds = cb;
+    report.display = d.bounds;
+
     await wait(1500);
-    report.web_summary = await drive(web, fill(1, "u = x^2\nv = sin(3x)\nu' = 2x\nv' = cos(3x)\ndy/dx = u'v + uv'"));
-    report.web_hints = await drive(web, hints(3));
-    await wait(600);
-    report.web_size = await shot(web, "web-error-hints.png");
-    await drive(web, `document.getElementById('working').value = "u = x^2\\nv = sin(3x)\\nu' = 2x\\nv' = 3cos(3x)\\ndy/dx = u'v + uv'\\n= 2x sin(3x) + 3x^2 cos(3x)"; document.getElementById('checkBtn').click();`);
-    await wait(900);
-    report.web_fixed = await drive(web, "document.getElementById('summary').textContent");
-    await shot(web, "web-solved.png");
-
-    // 2. overlay buddy panel
-    await wait(500);
-    buddy.showInactive();
-    report.overlay_bridge = await drive(buddy, "typeof window.guideai + ' / capture button hidden: ' + document.getElementById('captureBtn').hidden");
-    report.overlay_summary = await drive(buddy, fill(-1, "dy/dx = 2x sin(3x) + x^2 cos(3x)"));
-    report.overlay_hints = await drive(buddy, hints(2));
-    await wait(600);
-    report.overlay_size = await shot(buddy, "overlay-buddy.png");
-
-    // 3. pointer ring
-    ipcMain.emit("point", {}, [0.30, 0.42, 0.62, 0.48]);
-    await wait(700);
-    report.pointer_visible = pointer.isVisible();
-    await shot(pointer, "pointer-ring.png");
-
-    // 4. screen capture path (transcription needs an API key; without one we expect a clear message)
-    await drive(buddy, "document.getElementById('captureBtn').click()");
+    await captureAndCheck();
     await wait(2500);
-    report.capture_status = await drive(buddy, "document.getElementById('status').textContent");
+    report.status_after_check = await layer.webContents.executeJavaScript("document.getElementById('status').textContent");
+    report.marks = await layer.webContents.executeJavaScript(
+      "({ticks: document.querySelectorAll('.g-tick').length, bang: document.querySelectorAll('.g-bang').length, ring: document.querySelectorAll('.g-ring').length, bubble: document.querySelector('.g-bubble .g-text')?.textContent})");
+    fs.writeFileSync(path.join(OUT, "reader.png"), (await reader.capturePage()).toPNG());
+    fs.writeFileSync(path.join(OUT, "layer-nudge.png"), (await layer.capturePage()).toPNG());
+
+    await layer.webContents.executeJavaScript("document.querySelectorAll('.g-bubble .g-btn')[1].click()");
+    await wait(1500);
+    report.hint_title = await layer.webContents.executeJavaScript("document.querySelector('.g-hint .title')?.textContent");
+    fs.writeFileSync(path.join(OUT, "layer-hint.png"), (await layer.capturePage()).toPNG());
   } catch (e) {
-    report.error = String(e && e.stack || e);
+    report.error = String((e && e.stack) || e);
   }
   fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify(report, null, 2));
   app.isQuitting = true;

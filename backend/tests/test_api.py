@@ -15,6 +15,7 @@ def test_full_loop():
             "session": "s1", "problem_id": "p02", "confidence": "sure"}
     r = client.post("/api/check", json=work).json()
     assert r["status"] == "error" and r["misconception_flag"] is True
+    assert r["nudge"]["text"].startswith("Line 1:") and r["lines"][0]["segments"]
     h = client.post("/api/hint", json={**work, "level": 1}).json()
     assert h["level"] == 1 and h["line"] == 0
     work["lines"] = ["dy/dx = 2x sin(3x) + 3x^2 cos(3x)"]
@@ -30,5 +31,7 @@ def test_bad_question_gives_clear_message():
 
 def test_pages_and_bank():
     assert client.get("/").status_code == 200
+    assert client.get("/overlay").status_code == 200
+    assert len(client.get("/api/graph", params={"problem": "y = x^2 sin(3x)"}).json()["x"]) > 100
     assert client.get("/vendor/katex/katex.min.js").status_code == 200
     assert len(client.get("/api/problems").json()) == 15

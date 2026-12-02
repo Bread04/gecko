@@ -117,8 +117,16 @@ _DEFINE_LHS = re.compile(rf"^([{_PART_LETTERS}])$")
 _DEFDERIV_LHS = re.compile(rf"^(?:([{_PART_LETTERS}])'|d([{_PART_LETTERS}])/dx)$")
 
 
+def strip_comment(raw: str) -> str:
+    """Drop a margin note such as '<- no current in R2!' from a line."""
+    for mark in ("←", "<-", "//"):
+        if mark in raw:
+            raw = raw.split(mark, 1)[0]
+    return raw
+
+
 def parse_line(raw: str) -> Line:
-    text = clean(raw)
+    text = clean(strip_comment(raw))
     if not text:
         return Line(raw, "blank")
     pieces = [p.strip() for p in text.split("=")]

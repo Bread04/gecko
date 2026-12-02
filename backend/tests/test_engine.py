@@ -9,7 +9,7 @@ import sympy as sp
 from guideai.ai import parse_reply
 from guideai.buggy import correct_derivative
 from guideai.checker import check, equivalent
-from guideai.hints import forbidden_answers, hint, leaks
+from guideai.hints import forbidden_answers, hint, leaks, nudge
 from guideai.parse import parse_expression, parse_function, x
 from guideai.problems import FAMILIES, bank, similar
 
@@ -79,6 +79,9 @@ def test_no_hint_ever_leaks_the_answer(question, working):
     for level in range(1, 6):
         h = hint(f, r, level)
         assert not leaks(h["text"], bad), (level, h["text"])
+        for c in h.get("choices", []):
+            assert not leaks(c["label"] + " " + c["feedback"], bad)
+    assert not leaks(nudge(r)["text"], bad)
 
 
 def test_guard_catches_a_leak():
@@ -88,12 +91,43 @@ def test_guard_catches_a_leak():
     assert not leaks(r"Compare with \(\cos(5x)\).", forbidden_answers(f, r))
 
 
-def test_hint_ladder_points_at_first_error():
+def test_hint_ladder_follows_the_design_order():
     f = parse_function("y = x^2 sin(3x)")
-    r = check(f, ["u = x^2", "v = sin(3x)", "u' = 2x", "v' = cos(3x)"])
-    assert "line 4" in hint(f, r, 1)["text"]
+    r = check(f, ["u = x^2", "v = sin(3x)", "u' = 2x", "v' = cos(3x)", "dy/dx = u'v + uv'"])
+    n = nudge(r)
+    assert n["text"].startswith("Line 4:") and "carries this slip forward" in n["sub"]
+    h1 = hint(f, r, 1)
+    assert h1["title"] == "a question" and sum(c["correct"] is True for c in h1["choices"]) == 1
     assert "Chain rule" in hint(f, r, 2)["text"]
-    assert "?" in hint(f, r, 5)["text"]
+    h3 = hint(f, r, 3)
+    assert h3["circle"] and "?" in h3["text"]
+    h4 = hint(f, r, 4)
+    assert len(h4["visual"]["x"]) > 50 and len(h4["visual"]["true_slope"]) == len(h4["visual"]["their_slope"])
+    assert "cos(5x)" in hint(f, r, 5)["text"]
+
+
+def test_ring_lands_on_the_wrong_part():
+    f = parse_function("y = x^2 sin(3x)")
+    segs = check(f, ["dy/dx = 2x sin(3x) + x^2 cos(3x)"]).lines[0].segments
+    assert [s["text"] for s in segs if s["mark"] == "wrong"] == ["x^2 cos(3x)"]
+    assert "".join(s["text"] for s in segs) == "dy/dx = 2x sin(3x) + x^2 cos(3x)"
+    segs = check(f, ["dy/dx = 2x sin(3x)"]).lines[0].segments
+    assert [s["mark"] for s in segs if s["mark"]] == ["missing"]
+    segs = check(f, ["u = x^2", "v = sin(3x)", "v' = cos(3x)  <- check this"]).lines[2].segments
+    assert [s["text"] for s in segs if s["mark"] == "wrong"] == ["cos(3x)"]
+
+
+def test_margin_comments_are_ignored():
+    f = parse_function("y = x^2 sin(3x)")
+    assert check(f, ["dy/dx = 2x sin(3x) + 3x^2 cos(3x)  <- product rule!"]).status == "correct"
+
+
+def test_stuck_at_start_gets_a_shape_question():
+    for text, right in [("y = x^2 sin(3x)", "A product of two parts"), ("y = (x^2+1)/(x-3)", "A fraction"),
+                        ("y = (2x+1)^5", "A function inside a function")]:
+        f = parse_function(text)
+        h = hint(f, check(f, []), 1)
+        assert h["text"].startswith("That's okay") and [c["label"] for c in h["choices"] if c["correct"]] == [right]
 
 
 def test_rule_by_rule_derivative_matches_sympy():

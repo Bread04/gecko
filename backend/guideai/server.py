@@ -6,6 +6,8 @@ Open: http://localhost:8787          (web app)
 """
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -15,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import ai, evidence
 from .checker import check
-from .hints import hint
+from .hints import hint, nudge
 from .parse import ParseError, parse_function
 from .problems import bank, similar
 
@@ -57,6 +59,24 @@ def similar_problem(family: str, avoid: str = ""):
     return similar(family, avoid)
 
 
+@app.get("/api/graph")
+def graph(problem: str):
+    """Points of y = f(x) for the small figure beside the question (the function only, never its slope)."""
+    import math
+    from .parse import x
+    f = _function(problem)
+    xs, ys = [], []
+    for i in range(161):
+        xv = -3 + 6 * i / 160
+        try:
+            v = complex(f.subs(x, xv).evalf())
+        except Exception:
+            continue
+        if abs(v.imag) < 1e-9 and math.isfinite(v.real):
+            xs.append(round(xv, 4)); ys.append(round(v.real, 5))
+    return {"x": xs, "y": ys}
+
+
 @app.post("/api/check")
 def check_work(w: Work):
     f = _function(w.problem)
@@ -66,6 +86,7 @@ def check_work(w: Work):
     out = res.to_dict()
     from .buggy import BUGS
     out["mistake_label"] = BUGS[res.mistake]["label"] if res.mistake else None
+    out["nudge"] = nudge(res)
     # Wrong and sure is the strongest sign of a misconception: say so gently.
     out["misconception_flag"] = bool(res.status == "error" and w.confidence == "sure")
     return out
@@ -86,6 +107,9 @@ async def transcribe(image: UploadFile = File(...)):
     data = await image.read()
     if len(data) > 15 * 1024 * 1024:
         raise HTTPException(413, "That image is too large.")
+    demo = os.environ.get("GUIDEAI_DEMO_TRANSCRIPT")
+    if demo:  # for demos and tests without an API key: a fixed reading of the screen
+        return json.loads(Path(demo).read_text(encoding="utf-8"))
     try:
         return ai.transcribe(data, image.content_type or "image/png")
     except ai.AIUnavailable as exc:
@@ -102,6 +126,11 @@ def evidence_summary(session: str | None = None):
 @app.get("/")
 def index():
     return FileResponse(WEB / "index.html")
+
+
+@app.get("/overlay")
+def overlay_page():
+    return FileResponse(WEB / "overlay.html")
 
 
 app.mount("/", StaticFiles(directory=WEB), name="web")

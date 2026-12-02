@@ -3,80 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GUIDEAi · Differentiation</title>
+<title>Notes · GUIDEAi</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <script defer src="vendor/katex/katex.min.js"></script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="buddy.css">
+<link rel="stylesheet" href="notes.css">
 </head>
 <body>
-<div class="app">
-  <header class="top">
-    <div class="brand"><span class="buddy" aria-hidden="true"></span><strong>GUIDEAi</strong><span class="muted">Differentiation</span></div>
-    <div class="top-actions">
-      <button class="ghost" id="evidenceBtn" title="Your progress">Progress</button>
-      <label class="switch" title="For testing: show what the engine found"><input type="checkbox" id="engineToggle"> Engine details</label>
-    </div>
-  </header>
-
-  <aside class="problems" aria-label="Problems">
-    <h2>Problems</h2>
+<header class="crumbs">
+  <span class="muted">Notes</span><span class="sep">/</span>
+  <button id="crumb" aria-haspopup="true" aria-expanded="false"></button>
+  <div id="menu" class="menu" hidden role="menu">
     <ol id="problemList"></ol>
-    <div class="own">
-      <label for="ownInput">Or your own question</label>
-      <div class="row"><input id="ownInput" placeholder="y = x^2 sin(3x)"><button class="ghost" id="ownBtn">Use</button></div>
+    <form id="ownForm" class="own">
+      <label for="ownInput">Your own question</label>
+      <input id="ownInput" placeholder="y = x^3 cos(2x)" autocomplete="off">
+    </form>
+  </div>
+</header>
+
+<main id="sheet" class="sheet">
+  <section class="question">
+    <div class="q-text">
+      <div class="q-label" id="qLabel">QUESTION 2</div>
+      <p class="q-prompt" id="qPrompt"></p>
     </div>
-  </aside>
+    <figure class="q-figure" id="qFigure" aria-hidden="true"></figure>
+  </section>
 
-  <main class="work">
-    <section class="card question">
-      <div class="label">Differentiate</div>
-      <div id="questionMath" class="question-math"></div>
-      <div class="muted small" id="questionTitle"></div>
-    </section>
+  <ol id="lines" class="lines" aria-label="Your working, one step per line"></ol>
+  <div id="marks" class="marks-layer" aria-live="polite"></div>
+</main>
 
-    <section class="card">
-      <div class="label-row">
-        <label class="label" for="working">Your working — one step per line</label>
-        <div class="row gap">
-          <button class="ghost" id="captureBtn" hidden>Capture screen</button>
-          <label class="ghost file" id="photoLabel">Photo of working<input type="file" id="photoInput" accept="image/*" hidden></label>
-        </div>
-      </div>
-      <textarea id="working" rows="6" spellcheck="false" placeholder="u = x^2
-v = sin(3x)
-u' = 2x
-v' = ...
-dy/dx = ..."></textarea>
-      <div class="confidence" role="radiogroup" aria-label="How sure are you?">
-        <span class="muted small">How sure are you?</span>
-        <button data-c="sure">Sure</button><button data-c="unsure">Unsure</button><button data-c="guess">Guessing</button><button data-c="dont_know">I don't know where to start</button>
-      </div>
-      <div class="row gap actions">
-        <button class="primary" id="checkBtn">Check my working</button>
-        <span class="muted small" id="status"></span>
-      </div>
-    </section>
+<div class="g-pill" id="pill">GUIDEAi marks your lines. It never writes the answer for you.</div>
 
-    <section class="card result" id="resultCard" hidden>
-      <p id="summary" class="summary"></p>
-      <p id="sureNote" class="note" hidden>You felt sure about this step. That's useful to know: this idea is worth a second look.</p>
-      <ol id="lineList" class="lines"></ol>
-      <div id="engine" class="engine" hidden></div>
-      <div class="row gap">
-        <button class="secondary" id="hintBtn">Get a hint</button>
-        <button class="secondary" id="similarBtn" hidden>Try a similar one</button>
-      </div>
-      <div id="hints" class="hints"></div>
-    </section>
-  </main>
-</div>
-
-<dialog id="evidenceDlg">
-  <h2>Your progress</h2>
-  <div id="evidenceBody"></div>
-  <form method="dialog"><button class="secondary">Close</button></form>
-</dialog>
-
-<script src="app.js"></script>
+<script src="buddy.js"></script>
+<script src="notes.js"></script>
 </body>
 </html>
