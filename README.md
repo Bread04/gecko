@@ -27,26 +27,35 @@ You need **Python 3.10+**. The overlay also needs **Node.js 18+**.
 
 | What | Mac / Linux | Windows |
 |---|---|---|
-| Notes view | `./start-web.sh`, then open http://localhost:8787 | double-click `start-web.bat`, then open http://localhost:8787 |
+| Notes view | `./start-web.sh`, then open http://localhost:8787 | double-click `start-web.bat` (it finds Python, including Anaconda, and opens the browser for you) |
 | Overlay | `./start-overlay.sh` | double-click `start-overlay.bat` |
 
 The first start takes a minute or two, because it installs the packages.
 
 ### Reading the screen (overlay only)
 
-The notes view needs no key. To let the overlay read your screen, paste a
-DeepSeek API key into the `.env` file at the repo root (it is git-ignored):
+The notes view needs no key. For the overlay to read your screen, Gecko needs
+**one** AI key: **DeepSeek** or **Anthropic**.
 
-```
-DEEPSEEK_API_KEY=sk-...
-```
+1. In the `backend` folder, copy `.env.example` and rename the copy to `.env`.
+2. Open `.env` in Notepad and paste your key after the `=`:
+   ```
+   DEEPSEEK_API_KEY=sk-...
+   ```
+3. Start Gecko again.
 
-A key set in your terminal (`set DEEPSEEK_API_KEY=...`) also works and wins over `.env`.
+| Key | Model used | Notes |
+|---|---|---|
+| `DEEPSEEK_API_KEY` | `deepseek-flash` | DeepSeek's main model, which reads images. Very cheap. |
+| `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | Used first if both keys are set. |
 
-DeepSeek only *copies* the working (mistakes included) and says where each line
+You can change the model with `GUIDEAI_MODEL`, or choose between two keys with
+`GUIDEAI_PROVIDER=deepseek`. A `.env` at the repo root also works (`backend/.env`
+wins if both set the same key). The `.env` file is never uploaded to GitHub.
+
+The AI only *copies* the working (mistakes included) and says where each line
 sits on screen. **SymPy does all the checking**, so a wrong AI judgement can't
-reach the student. You can change the model with `GUIDEAI_MODEL`
-(default: `deepseek-flash`).
+reach the student.
 
 ## Using the notes view
 
@@ -134,7 +143,7 @@ browser console while you test.
 ## Tests
 
 ```bash
-cd backend && python -m pytest -q        # 50 tests
+cd backend && python -m pytest -q        # 54 tests
 ```
 
 The overlay self-test opens a stand-in PDF reader with handwritten working,

@@ -46,7 +46,7 @@ def _function(problem: str):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "ai": ai.available(), "model": ai.MODEL if ai.available() else None}
+    return {"ok": True, "ai": ai.available(), "provider": ai.provider(), "model": ai.model()}
 
 
 @app.get("/api/problems")
