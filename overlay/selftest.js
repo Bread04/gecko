@@ -1,6 +1,6 @@
 // Run with GUIDEAI_SELFTEST=1 and GUIDEAI_DEMO_TRANSCRIPT=<file>: opens a stand-in
 // PDF reader with handwritten working, writes a matching "screen reading" (what
-// Claude would return) to that file, presses the shortcut, and saves screenshots
+// DeepSeek would return) to that file, presses the shortcut, and saves screenshots
 // to ./selftest-out. Used to check the app before shipping. Not part of the product.
 const { BrowserWindow, screen } = require("electron");
 const fs = require("fs");

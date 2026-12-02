@@ -34,18 +34,19 @@ The first start takes a minute or two, because it installs the packages.
 
 ### Reading the screen (overlay only)
 
-The notes view needs no key. To let the overlay read your screen, set an
-Anthropic API key before you start:
+The notes view needs no key. To let the overlay read your screen, paste a
+DeepSeek API key into the `.env` file at the repo root (it is git-ignored):
 
-```bash
-export ANTHROPIC_API_KEY=sk-ant-...          # Mac / Linux
-set ANTHROPIC_API_KEY=sk-ant-...             # Windows (cmd)
+```
+DEEPSEEK_API_KEY=sk-...
 ```
 
-Claude only *copies* the working (mistakes included) and says where each line
+A key set in your terminal (`set DEEPSEEK_API_KEY=...`) also works and wins over `.env`.
+
+DeepSeek only *copies* the working (mistakes included) and says where each line
 sits on screen. **SymPy does all the checking**, so a wrong AI judgement can't
 reach the student. You can change the model with `GUIDEAI_MODEL`
-(default: `claude-sonnet-5-5`).
+(default: `deepseek-flash`).
 
 ## Using the notes view
 
@@ -159,7 +160,7 @@ backend/guideai/
   buggy.py      rule-by-rule differentiator that can inject one known mistake
   checker.py    first slip, the exact part to circle, carried-forward lines
   hints.py      first nudge, 5-step hint card, step-back choices, visual data, answer guard
-  ai.py         optional: Claude reads a screen capture into lines + positions
+  ai.py         optional: DeepSeek reads a screen capture into lines + positions
   problems.py   starter bank and "similar problem" generator
   evidence.py   session log and KPI summary
   server.py     FastAPI: /api/check, /api/hint, /api/transcribe, /api/graph, /api/evidence
