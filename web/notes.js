@@ -156,7 +156,8 @@
   function rowBox(li) {
     const sheet = $("sheet").getBoundingClientRect(), r = li.getBoundingClientRect();
     const view = li.querySelector(".ink-view"), inp = li.querySelector(".ink-in");
-    const w = view.textContent ? view.getBoundingClientRect().width : measure(inp.value);
+    // the rendered view is hidden (width 0) while its line has focus: measure the typed text instead
+    const w = (view.textContent && view.getBoundingClientRect().width) || measure(inp.value);
     return { top: r.top - sheet.top, left: r.left - sheet.left, textRight: r.left - sheet.left + w, height: r.height };
   }
   const measurer = el("span", "ink-view");
@@ -267,12 +268,16 @@
     const b = rowBox(li);
     dot = el("button", "g-dot"); dot.setAttribute("aria-label", "GUIDEAi");
     // keep clear of every written line, not just this one
-    const right = Math.max(b.textRight, ...rows().filter((r) => r.querySelector(".ink-in").value.trim()).map((r) => rowBox(r).textRight));
+    const written = rows().filter((r) => r.querySelector(".ink-in").value.trim()).map(rowBox);
+    const right = Math.max(b.textRight, ...written.map((w) => w.textRight));
     const x = Math.min(Math.max(right + 80, 360), $("sheet").clientWidth - 460);
-    dot.style.left = `${x}px`; dot.style.top = `${b.top + 40}px`;
+    // long lines leave no room on the right: sit below the writing instead of on top of it
+    let y = b.top + 40;
+    if (x < right + 40) y = Math.max(b.top + b.height, ...written.map((w) => w.top + w.height)) + 28;
+    dot.style.left = `${x}px`; dot.style.top = `${y}px`;
     dot.onclick = () => (bubble ? hideBubble() : state.result?.status === "error" ? showNudge(state.result) : check());
     layer().appendChild(dot);
-    return { x, y: b.top + 40 };
+    return { x, y };
   }
   function showBubbleAt(li, opts) {
     hideBubble();

@@ -95,6 +95,28 @@ def _sub(expr: sp.Expr, values: dict) -> sp.Expr:
     return expr.subs({LOCALS[k]: v for k, v in values.items()}, simultaneous=True)
 
 
+def _with_claimed_parts(f: sp.Expr, named: dict, claimed: dict) -> sp.Expr | None:
+    """dy/dx worked out correctly, but using the student's own (maybe wrong) u', v'.
+
+    A line equal to this skips writing "dy/dx = u'v + uv'" and goes straight to the
+    expanded result, so it only carries a slip in u' or v' forward.
+    """
+    parts = {}
+    g = f
+    for name, value in named.items():
+        if name + "_p" not in claimed:
+            continue
+        placeholder = sp.Function(f"{name}_part")(x)
+        swapped = g.subs(value, placeholder)
+        if swapped != g:
+            parts[name], g = placeholder, swapped
+    if not parts:
+        return None
+    d = sp.diff(g, x)
+    d = d.subs({sp.Derivative(ph, x): claimed[name + "_p"] for name, ph in parts.items()})
+    return d.subs({ph: named[name] for name, ph in parts.items()})
+
+
 def classify(target: sp.Expr, wrong: sp.Expr):
     """Return (tag, site) of the single known mistake that turns target' into wrong."""
     if equivalent(wrong, target):
@@ -270,9 +292,11 @@ def check(f: sp.Expr, raw_lines: list[str]) -> CheckResult:
             if equivalent(student, expected):
                 continue
             with_true = _sub(part, {**named, **true_d})
+            with_claimed = _with_claimed_parts(f, named, claimed) if first_error is not None and kind == "derivative" else None
             if first_error is not None and (
                 (prev_value is not None and equivalent(student, prev_value))
                 or equivalent(with_true, expected)
+                or (with_claimed is not None and equivalent(student, with_claimed))
             ):
                 status, message = "carried", "Follows correctly from your earlier mistake. Fix that one first."
                 continue

@@ -53,6 +53,18 @@ def test_named_parts_and_carried_errors():
     assert r.first_error == 3 and r.mistake == "chain_forgot"
 
 
+def test_slip_in_a_named_part_is_carried_without_the_rule_line():
+    # the student skips "dy/dx = u'v + uv'" and writes the expanded result straight away
+    f = parse_function("y = x^2 sin(3x)")
+    r = check(f, ["u = x^2", "v = sin(3x)", "u' = 2x", "v' = cos(3x)",
+                  "dy/dx = 2x sin(3x) + x^2 cos(3x)", "dy/dx = x(2 sin(3x) + x cos(3x))"])
+    assert [l.status for l in r.lines] == ["given", "given", "ok", "error", "carried", "carried"]
+    assert r.carried == [4, 5]
+    # a line that is wrong for another reason is still an error
+    r = check(f, ["u = x^2", "v = sin(3x)", "u' = 2x", "v' = cos(3x)", "dy/dx = 2x sin(3x) + x^2 sin(3x)"])
+    assert r.lines[-1].status == "error"
+
+
 def test_fixed_working_is_correct():
     f = parse_function("y = x^2 sin(3x)")
     r = check(f, ["u = x^2", "v = sin(3x)", "u' = 2x", "v' = 3cos(3x)", "dy/dx = u'v + uv'"])
