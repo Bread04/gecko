@@ -1,11 +1,15 @@
 """Optional AI layer: read a photo or screenshot of working.
 
-Claude only transcribes. It copies the student's lines exactly, mistakes
+The AI only transcribes. It copies the student's lines exactly, mistakes
 included, and says roughly where each line is on the image (so the overlay
 can point at it). SymPy does all the checking, so a wrong AI judgement can
 never reach the student.
 
-Needs ANTHROPIC_API_KEY. Without it, the app still works with typed working.
+Works with either key (set one):
+  ANTHROPIC_API_KEY  -> Claude (default model claude-sonnet-5-5)
+  DEEPSEEK_API_KEY   -> DeepSeek (default model deepseek-flash, which reads images)
+Keys can also go in backend/.env, one per line: DEEPSEEK_API_KEY=sk-...
+Without a key, the app still works with typed working.
 """
 from __future__ import annotations
 
@@ -13,8 +17,28 @@ import base64
 import json
 import os
 import re
+from pathlib import Path
 
-MODEL = os.environ.get("GUIDEAI_MODEL", "claude-sonnet-5-5")
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "deepseek": "deepseek-flash"}
+DEEPSEEK_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+
+
+def load_env_file(path: Path = ENV_FILE) -> None:
+    """Read KEY=VALUE lines from backend/.env (keys already set in the environment win)."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and value and not os.environ.get(key):
+            os.environ[key] = value
+
+
+load_env_file()
 
 PROMPT = """You are reading a student's calculus working from an image.
 
@@ -38,21 +62,45 @@ class AIUnavailable(RuntimeError):
     pass
 
 
+def provider() -> str | None:
+    """Which AI reads images: set GUIDEAI_PROVIDER to choose, otherwise whichever key is present."""
+    chosen = os.environ.get("GUIDEAI_PROVIDER", "").strip().lower()
+    if chosen in ("anthropic", "deepseek"):
+        key = "ANTHROPIC_API_KEY" if chosen == "anthropic" else "DEEPSEEK_API_KEY"
+        return chosen if os.environ.get(key) else None
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    if os.environ.get("DEEPSEEK_API_KEY"):
+        return "deepseek"
+    return None
+
+
+def model() -> str | None:
+    p = provider()
+    return os.environ.get("GUIDEAI_MODEL") or (DEFAULT_MODELS[p] if p else None)
+
+
 def available() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return provider() is not None
 
 
 def transcribe(image_bytes: bytes, media_type: str = "image/png") -> dict:
-    if not available():
-        raise AIUnavailable("No ANTHROPIC_API_KEY set. Type your working instead, or add a key (see README).")
+    p = provider()
+    if p is None:
+        raise AIUnavailable("No AI key set. Put DEEPSEEK_API_KEY=... or ANTHROPIC_API_KEY=... in backend/.env "
+                            "(see README), or type your working instead.")
+    text = _deepseek(image_bytes, media_type) if p == "deepseek" else _anthropic(image_bytes, media_type)
+    return parse_reply(text)
+
+
+def _anthropic(image_bytes: bytes, media_type: str) -> str:
     try:
         import anthropic
     except ImportError as exc:  # pragma: no cover
         raise AIUnavailable("The anthropic package is not installed.") from exc
-
     client = anthropic.Anthropic()
     msg = client.messages.create(
-        model=MODEL,
+        model=model(),
         max_tokens=1500,
         messages=[{
             "role": "user",
@@ -63,8 +111,38 @@ def transcribe(image_bytes: bytes, media_type: str = "image/png") -> dict:
             ],
         }],
     )
-    text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
-    return parse_reply(text)
+    return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+
+
+def _deepseek(image_bytes: bytes, media_type: str) -> str:
+    """DeepSeek's OpenAI-compatible chat completions, with the image as a base64 data URL."""
+    import httpx
+
+    data_url = f"data:{media_type};base64,{base64.b64encode(image_bytes).decode()}"
+    resp = httpx.post(
+        f"{DEEPSEEK_URL.rstrip('/')}/chat/completions",
+        headers={"Authorization": f"Bearer {os.environ['DEEPSEEK_API_KEY']}"},
+        json={
+            "model": model(),
+            "temperature": 0,
+            "max_tokens": 1500,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": PROMPT},
+                    {"type": "image_url", "image_url": {"url": data_url, "detail": "original"}},
+                ],
+            }],
+        },
+        timeout=90,
+    )
+    if resp.status_code == 401:
+        raise AIUnavailable("DeepSeek rejected the key. Check DEEPSEEK_API_KEY in backend/.env.")
+    if resp.status_code == 402:
+        raise AIUnavailable("Your DeepSeek account has no balance left. Top it up on platform.deepseek.com.")
+    if resp.status_code >= 400:
+        raise AIUnavailable(f"DeepSeek couldn't read the image (error {resp.status_code}).")
+    return resp.json()["choices"][0]["message"]["content"] or ""
 
 
 def parse_reply(text: str) -> dict:

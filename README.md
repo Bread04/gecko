@@ -34,18 +34,27 @@ The first start takes a minute or two, because it installs the packages.
 
 ### Reading the screen (overlay only)
 
-The notes view needs no key. To let the overlay read your screen, set an
-Anthropic API key before you start:
+The notes view needs no key. For the overlay to read your screen, Gecko needs
+**one** AI key: **DeepSeek** or **Anthropic**.
 
-```bash
-export ANTHROPIC_API_KEY=sk-ant-...          # Mac / Linux
-set ANTHROPIC_API_KEY=sk-ant-...             # Windows (cmd)
-```
+1. In the `backend` folder, copy `.env.example` and rename the copy to `.env`.
+2. Open `.env` in Notepad and paste your key after the `=`:
+   ```
+   DEEPSEEK_API_KEY=sk-...
+   ```
+3. Start Gecko again.
 
-Claude only *copies* the working (mistakes included) and says where each line
+| Key | Model used | Notes |
+|---|---|---|
+| `DEEPSEEK_API_KEY` | `deepseek-flash` | DeepSeek's main model, which reads images. Very cheap. |
+| `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | Used first if both keys are set. |
+
+You can change the model with `GUIDEAI_MODEL`, or choose between two keys with
+`GUIDEAI_PROVIDER=deepseek`. The `.env` file is never uploaded to GitHub.
+
+The AI only *copies* the working (mistakes included) and says where each line
 sits on screen. **SymPy does all the checking**, so a wrong AI judgement can't
-reach the student. You can change the model with `GUIDEAI_MODEL`
-(default: `claude-sonnet-5-5`).
+reach the student.
 
 ## Using the notes view
 
@@ -133,7 +142,7 @@ browser console while you test.
 ## Tests
 
 ```bash
-cd backend && python -m pytest -q        # 50 tests
+cd backend && python -m pytest -q        # 54 tests
 ```
 
 The overlay self-test opens a stand-in PDF reader with handwritten working,
