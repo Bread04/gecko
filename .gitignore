@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+backend/data/
+overlay/node_modules/
+overlay/selftest-out/
+.env
