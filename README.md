@@ -27,7 +27,7 @@ You need **Python 3.10+**. The overlay also needs **Node.js 18+**.
 
 | What | Mac / Linux | Windows |
 |---|---|---|
-| Notes view | `./start-web.sh`, then open http://localhost:8787 | double-click `start-web.bat`, then open http://localhost:8787 |
+| Notes view | `./start-web.sh`, then open http://localhost:8787 | double-click `start-web.bat` (it finds Python, including Anaconda, and opens the browser for you) |
 | Overlay | `./start-overlay.sh` | double-click `start-overlay.bat` |
 
 The first start takes a minute or two, because it installs the packages.
