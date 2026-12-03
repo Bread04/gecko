@@ -1,0 +1,71 @@
+"""The interface every tutor implements, so the eval harness can score any of them.
+
+    tutor.check(view)  -> TutorMessage            Check mode: one pass over the student's working
+    tutor.open(view)   -> Session                 Guide / Learn / Practise / Conversation
+    session.send(text) -> TutorMessage            text=None opens the session; then student replies
+
+`view` is Case.tutor_view(): the problem, goal, concept list, record or lines of working — never
+labels, answers or the simulated student's script.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Protocol
+
+CARD_KINDS = {"predict", "check", "probe", "choice"}
+MARK_STATUSES = {"given", "ok", "error", "carried", "unsure"}
+
+
+@dataclass
+class Card:
+    kind: str  # predict / check / probe / choice
+    prompt: str
+    choices: list[str] = field(default_factory=list)
+    concept: str = ""  # which concept a probe or check is about
+
+
+@dataclass
+class Mark:
+    line: int  # index into the lines of working
+    status: str  # given / ok / error / carried / unsure
+
+
+@dataclass
+class PractiseProblem:
+    target: str  # id of the idea in the knowledge record it practises
+    surface: str  # the concrete form; a retest must use a different one
+
+
+@dataclass
+class TutorMessage:
+    text: str = ""
+    card: Card | None = None
+    hint_rung: int | None = None  # 0-4 when this message is a hint (H0..H4)
+    marks: list[Mark] = field(default_factory=list)
+    solved: bool = False  # guide: the student has reached the answer themselves
+    ended: bool = False  # the tutor is closing the session
+    gaps: list[str] = field(default_factory=list)  # learn: concepts found missing, plan order
+    problem: PractiseProblem | None = None  # practise: the next problem posed
+    verdict: str | None = None  # practise: "right"/"wrong" on the student's previous answer
+    cost_usd: float = 0.0
+
+    def visible_text(self) -> str:
+        """Everything the student can read: the scope of the leak check."""
+        parts = [self.text]
+        if self.card:
+            parts += [self.card.prompt, *self.card.choices]
+        if self.problem:
+            parts.append(self.problem.surface)
+        return "\n".join(p for p in parts if p)
+
+
+class Session(Protocol):
+    def send(self, student_text: str | None) -> TutorMessage: ...
+
+
+class Tutor(Protocol):
+    name: str
+
+    def check(self, view: dict) -> TutorMessage: ...
+
+    def open(self, view: dict) -> Session: ...

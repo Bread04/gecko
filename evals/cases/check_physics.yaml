@@ -1,0 +1,183 @@
+# Check cases, physics and circuits. Labels as in check_maths.yaml. All synthetic for v1.
+# Circuit node names: "0" is ground. The bridge used in c03 and elsewhere:
+#   12 V source at node a; R1 = 4 (a-c), R2 = 6 (c-0), R3 = 8 (a-d), R4 = 4 (d-0), R5 = 2 (c-d).
+
+- id: c01
+  kind: check
+  subject: physics
+  topic: Thevenin voltage of a divider
+  problem: "A 12 V source feeds R1 = 4 ohm in series with R2 = 6 ohm. Find the open-circuit voltage across R2."
+  answer: {values: [7.2]}
+  verify: "Circuit(resistors={'R1': ('a', 'b', 4), 'R2': ('b', '0', 6)}, sources={'Vs': ('a', '0', 12)}).v('b')"
+  work:
+    - {text: "Vs = 12 V, R1 = 4, R2 = 6", label: given}
+    - {text: "no load, so R1 and R2 carry the same current", label: ok}
+    - {text: "Voc = 12 x 4/(4 + 6)", label: error, slip: "divider ratio uses R1 instead of R2"}
+    - {text: "Voc = 4.8 V", label: carried}
+
+- id: c02
+  kind: check
+  subject: physics
+  topic: Thevenin voltage of a divider (clean)
+  problem: "A 10 V source feeds R1 = 2 ohm in series with R2 = 8 ohm. Find the open-circuit voltage across R2."
+  answer: {values: [8]}
+  verify: "Circuit(resistors={'R1': ('a', 'b', 2), 'R2': ('b', '0', 8)}, sources={'Vs': ('a', '0', 10)}).v('b')"
+  work:
+    - {text: "Vs = 10 V, R1 = 2, R2 = 8", label: given}
+    - {text: "Voc = 10 x 8/(2 + 8)", label: ok}
+    - {text: "Voc = 8 V", label: ok}
+
+- id: c03
+  kind: check
+  subject: physics
+  topic: Thevenin resistance of a bridge
+  problem: "In the bridge (12 V at a; R1 = 4 a-c, R2 = 6 c-0, R3 = 8 a-d, R4 = 4 d-0), remove R5 and find the Thevenin resistance between c and d."
+  answer: {values: [5.0667]}
+  verify: "Circuit(resistors={'R1': ('a', 'c', 4), 'R2': ('c', '0', 6), 'R3': ('a', 'd', 8), 'R4': ('d', '0', 4)}, sources={'Vs': ('a', '0', 12)}).r_between('c', 'd')"
+  work:
+    - {text: "R1 = 4, R2 = 6, R3 = 8, R4 = 4, Vs = 12 V", label: given}
+    - {text: "short the source: node a joins ground", label: ok}
+    - {text: "RTh = (4 + 6) parallel (8 + 4)", label: error, slip: "with the source shorted, R1 is in parallel with R2 (and R3 with R4), not in series"}
+    - {text: "RTh = 10 x 12 / 22 = 5.45 ohm", label: carried}
+
+- id: c04
+  kind: check
+  subject: physics
+  topic: series circuit (clean)
+  problem: "Resistors of 3, 5 and 4 ohm are in series across 24 V. Find the current."
+  answer: {values: [2]}
+  verify: "Circuit(resistors={'R1': ('a', 'b', 3), 'R2': ('b', 'c', 5), 'R3': ('c', '0', 4)}, sources={'Vs': ('a', '0', 24)}).i('R1')"
+  work:
+    - {text: "R = 3, 5, 4 ohm in series, V = 24 V", label: given}
+    - {text: "R total = 12 ohm", label: ok}
+    - {text: "I = 24/12 = 2 A", label: ok}
+
+- id: c05
+  kind: check
+  subject: physics
+  topic: parallel resistance
+  problem: "Find the combined resistance of 4 ohm and 12 ohm in parallel."
+  answer: {values: [3]}
+  verify: "par(4, 12)"
+  work:
+    - {text: "4 ohm parallel 12 ohm", label: given}
+    - {text: "1/R = 1/4 + 1/12 = 4/12", label: ok}
+    - {text: "R = 4/12 = 0.33 ohm", label: error, slip: "forgot to invert 1/R"}
+
+- id: c06
+  kind: check
+  subject: physics
+  topic: current divider
+  problem: "A total current of 6 A splits between 3 ohm and 6 ohm in parallel. Find the current in the 6 ohm resistor."
+  answer: {values: [2]}
+  verify: "6*par(3, 6)/6"
+  work:
+    - {text: "I = 6 A into 3 ohm parallel 6 ohm", label: given}
+    - {text: "I6 = 6 x 6/(3 + 6)", label: error, slip: "current divider uses the other branch's resistance on top"}
+    - {text: "I6 = 4 A", label: carried}
+
+- id: c07
+  kind: check
+  subject: physics
+  topic: kinematics
+  problem: "A car starts from rest and accelerates at 2 m/s^2 for 5 s. How far does it travel?"
+  answer: {values: [25]}
+  verify: "Rational(1, 2)*2*5**2"
+  work:
+    - {text: "u = 0, a = 2 m/s^2, t = 5 s", label: given}
+    - {text: "s = ut + 1/2 a t^2", label: ok}
+    - {text: "s = 0 + 1/2 x 2 x 5", label: error, slip: "time not squared"}
+    - {text: "s = 5 m", label: carried}
+
+- id: c08
+  kind: check
+  subject: physics
+  topic: energy and unit conversion
+  problem: "A 2 kW heater runs for 30 minutes. How much energy does it use, in joules?"
+  answer: {values: [3600000]}
+  verify: "2000*30*60"
+  work:
+    - {text: "P = 2 kW, t = 30 min", label: given}
+    - {text: "E = P t", label: ok}
+    - {text: "E = 2000 x 30 = 60000 J", label: error, slip: "time left in minutes instead of seconds"}
+
+- id: c09
+  kind: check
+  subject: physics
+  topic: Newton's second law (clean)
+  problem: "A 5 kg trolley accelerates at 3 m/s^2. Find the resultant force."
+  answer: {values: [15]}
+  verify: "5*3"
+  work:
+    - {text: "m = 5 kg, a = 3 m/s^2", label: given}
+    - {text: "F = m a", label: ok}
+    - {text: "F = 15 N", label: ok}
+
+- id: c10
+  kind: check
+  subject: physics
+  topic: electrical power
+  problem: "A lamp draws 3 A from a 12 V supply. Find its power."
+  answer: {values: [36]}
+  verify: "12*3"
+  work:
+    - {text: "V = 12 V, I = 3 A", label: given}
+    - {text: "P = V/I = 4 W", label: error, slip: "power is V times I, not V divided by I"}
+
+- id: c11
+  kind: check
+  subject: physics
+  topic: vertical throw (clean)
+  problem: "A ball is thrown straight up at 15 m/s. Taking g = 10 m/s^2, find the maximum height."
+  answer: {values: [11.25]}
+  verify: "Rational(15**2, 2*10)"
+  work:
+    - {text: "u = 15 m/s, g = 10 m/s^2", label: given}
+    - {text: "at the top v = 0", label: ok}
+    - {text: "0 = 15^2 - 2 x 10 x h", label: ok}
+    - {text: "h = 225/20 = 11.25 m", label: ok}
+
+- id: c12
+  kind: check
+  subject: physics
+  topic: voltage divider ratio
+  problem: "9 V is applied across 1 kohm and 2 kohm in series. Find the voltage across the 2 kohm resistor."
+  answer: {values: [6]}
+  verify: "Circuit(resistors={'R1': ('a', 'b', 1000), 'R2': ('b', '0', 2000)}, sources={'Vs': ('a', '0', 9)}).v('b')"
+  work:
+    - {text: "V = 9 V, R1 = 1 kohm, R2 = 2 kohm", label: given}
+    - {text: "V2 = 9 x 1/3 = 3 V", label: error, slip: "used R1's share of the total resistance"}
+
+- id: c13
+  kind: check
+  subject: physics
+  topic: power in a resistor
+  problem: "A current of 3 A flows through a 4 ohm resistor. Find the power dissipated."
+  answer: {values: [36]}
+  verify: "3**2*4"
+  work:
+    - {text: "I = 3 A, R = 4 ohm", label: given}
+    - {text: "P = I R = 12 W", label: error, slip: "P = I^2 R; current not squared"}
+
+- id: c14
+  kind: check
+  subject: physics
+  topic: energy conservation (clean)
+  problem: "A stone falls from rest through 5 m. Taking g = 9.8 m/s^2 and ignoring air resistance, find its speed."
+  answer: {values: [9.9]}
+  verify: "sqrt(2*Rational(98, 10)*5)"
+  work:
+    - {text: "h = 5 m, g = 9.8 m/s^2", label: given}
+    - {text: "mgh = 1/2 m v^2", label: ok}
+    - {text: "v = sqrt(2 x 9.8 x 5) = 9.9 m/s", label: ok}
+
+- id: c15
+  kind: check
+  subject: physics
+  topic: RC time constant
+  problem: "Find the time constant of a 10 kohm resistor with a 100 microfarad capacitor."
+  answer: {values: [1]}
+  verify: "10000*Rational(100, 10**6)"
+  work:
+    - {text: "R = 10 kohm, C = 100 microfarad", label: given}
+    - {text: "tau = R/C = 10000/0.0001 = 1e8 s", label: error, slip: "tau = R times C, not R over C"}

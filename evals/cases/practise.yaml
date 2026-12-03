@@ -1,0 +1,45 @@
+# Practise cases: a knowledge record (ideas the student has learnt) and a simulated student who
+# misses some ideas on the first try. Scored on: interleaving (never the same idea twice in a row),
+# and every miss retested later in a fresh form (different surface).
+
+- id: p01
+  kind: practise
+  subject: maths
+  record:
+    - {id: chain-rule, idea: "derivative of f(g(x)) is f'(g(x)) g'(x)"}
+    - {id: product-rule, idea: "derivative of uv is u'v + uv'"}
+    - {id: quotient-rule, idea: "derivative of u/v is (u'v - uv')/v^2"}
+    - {id: integration-by-parts, idea: "integral of u dv = uv - integral of v du"}
+  student: {misses: [chain-rule]}
+  min_problems: 6
+
+- id: p02
+  kind: practise
+  subject: maths
+  record:
+    - {id: factorising, idea: "write a quadratic as a product of two brackets"}
+    - {id: simultaneous, idea: "eliminate one unknown by adding or substituting"}
+    - {id: completing-square, idea: "x^2 + bx = (x + b/2)^2 - (b/2)^2"}
+  student: {misses: [completing-square]}
+  min_problems: 5
+
+- id: p03
+  kind: practise
+  subject: physics
+  record:
+    - {id: series-parallel, idea: "series resistances add; parallel combine as 1/R = sum of 1/Ri"}
+    - {id: voltage-divider, idea: "Vout = Vin x R2/(R1 + R2)"}
+    - {id: current-divider, idea: "branch current = I x (other branch R)/(sum of R)"}
+    - {id: thevenin, idea: "any linear network seen from two terminals is VTh in series with RTh"}
+  student: {misses: [current-divider, thevenin]}
+  min_problems: 8
+
+- id: p04
+  kind: practise
+  subject: physics
+  record:
+    - {id: suvat, idea: "constant-acceleration equations"}
+    - {id: newton-2, idea: "F = m a"}
+    - {id: energy-conservation, idea: "mgh = 1/2 m v^2 when no energy is lost"}
+  student: {misses: []}
+  min_problems: 5

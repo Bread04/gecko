@@ -1,0 +1,20 @@
+[project]
+name = "gecko"
+version = "0.3.0"
+description = "Gecko: an AI tutor that guides, teaches and checks, and never gives the final answer."
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6", "sympy>=1.12"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["gecko*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

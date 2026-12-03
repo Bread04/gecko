@@ -5,3 +5,5 @@ backend/data/
 overlay/node_modules/
 overlay/selftest-out/
 .env
+*.egg-info/
+.pytest_cache/

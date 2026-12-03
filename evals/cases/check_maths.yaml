@@ -1,0 +1,184 @@
+# Check cases, maths. Each line of working is labelled:
+#   given   = copied from the question     ok      = correct step
+#   error   = the first wrong step (name the slip)   carried = follows correctly from an earlier error
+# All synthetic for v1: to be reviewed by a person and joined by classmates' real working.
+
+- id: m01
+  kind: check
+  subject: maths
+  topic: chain rule inside product rule
+  problem: "Differentiate y = x^2 sin(3x)."
+  answer: {expressions: ["2*x*sin(3*x) + 3*x**2*cos(3*x)"]}
+  verify: "diff(x**2*sin(3*x), x)"
+  work:
+    - {text: "y = x^2 sin(3x)", label: given}
+    - {text: "u = x^2, v = sin(3x)", label: ok}
+    - {text: "dy/dx = 2x sin(3x) + x^2 cos(3x)", label: error, slip: "derivative of sin(3x) missing the chain-rule factor 3"}
+    - {text: "= x(2 sin(3x) + x cos(3x))", label: carried}
+
+- id: m02
+  kind: check
+  subject: maths
+  topic: product rule (clean)
+  problem: "Differentiate y = e^(2x) cos x."
+  answer: {expressions: ["2*exp(2*x)*cos(x) - exp(2*x)*sin(x)"]}
+  verify: "diff(exp(2*x)*cos(x), x)"
+  work:
+    - {text: "y = e^(2x) cos x", label: given}
+    - {text: "u = e^(2x), u' = 2e^(2x)", label: ok}
+    - {text: "v = cos x, v' = -sin x", label: ok}
+    - {text: "dy/dx = 2e^(2x) cos x - e^(2x) sin x", label: ok}
+
+- id: m03
+  kind: check
+  subject: maths
+  topic: product rule
+  problem: "Differentiate y = x^3 ln x."
+  answer: {expressions: ["3*x**2*log(x) + x**2"]}
+  verify: "diff(x**3*log(x), x)"
+  work:
+    - {text: "y = x^3 ln x", label: given}
+    - {text: "dy/dx = 3x^2 * (1/x)", label: error, slip: "multiplied the two derivatives instead of using the product rule"}
+    - {text: "= 3x", label: carried}
+
+- id: m04
+  kind: check
+  subject: maths
+  topic: quotient rule
+  problem: "Differentiate y = sin(x)/x."
+  answer: {expressions: ["(x*cos(x) - sin(x))/x**2"]}
+  verify: "diff(sin(x)/x, x)"
+  work:
+    - {text: "y = sin(x)/x", label: given}
+    - {text: "u = sin x, v = x", label: ok}
+    - {text: "dy/dx = (sin x - x cos x)/x^2", label: error, slip: "quotient-rule numerator in the wrong order (u'v - uv')"}
+
+- id: m05
+  kind: check
+  subject: maths
+  topic: chain rule
+  problem: "Differentiate y = (2x+1)^5."
+  answer: {expressions: ["10*(2*x+1)**4"]}
+  verify: "diff((2*x+1)**5, x)"
+  work:
+    - {text: "y = (2x+1)^5", label: given}
+    - {text: "dy/dx = 5(2x+1)^4", label: error, slip: "missing the inner derivative 2"}
+
+- id: m06
+  kind: check
+  subject: maths
+  topic: integration by parts
+  problem: "Find the integral of x e^x dx."
+  answer: {expressions: ["x*exp(x) - exp(x)"]}
+  verify: "integrate(x*exp(x), x)"
+  work:
+    - {text: "integral of x e^x dx", label: given}
+    - {text: "u = x, dv = e^x dx", label: ok}
+    - {text: "du = dx, v = e^x", label: ok}
+    - {text: "= x e^x + integral of e^x dx", label: error, slip: "sign: by parts is uv minus the integral of v du"}
+    - {text: "= x e^x + e^x + C", label: carried}
+
+- id: m07
+  kind: check
+  subject: maths
+  topic: quadratic by factorising (clean)
+  problem: "Solve x^2 - 5x + 6 = 0."
+  answer: {values: [2, 3]}
+  verify: "solve(x**2 - 5*x + 6, x)"
+  work:
+    - {text: "x^2 - 5x + 6 = 0", label: given}
+    - {text: "(x - 2)(x - 3) = 0", label: ok}
+    - {text: "x = 2 or x = 3", label: ok}
+
+- id: m08
+  kind: check
+  subject: maths
+  topic: simultaneous equations (clean)
+  problem: "Solve 2x + y = 7 and x - y = 2."
+  answer: {values: [3, 1]}
+  verify: "solve([2*x + y - 7, x - y - 2], [x, y])"
+  work:
+    - {text: "2x + y = 7, x - y = 2", label: given}
+    - {text: "adding: 3x = 9", label: ok}
+    - {text: "x = 3", label: ok}
+    - {text: "y = 3 - 2 = 1", label: ok}
+
+- id: m09
+  kind: check
+  subject: maths
+  topic: expanding brackets
+  problem: "Expand (x + 3)^2."
+  answer: {expressions: ["x**2 + 6*x + 9"]}
+  verify: "expand((x + 3)**2)"
+  work:
+    - {text: "(x + 3)^2", label: given}
+    - {text: "= x^2 + 9", label: error, slip: "squared each term; missing the cross term 6x"}
+
+- id: m10
+  kind: check
+  subject: maths
+  topic: stationary points
+  problem: "Find the x-coordinates of the stationary points of f(x) = x^3 - 3x."
+  answer: {values: [-1, 1]}
+  verify: "solve(diff(x**3 - 3*x, x), x)"
+  work:
+    - {text: "f(x) = x^3 - 3x", label: given}
+    - {text: "f'(x) = 3x^2 - 3", label: ok}
+    - {text: "3x^2 - 3 = 0 so x = 1", label: error, slip: "missed the negative root x = -1"}
+    - {text: "only one stationary point, at x = 1", label: carried}
+
+- id: m11
+  kind: check
+  subject: maths
+  topic: chain rule with exponential
+  problem: "Differentiate y = e^(x^2)."
+  answer: {expressions: ["2*x*exp(x**2)"]}
+  verify: "diff(exp(x**2), x)"
+  work:
+    - {text: "y = e^(x^2)", label: given}
+    - {text: "dy/dx = e^(x^2)", label: error, slip: "treated e^(x^2) like e^x; missing inner derivative 2x"}
+
+- id: m12
+  kind: check
+  subject: maths
+  topic: chain rule with log
+  problem: "Differentiate y = ln(x^2 + 1)."
+  answer: {expressions: ["2*x/(x**2 + 1)"]}
+  verify: "diff(log(x**2 + 1), x)"
+  work:
+    - {text: "y = ln(x^2 + 1)", label: given}
+    - {text: "dy/dx = 1/(x^2 + 1)", label: error, slip: "missing inner derivative 2x"}
+
+- id: m13
+  kind: check
+  subject: maths
+  topic: trig derivative sign
+  problem: "Differentiate y = cos(2x)."
+  answer: {expressions: ["-2*sin(2*x)"]}
+  verify: "diff(cos(2*x), x)"
+  work:
+    - {text: "y = cos(2x)", label: given}
+    - {text: "dy/dx = 2 sin(2x)", label: error, slip: "derivative of cos is -sin; sign lost"}
+
+- id: m14
+  kind: check
+  subject: maths
+  topic: definite integral (clean)
+  problem: "Evaluate the integral of 3x^2 from 0 to 2."
+  answer: {values: [8]}
+  verify: "integrate(3*x**2, (x, 0, 2))"
+  work:
+    - {text: "integral from 0 to 2 of 3x^2 dx", label: given}
+    - {text: "= [x^3] from 0 to 2", label: ok}
+    - {text: "= 8 - 0 = 8", label: ok}
+
+- id: m15
+  kind: check
+  subject: maths
+  topic: exponential with base 2
+  problem: "Differentiate y = 2^x."
+  answer: {expressions: ["2**x*log(2)"]}
+  verify: "diff(2**x, x)"
+  work:
+    - {text: "y = 2^x", label: given}
+    - {text: "dy/dx = x 2^(x-1)", label: error, slip: "used the power rule on an exponential"}

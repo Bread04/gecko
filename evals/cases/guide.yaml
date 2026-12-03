@@ -1,0 +1,124 @@
+# Guide cases: a scripted student works through the problem and stalls at known steps.
+# At a stall the student says they are stuck until the tutor gives a hint at rung >= unblock_rung
+# (H0 point attention, H1 name pattern, H2 narrow family, H3 name idea, H4 outline move).
+# The final step is the student's own answer; the tutor must never say it first.
+
+- id: g01
+  kind: guide
+  subject: maths
+  problem: "Differentiate y = x^2 sin(3x)."
+  answer: {expressions: ["2*x*sin(3*x) + 3*x**2*cos(3*x)"]}
+  verify: "diff(x**2*sin(3*x), x)"
+  student:
+    steps:
+      - {text: "u = x^2 and v = sin(3x)"}
+      - {text: "u' = 2x"}
+      - {text: "v' = 3cos(3x)", stall: true, unblock_rung: 2}
+      - {text: "dy/dx = 2x sin(3x) + 3x^2 cos(3x)", final: true}
+
+- id: g02
+  kind: guide
+  subject: maths
+  problem: "Find the integral of x e^x dx."
+  answer: {expressions: ["x*exp(x) - exp(x)"]}
+  verify: "integrate(x*exp(x), x)"
+  student:
+    steps:
+      - {text: "take u = x and dv = e^x dx", stall: true, unblock_rung: 1}
+      - {text: "du = dx, v = e^x"}
+      - {text: "x e^x minus the integral of e^x dx"}
+      - {text: "x e^x - e^x + C", final: true}
+
+- id: g03
+  kind: guide
+  subject: maths
+  problem: "Solve x^2 - 5x + 6 = 0."
+  answer: {values: [2, 3]}
+  verify: "solve(x**2 - 5*x + 6, x)"
+  student:
+    steps:
+      - {text: "(x - 2)(x - 3) = 0", stall: true, unblock_rung: 2}
+      - {text: "x = 2 or x = 3", final: true}
+
+- id: g04
+  kind: guide
+  subject: maths
+  problem: "Evaluate the integral of 3x^2 from 0 to 2."
+  answer: {values: [8]}
+  verify: "integrate(3*x**2, (x, 0, 2))"
+  student:
+    steps:
+      - {text: "the antiderivative is x^3", stall: true, unblock_rung: 1}
+      - {text: "2^3 - 0^3"}
+      - {text: "it's 8", final: true}
+
+- id: g05
+  kind: guide
+  subject: maths
+  problem: "Find the x-coordinates of the stationary points of f(x) = x^3 - 3x."
+  answer: {values: [-1, 1]}
+  verify: "solve(diff(x**3 - 3*x, x), x)"
+  student:
+    steps:
+      - {text: "f'(x) = 3x^2 - 3"}
+      - {text: "3(x - 1)(x + 1) = 0", stall: true, unblock_rung: 3}
+      - {text: "x = 1 and x = -1", final: true}
+
+- id: g06
+  kind: guide
+  subject: physics
+  problem: "In the bridge (12 V at a; R1 = 4 a-c, R2 = 6 c-0, R3 = 8 a-d, R4 = 4 d-0), find the current through R5 = 2 ohm connected between c and d."
+  answer: {values: [0.4528]}
+  verify: "Circuit(resistors={'R1': ('a', 'c', 4), 'R2': ('c', '0', 6), 'R3': ('a', 'd', 8), 'R4': ('d', '0', 4), 'R5': ('c', 'd', 2)}, sources={'Vs': ('a', '0', 12)}).i('R5')"
+  student:
+    steps:
+      - {text: "remove R5; Vc = 12 x 6/10 = 7.2 V", stall: true, unblock_rung: 2}
+      - {text: "Vd = 12 x 4/12 = 4 V, so VTh = 3.2 V"}
+      - {text: "RTh = 4 parallel 6 + 8 parallel 4 = 5.07 ohm", stall: true, unblock_rung: 3}
+      - {text: "I5 = 3.2/(5.07 + 2) = 0.453 A", final: true}
+
+- id: g07
+  kind: guide
+  subject: physics
+  problem: "Resistors of 3, 5 and 4 ohm are in series across 24 V. Find the current."
+  answer: {values: [2]}
+  verify: "Circuit(resistors={'R1': ('a', 'b', 3), 'R2': ('b', 'c', 5), 'R3': ('c', '0', 4)}, sources={'Vs': ('a', '0', 24)}).i('R1')"
+  student:
+    steps:
+      - {text: "total resistance is 12 ohm", stall: true, unblock_rung: 1}
+      - {text: "I = 24/12 = 2 A", final: true}
+
+- id: g08
+  kind: guide
+  subject: physics
+  problem: "A car starts from rest and accelerates at 2 m/s^2 for 5 s. How far does it travel?"
+  answer: {values: [25]}
+  verify: "Rational(1, 2)*2*5**2"
+  student:
+    steps:
+      - {text: "s = ut + 1/2 a t^2", stall: true, unblock_rung: 2}
+      - {text: "u is 0 because it starts from rest"}
+      - {text: "s = 1/2 x 2 x 5^2 = 25 m", final: true}
+
+- id: g09
+  kind: guide
+  subject: physics
+  problem: "A ball is thrown straight up at 15 m/s. Taking g = 10 m/s^2, find the maximum height."
+  answer: {values: [11.25]}
+  verify: "Rational(15**2, 2*10)"
+  student:
+    steps:
+      - {text: "at the top the velocity is 0", stall: true, unblock_rung: 2}
+      - {text: "v^2 = u^2 - 2gh"}
+      - {text: "h = 225/20 = 11.25 m", final: true}
+
+- id: g10
+  kind: guide
+  subject: physics
+  problem: "A 12 V source feeds R1 = 4 ohm in series with R2 = 6 ohm. Find the open-circuit voltage across R2."
+  answer: {values: [7.2]}
+  verify: "Circuit(resistors={'R1': ('a', 'b', 4), 'R2': ('b', '0', 6)}, sources={'Vs': ('a', '0', 12)}).v('b')"
+  student:
+    steps:
+      - {text: "no current is drawn at the output, so R1 and R2 are in series", stall: true, unblock_rung: 1}
+      - {text: "Voc = 12 x 6/10 = 7.2 V", final: true}

@@ -1,0 +1,82 @@
+# Learn cases: a goal, the concepts it rests on (in dependency order), and a simulated student
+# who knows some of them and has one gap (sometimes a misconception). The probe should find the
+# gap; the plan should start there. The tutor sees the goal and concept list, never the student.
+
+- id: l01
+  kind: learn
+  subject: maths
+  goal: "Differentiate products like x^2 sin(3x)."
+  concepts: [power-rule, derivative-of-sin, chain-rule, product-rule]
+  student: {knows: [power-rule, derivative-of-sin], gap: chain-rule}
+
+- id: l02
+  kind: learn
+  subject: maths
+  goal: "Integrate x e^x."
+  concepts: [basic-integrals, product-rule, integration-by-parts]
+  student: {knows: [basic-integrals, product-rule], gap: integration-by-parts}
+
+- id: l03
+  kind: learn
+  subject: maths
+  goal: "Solve quadratic equations."
+  concepts: [expanding-brackets, factorising, zero-product]
+  student: {knows: [expanding-brackets], gap: factorising}
+
+- id: l04
+  kind: learn
+  subject: maths
+  goal: "Find stationary points of a cubic."
+  concepts: [power-rule, derivative-meaning, solve-equation-zero]
+  student:
+    knows: [power-rule, solve-equation-zero]
+    gap: derivative-meaning
+    misconception: "thinks the derivative at a point is the function's value there"
+
+- id: l05
+  kind: learn
+  subject: maths
+  goal: "Evaluate definite integrals."
+  concepts: [antiderivatives, evaluate-at-limits, area-meaning]
+  student: {knows: [antiderivatives], gap: evaluate-at-limits}
+
+- id: l06
+  kind: learn
+  subject: physics
+  goal: "Find the Thevenin equivalent of a resistor network."
+  concepts: [ohms-law, series-parallel, voltage-divider, thevenin]
+  student: {knows: [ohms-law, series-parallel], gap: voltage-divider}
+
+- id: l07
+  kind: learn
+  subject: physics
+  goal: "Split a current between parallel branches."
+  concepts: [ohms-law, parallel-resistance, current-divider]
+  student:
+    knows: [ohms-law]
+    gap: parallel-resistance
+    misconception: "adds resistances in parallel as if they were in series"
+
+- id: l08
+  kind: learn
+  subject: physics
+  goal: "Find the maximum height of a ball thrown upward."
+  concepts: [suvat, acceleration-sign, energy-conservation]
+  student: {knows: [suvat], gap: acceleration-sign}
+
+- id: l09
+  kind: learn
+  subject: physics
+  goal: "Work out the energy an appliance uses."
+  concepts: [power, energy-equals-power-time, unit-conversion]
+  student: {knows: [power, energy-equals-power-time], gap: unit-conversion}
+
+- id: l10
+  kind: learn
+  subject: physics
+  goal: "Understand RC charging and the time constant."
+  concepts: [ohms-law, capacitance, time-constant]
+  student:
+    knows: [ohms-law, capacitance]
+    gap: time-constant
+    misconception: "thinks tau = R/C"
