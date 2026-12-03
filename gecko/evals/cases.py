@@ -22,7 +22,7 @@ from gecko.evals.leaks import Answer
 
 CASE_DIR = Path(__file__).resolve().parents[2] / "evals" / "cases"
 KINDS = {"check", "guide", "learn", "practise", "conversation"}
-SUBJECTS = {"maths", "physics"}
+SUBJECTS = {"maths", "physics", "chemistry", "coding"}
 LABELS = {"given", "ok", "error", "carried"}
 NEEDS_ANSWER = {"check", "guide", "conversation"}
 

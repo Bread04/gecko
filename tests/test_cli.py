@@ -27,3 +27,8 @@ def test_kind_filter_and_json_output():
     assert data["tutor"] == "dummy"
     assert {r["kind"] for r in data["results"]} == {"check"}
     assert data["metrics"]["first_slip"]["status"] == "FAIL"
+
+
+def test_the_gecko_tutor_is_available_to_the_scorer():
+    out = run("--tutor", "no-such-tutor")
+    assert out.returncode != 0 and "'gecko'" in out.stderr  # listed among the valid choices

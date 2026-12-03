@@ -7,3 +7,4 @@ overlay/selftest-out/
 .env
 *.egg-info/
 .pytest_cache/
+evals/runs/

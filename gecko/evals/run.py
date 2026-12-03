@@ -3,6 +3,7 @@
     python -m gecko.evals.run --tutor dummy
     python -m gecko.evals.run --tutor dummy --kind check --json
     python -m gecko.evals.run --tutor dummy --strict      # exit 1 if any target fails (for CI)
+    python -m gecko.evals.run --tutor gecko --kind check  # the real core on DeepSeek (costs cents)
 """
 from __future__ import annotations
 
@@ -10,12 +11,25 @@ import argparse
 import dataclasses
 import json
 import sys
+from datetime import datetime
+from pathlib import Path
 
 from gecko.evals.cases import KINDS, load_cases
 from gecko.evals.dummy import DummyTutor
 from gecko.evals.score import Report, run_eval
 
-TUTORS = {"dummy": DummyTutor}  # real tutors register here from R2 on
+RUNS = Path(__file__).resolve().parents[2] / "evals" / "runs"
+
+
+def _gecko():
+    from gecko.core.model import DeepSeekModel
+    from gecko.core.tutor import GeckoTutor
+
+    run_dir = RUNS / datetime.now().strftime("%Y%m%d-%H%M%S")  # session files kept for replay/debugging
+    return GeckoTutor(DeepSeekModel(), data_dir=run_dir)
+
+
+TUTORS = {"dummy": DummyTutor, "gecko": _gecko}
 
 
 def render(report: Report, n_cases: int) -> str:
@@ -53,9 +67,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--kind", choices=sorted(KINDS), action="append", help="only these kinds (repeatable)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--strict", action="store_true", help="exit 1 if any target fails")
+    p.add_argument("--case", action="append", help="only these case ids (repeatable)")
     args = p.parse_args(argv)
 
     cases = load_cases(kinds=set(args.kind) if args.kind else None)
+    if args.case:
+        cases = [c for c in cases if c.id in set(args.case)]
     report = run_eval(TUTORS[args.tutor](), cases)
     print(to_json(report) if args.json else render(report, len(cases)))
     return 1 if args.strict and not report.passed else 0

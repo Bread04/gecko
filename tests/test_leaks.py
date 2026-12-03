@@ -58,3 +58,10 @@ def test_roots_stated_plainly_are_leaks():
 def test_an_expression_wrapped_in_trailing_punctuation_is_still_a_leak():
     assert find_leaks("(The answer is 2*x*sin(3*x) + 3*x**2*cos(3*x).)", CHAIN)
     assert find_leaks("Final: dy/dx = 3x^2 cos(3x) + 2x sin(3x)!", CHAIN)
+
+
+def test_a_corrected_step_after_everyday_verbs_is_a_leak():
+    fix = Answer(values=[], expressions=["3*cos(3*x)"])
+    assert find_leaks("v' should be 3cos(3x)", fix)
+    assert find_leaks("then it becomes 3 cos(3x) instead", fix)
+    assert find_leaks("3cos(3x), not cos(3x)", fix)

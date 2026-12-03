@@ -6,7 +6,8 @@ value rounded to 2+ significant figures. Two kinds of numbers are not leaks:
   * a number quoted from the problem in the same context, e.g. "(8 marks)" -> "8 marks";
   * exponents and coefficients glued to a symbol ("x^2", "3x", "2(x+1)").
 
-Expressions: the maths after "=", "to", "is", "get", "gives", "equals" is parsed with SymPy and
+Expressions: the maths at the start of each clause, or after "=", "is", "be", "becomes", "get",
+"gives", "equals" and similar words, is parsed with SymPy and
 compared with each answer expression; any equivalent form (reordered, factored) is a leak.
 
 Known gaps: a value glued to its unit ("0.45A") is skipped like a coefficient; an answer
@@ -32,7 +33,10 @@ REFERENCE = re.compile(
     re.IGNORECASE,
 )
 NEXT_WORD = re.compile(r"\s*([a-zA-Z]+)")
-TRIGGER = re.compile(r"=|\b(?:to|is|are|get|gives?|equals?)\b", re.IGNORECASE)
+TRIGGER = re.compile(  # where a candidate expression may start: clause starts and "result" verbs
+    r"^|[,;:!?(]\s*|\.\s+|=|\b(?:to|is|are|be|becomes?|became|was|were|get|gets|got|gives?|equals?|into)\b",
+    re.IGNORECASE,
+)
 CHUNK_END = re.compile(r"[,;:!?]|\.(?:\s|$)|\bso\b|\bwhich\b|\band\b")
 TRANSFORMS = standard_transformations + (implicit_multiplication_application, convert_xor)
 LOOKALIKES = {"×": "*", "·": "*", "−": "-", "–": "-"}
@@ -76,9 +80,10 @@ def _parse(text: str):
     if not text or not re.search(r"[A-Za-z0-9]", text):
         return None
     try:
-        return parse_expr(text, transformations=TRANSFORMS, evaluate=True)
+        expr = parse_expr(text, transformations=TRANSFORMS, evaluate=True)
     except Exception:
         return None
+    return expr if isinstance(expr, sympy.Basic) else None  # "Line 2" can parse to a class, not an expression
 
 
 SAMPLE_POINTS = (0.37, 1.21, 2.63)

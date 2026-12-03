@@ -1,0 +1,41 @@
+"""Session state and its file store (ADR 0003: the agent is rebuilt from this every turn)."""
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class SessionState:
+    id: str
+    mode: str  # learn / guide / check / practise / conversation
+    role: str
+    subject: str
+    view: dict  # what the student showed Gecko (problem, lines, goal...): never labels
+    solution: dict | None = None  # committed Solution as a dict; never shown to the student
+    verified: bool | None = None  # None = not committed yet; False = unverified problem
+    protected: list[str] = field(default_factory=list)  # corrected forms the guard must never reveal
+    history: list[dict] = field(default_factory=list)  # model-format messages
+    hint_rung: int | None = None  # highest rung given so far
+    student_model: dict = field(default_factory=dict)
+    cost_usd: float = 0.0
+
+
+class SessionStore:
+    def __init__(self, data_dir: Path):
+        self.dir = Path(data_dir)
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+    def new_id(self, prefix: str) -> str:
+        return f"{prefix}-{uuid.uuid4().hex[:8]}"
+
+    def save(self, state: SessionState) -> None:
+        path = self.dir / f"{state.id}.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(state), indent=1), encoding="utf-8")
+        tmp.replace(path)
+
+    def load(self, session_id: str) -> SessionState:
+        return SessionState(**json.loads((self.dir / f"{session_id}.json").read_text(encoding="utf-8")))
