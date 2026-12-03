@@ -183,15 +183,17 @@ subjects (10–16), visual themes (27–34).
  GUARD ──── checks every message before it is shown or spoken: no final answer, no corrected
       │      step (tool check against the private solution + a second model check)
       │
- overlay draws marks, plan map, cards, hints; speaks if voice is on
+ app: every mode in Gecko's own window, plus plan map, knowledge record and sessions;
+ overlay: marks, cards and hints drawn on the student's work in other programs; both speak if voice is on
 ```
 
 ### Rules the harness enforces
 
-1. **Never give the final answer** or the corrected version of a wrong step, in any message, typed or spoken, however the student asks.
+1. **Never leak**: never give the final answer, the corrected version of a wrong step, or the value that fixes it, in any message, typed or spoken, however the student asks. Test: could the student copy it without doing the reasoning? Naming the rule involved is allowed.
 2. **Never mark correct work wrong.** It is the worst failure, because it teaches something false. When unsure, ask.
 3. **Every claim Gecko makes is confirmed by its subject pack's checker**, in explanations, checks, hints and its own private solutions. A claim no checker can confirm is not stated as fact.
-4. **Never build on an unverified step**, and never pose a problem it hasn't solved itself.
+4. **Never build on an unverified step**, and never pose a problem it hasn't solved itself. If Gecko cannot commit a checked solution to a student's own problem, it says so and helps only with questions and H0–H1 hints, marking nothing right or wrong.
+6. **The student owns the mode.** Gecko may propose a detour (e.g. Guide → Learn the chain rule → back to the problem) but switches only when the student agrees.
 5. **Show what was read**, so a reading error can't silently become a wrong mark.
 
 ### How the core is built (R2 design)
@@ -283,7 +285,7 @@ Anthropic, others), and we pick by score and cost.
 
 | Part | Choice | Why |
 |---|---|---|
-| Overlay app | Electron (Windows + macOS) | Transparent click-through window, global shortcut, screen capture, microphone |
+| App + overlay | Electron (Windows + macOS) | App: every mode, typed/pasted/uploaded work, lessons, plan map, knowledge-record graph, session list. Overlay: transparent click-through window, global shortcut, screen capture, microphone |
 | Tutor service | Python + FastAPI | The maths/circuit tools (SymPy) are Python |
 | AI models | Pluggable: image reading, reasoning, speech-to-text, text-to-speech | Chosen by eval scores |
 | Knowledge record | Local plain files (ideas, chains, sessions) | Private, inspectable; no accounts needed for version 1 |
@@ -299,7 +301,7 @@ Anthropic, others), and we pick by score and cost.
 | R4 | **Learn** mode: probe → plan map → predict / teach / check | Learn cases scored |
 | R5 | **Knowledge record** + **Practise** mode | Practise cases scored |
 | R6 | **Physics, chemistry and coding packs** (`circuit`, `units`, `chem`, `code`) + their test cases | Each pack's cases scored |
-| R7 | **Overlay** (fresh): capture, marks, conversation panel, plan map, question cards, status pill | All modes work on screen |
+| R7 | **App** (all four modes on typed/pasted/uploaded work, lessons, plan map, knowledge-record graph of ideas and chains, session list with "waiting for your answer") + **overlay** (capture, marks, hints, question cards, status pill) | All modes work in the app and on screen |
 | R8 | **Voice** (hold to speak, spoken replies; thinking boxes by voice) | Works by voice; guard covers speech |
 | R9 | Tune prompts and models against the test set | Targets in §6 met |
 | R10 | Pilot with 10–20 students; update PROPOSAL.md sections 2, 4, 7, 8 | Real results in hand |
@@ -307,7 +309,7 @@ Anthropic, others), and we pick by score and cost.
 ## 9. Decided / open
 
 **Decided (2026-12-03):** any student, any level · STEM subjects (maths, physics/circuits, chemistry,
-coding), each as a plug-in subject pack on a subject-neutral core; non-STEM later · desktop overlay ·
+coding), each as a plug-in subject pack on a subject-neutral core; non-STEM later · a desktop app where every mode works, plus an overlay on the student's work in other programs ·
 old screens and proposal kept as input · full restart of the code (v0.2 stays in git history) ·
 modes Learn, Guide, Check, Practise, all conversational (typed + voice) · never gives the final
 answer · learning model modelled on LearnHarness's method (§3).
@@ -316,7 +318,7 @@ answer · learning model modelled on LearnHarness's method (§3).
 - [ ] **Licence.** LearnHarness is AGPL-3.0. Taking its *ideas* (as here) is fine; copying its *code or
       prompts* would require Gecko to publish its full source under the AGPL, including for users
       who only use it over a network. Decide before reusing any of its code.
-- [ ] Which AI models: decided by evals in R9. Keys for DeepSeek and/or Anthropic are needed; voice needs a speech provider.
+- [ ] Which AI models: **R2 starts with DeepSeek** (decided 2026-12-03; key already set up); the final choice is made by evals in R9. Keys for DeepSeek and/or Anthropic are needed; voice needs a speech provider.
 - [ ] Monthly AI budget per student. Probe/plan/teach sessions are long conversations and cost more than one-off checks
 - [ ] Where test-set cases come from beyond the screens
 - [ ] **Revealing a Gecko-set problem.** May Gecko show its solution to a practice problem *it* posed, once the student has solved it or given up? (LearnHarness does; rule 1 currently says never.) Needed by R5
