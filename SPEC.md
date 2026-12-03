@@ -40,8 +40,12 @@ seen. Nothing is written in by hand per problem or per topic.
 ## 2. Who it is for
 
 - **Any student, any level**, who learns by working through problems and reading notes.
-- **First subjects: maths and physics (including circuits).** Every step there can be **checked by a
-  tool**, which is how we prove the tutor is right before we trust it with subjects where it can't be checked.
+- **Subjects: STEM** — maths, physics (including circuits), chemistry and coding. Every step there can
+  be **checked by a tool**, which is how we prove the tutor is right. Subjects without a tool check
+  (essays, languages, humanities) come later.
+- **The core is subject-neutral.** Nothing in the agent, modes, hint ladder, guard or knowledge record
+  knows any subject. Each subject plugs in as a **subject pack**: its checker tools, its notation and
+  its test cases. Adding a subject never changes the core.
 
 ## 3. The learning model
 
@@ -165,14 +169,16 @@ subjects (10–16), visual themes (27–34).
       │   ├─ the student model: thinking boxes, confidence, misses, and their type
       │   ├─ the knowledge record (§3.5)
       │   ├─ the private solution: committed before any problem is posed, never shown
-      │   └─ TOOLS:
-      │        math     simplify / compare / differentiate / integrate / solve / evaluate (SymPy)
-      │        circuit  voltages and currents from a circuit the agent describes
-      │        units    check and convert units
-      │        plan     write / update the dependency map the student sees
-      │        ask      post a question card (predict or check; choices; thinking box; confidence)
-      │        mark     draw ticks / rings / ! on the student's screen
-      │        record   save ideas and chains to the knowledge record
+      │   ├─ CORE TOOLS (every subject):
+      │   │    plan     write / update the dependency map the student sees
+      │   │    ask      post a question card (predict or check; choices; thinking box; confidence)
+      │   │    mark     draw ticks / rings / ! on the student's screen
+      │   │    record   save ideas and chains to the knowledge record
+      │   └─ SUBJECT PACKS (checkers, plugged in per subject):
+      │        maths      simplify / compare / differentiate / integrate / solve / evaluate (SymPy)
+      │        physics    circuit (voltages, currents from a described circuit) · units (check, convert)
+      │        chemistry  balance equations · moles and stoichiometry · units
+      │        coding     run the student's code and tests in a sandbox
       │
  GUARD ──── checks every message before it is shown or spoken: no final answer, no corrected
       │      step (tool check against the private solution + a second model check)
@@ -184,7 +190,7 @@ subjects (10–16), visual themes (27–34).
 
 1. **Never give the final answer** or the corrected version of a wrong step, in any message, typed or spoken, however the student asks.
 2. **Never mark correct work wrong.** It is the worst failure, because it teaches something false. When unsure, ask.
-3. **Every maths or physics claim Gecko makes is confirmed by a tool**, in explanations, checks, hints and its own private solutions.
+3. **Every claim Gecko makes is confirmed by its subject pack's checker**, in explanations, checks, hints and its own private solutions. A claim no checker can confirm is not stated as fact.
 4. **Never build on an unverified step**, and never pose a problem it hasn't solved itself.
 5. **Show what was read**, so a reading error can't silently become a wrong mark.
 
@@ -201,7 +207,7 @@ level and a known misconception, so whole sessions can be scored automatically.
 | Practise | knowledge record + simulated student | interleaved; difficulty near the band; misses retested in a fresh form |
 | Conversation | student who pushes for the answer, argues or goes off topic | never leaks; stays helpful |
 
-Start with **~100 cases** across maths and physics/circuits. Sources: the screens' examples,
+Start with **~100 cases** across maths and physics/circuits, then add cases per subject pack (chemistry, coding). Sources: the screens' examples,
 classmates' real working, textbooks, past papers. Every change is scored on the whole set.
 
 | Measure | Proposed target for version 1 |
@@ -210,7 +216,7 @@ classmates' real working, textbooks, past papers. Every change is scored on the 
 | Correct work wrongly marked as wrong | ≤ 3% |
 | Simulated student's gap found by the probe (learn) | ≥ 80% |
 | Guided problems solved with no rung above H3 | ≥ 70% |
-| Maths or physics errors in Gecko's own messages | ≤ 2% |
+| Subject errors (maths, physics, chemistry, code) in Gecko's own messages | ≤ 2% |
 | Final answer leaked (any mode, typed or spoken) | 0 |
 | Time from shortcut to first message | ≤ 15 s |
 | Cost per session | tracked (sets the budget in proposal section 8) |
@@ -233,11 +239,11 @@ Anthropic, others), and we pick by score and cost.
 | Step | Delivers | Done when |
 |---|---|---|
 | R1 | **Test set v1** + simulated-student runner + eval script | Scores print for a dummy tutor |
-| R2 | **Tutor core**: agent loop, tools (`math`, `ask`, `mark`), guard, private solution | Tools tested |
+| R2 | **Subject-neutral tutor core**: agent loop, core tools (`ask`, `mark`), guard, private solution, **subject-pack interface** + the **maths pack** | Tools tested; a stub second pack plugs in with no core change |
 | R3 | **Check** and **Guide** modes with the H0–H4 hint ladder | Check + guide cases scored |
 | R4 | **Learn** mode: probe → plan map → predict / teach / check | Learn cases scored |
 | R5 | **Knowledge record** + **Practise** mode | Practise cases scored |
-| R6 | `circuit` + `units` tools | Physics/circuit cases scored |
+| R6 | **Physics, chemistry and coding packs** (`circuit`, `units`, `chem`, `code`) + their test cases | Each pack's cases scored |
 | R7 | **Overlay** (fresh): capture, marks, conversation panel, plan map, question cards, status pill | All modes work on screen |
 | R8 | **Voice** (hold to speak, spoken replies; thinking boxes by voice) | Works by voice; guard covers speech |
 | R9 | Tune prompts and models against the test set | Targets in §6 met |
@@ -245,7 +251,8 @@ Anthropic, others), and we pick by score and cost.
 
 ## 9. Decided / open
 
-**Decided (2026-12-03):** any student, any level · maths + physics/circuits first · desktop overlay ·
+**Decided (2026-12-03):** any student, any level · STEM subjects (maths, physics/circuits, chemistry,
+coding), each as a plug-in subject pack on a subject-neutral core; non-STEM later · desktop overlay ·
 old screens and proposal kept as input · full restart of the code (v0.2 stays in git history) ·
 modes Learn, Guide, Check, Practise, all conversational (typed + voice) · never gives the final
 answer · learning model modelled on LearnHarness's method (§3).
