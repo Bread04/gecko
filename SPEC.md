@@ -194,6 +194,61 @@ subjects (10–16), visual themes (27–34).
 4. **Never build on an unverified step**, and never pose a problem it hasn't solved itself.
 5. **Show what was read**, so a reading error can't silently become a wrong mark.
 
+### How the core is built (R2 design)
+
+These design choices draw on ideas from LearnHarness's architecture. The code and prompts are our own.
+
+1. **Rebuilt every turn.** A session is a plain file: the conversation, the student model and the private
+   solution. Each turn builds a fresh agent from that file. Instructions are not saved into the file,
+   so a prompt change takes effect on the next turn. Any session can be replayed for evals or debugging.
+2. **One conversation, one agent per mode.** Learn (prober, then teacher), Guide, Check and Practise
+   share the same conversation, but each mode has its own instructions and its own set of tools. The
+   mode changes only through a tool call that the code checks and accepts. A model saying it is done
+   does not change the mode.
+3. **Prompts are built from small pieces.** The prompt is assembled as: the core base → the mode's
+   pieces → the shared pieces → the subject pack's pieces (notation, how to use its checker). Each mode
+   lists which shared pieces it receives. A new subject adds its own pieces and a checker; the core
+   prompt is unchanged.
+4. **Only tools reach the student.** Everything the student sees or hears goes through a tool: `say`,
+   `ask`, `hint`, `mark`, `plan`. Plain model text is never shown. This gives the guard a single
+   checkpoint, and voice (R8) passes through the same checkpoint.
+5. **Rules that matter are enforced in code, not in the prompt.** These are checked by code:
+   - no final answer;
+   - a problem is posed only after its solution is committed;
+   - one problem is active at a time;
+   - a hint rises one rung per request;
+   - the mode changes only through an accepted handoff.
+
+   The prompt explains why these rules exist, but the prompt is not what enforces them.
+6. **The guard blocks and asks for a rewrite.** The guard runs on every tool call that reaches the
+   student. When it blocks a message, it tells the model why, for example "this reveals the answer",
+   and the model rewrites the message. After N blocked tries the student gets a safe fallback line,
+   never the blocked text.
+7. **Solve first, then pose. Closing a problem records the outcome.** The `problem` tool saves the
+   statement and the checked solution before the student sees the problem. Closing a problem records:
+   - the outcome (solved / solved with hints / moved on / gave up);
+   - where the work broke, without the correction;
+   - the highest hint rung used;
+   - the type of miss (cue, discrimination, execution, careless, structural);
+   - whether a retest in a fresh form is due.
+
+   These records feed the knowledge record and the eval scores.
+8. **Answers stay out of contexts that don't need them.** A helper, summary or voice step that does not
+   judge the student's work is never given the private solution or the answer key. If such a context
+   leaks, it has no answer to leak. This is a second line of defence behind the guard.
+9. **Tool arguments are repaired, then validated.** Every tool first repairs common mistakes in the
+   model's arguments, such as JSON sent as a string. It then validates the arguments strictly and
+   returns errors the model can correct. Cheaper models make these mistakes often, and an unrepaired
+   error can loop forever.
+10. **Verify when in doubt.** The agent does its own reasoning. When a claim is in any doubt, it sends
+    the claim to the subject pack's checker. If no checker can settle the claim, the agent says it is
+    unsure; it does not bluff.
+11. **Slow work runs in the background.** Slow checks and file reading run as background jobs, and
+    their results arrive as a new message. The first message is not held up by them (target: 15 s or
+    less).
+12. **Tests use a fake AI model.** The agent loop is tested with scripted model replies, so the tests are
+    free and give the same result every run. Real models are scored by the R1 evals.
+
 ## 6. How we know it works — the test set ("evals")
 
 Real cases, labelled by a person, plus **simulated students**: an AI playing a student with a known
@@ -264,4 +319,5 @@ answer · learning model modelled on LearnHarness's method (§3).
 - [ ] Which AI models: decided by evals in R9. Keys for DeepSeek and/or Anthropic are needed; voice needs a speech provider.
 - [ ] Monthly AI budget per student. Probe/plan/teach sessions are long conversations and cost more than one-off checks
 - [ ] Where test-set cases come from beyond the screens
+- [ ] **Revealing a Gecko-set problem.** May Gecko show its solution to a practice problem *it* posed, once the student has solved it or given up? (LearnHarness does; rule 1 currently says never.) Needed by R5
 - [ ] Privacy: screen captures and voice are sent to AI providers. The student must be told and agree; the knowledge record stays on their computer
