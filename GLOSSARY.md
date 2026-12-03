@@ -100,6 +100,10 @@ A concept the student needs but does not yet hold.
 A wrong model the student holds confidently, which produces predictable wrong answers.
 _Avoid_: Confusion (too vague)
 
+**Visual**:
+A picture Gecko shows to teach: a graph, a diagram, an annotation on the student's own page, or a small interactive demo. It is checked by the guard like any other student-facing output.
+_Avoid_: Image, figure, chart (too narrow)
+
 **Plan**:
 The dependency map from the student's gap to their goal, shown to and confirmed by the student.
 

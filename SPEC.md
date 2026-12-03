@@ -172,11 +172,12 @@ subjects (10–16), visual themes (27–34).
       │   ├─ CORE TOOLS (every subject):
       │   │    plan     write / update the dependency map the student sees
       │   │    ask      post a question card (predict or check; choices; thinking box; confidence)
+      │   │    visual   show a picture: a graph, diagram, annotation on the student's page, or small demo
       │   │    mark     draw ticks / rings / ! on the student's screen
       │   │    record   save ideas and chains to the knowledge record
       │   └─ SUBJECT PACKS (checkers, plugged in per subject):
-      │        maths      simplify / compare / differentiate / integrate / solve / evaluate (SymPy)
-      │        physics    circuit (voltages, currents from a described circuit) · units (check, convert)
+      │        maths      simplify / compare / differentiate / integrate / solve / evaluate (SymPy) · plots
+      │        physics    circuit (voltages, currents from a described circuit) · units · circuit diagrams
       │        chemistry  balance equations · moles and stoichiometry · units
       │        coding     run the student's code and tests in a sandbox
       │
@@ -302,6 +303,7 @@ Anthropic, others), and we pick by score and cost.
 | R5 | **Knowledge record** + **Practise** mode | Practise cases scored |
 | R6 | **Physics, chemistry and coding packs** (`circuit`, `units`, `chem`, `code`) + their test cases | Each pack's cases scored |
 | R7 | **App** (all four modes on typed/pasted/uploaded work, lessons, plan map, knowledge-record graph of ideas and chains, session list with "waiting for your answer") + **overlay** (capture, marks, hints, question cards, status pill) | All modes work in the app and on screen |
+| R7b | **Teaching visuals**: `visual` tool. Graphs (maths pack), circuit diagrams (physics pack), arrows and labels on the student's own page, small interactive demos (e.g. a slider moving a tangent line). Every visual passes the guard: its labels, axis marks and annotations are leak-checked like text | Visuals appear in Learn and Guide; no visual leaks in the evals |
 | R8 | **Voice** (hold to speak, spoken replies; thinking boxes by voice) | Works by voice; guard covers speech |
 | R9 | Tune prompts and models against the test set | Targets in §6 met |
 | R10 | Pilot with 10–20 students; update PROPOSAL.md sections 2, 4, 7, 8 | Real results in hand |
