@@ -151,6 +151,8 @@ thinking box, confidence) and hints. Marks (ticks, rings, **!**) are drawn on th
 | *Everywhere* | Student asks "why?", argues, or asks for the answer | Explains its reasoning; refuses the answer kindly and offers the next hint | — |
 | *Everywhere* | Gecko isn't sure / can't read something | Says so and asks; shows what it read so the student can correct it | — |
 
+Guide and Check are explained with worked examples in [docs/modes/guide-and-check.md](docs/modes/guide-and-check.md).
+
 **Later versions** (from the old screens): analogies from the student's interests (21),
 save-as-confusing (25), class gap map + lecturer report (5–6), triage before exams (24), more
 subjects (10–16), visual themes (27–34).

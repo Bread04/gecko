@@ -21,6 +21,7 @@ the final answer. The full design is in [SPEC.md](SPEC.md).
 | [gecko/core/](gecko/core) | The tutor core: turn loop, model port (DeepSeek), toolbox, guard, sessions |
 | [gecko/packs/](gecko/packs) | Subject packs: `maths` (SymPy) and `unverified` (for subjects with no checker) |
 | [gecko/prompts/](gecko/prompts) | The tutor's instructions, as small pieces put together per role |
+| [docs/modes/guide-and-check.md](docs/modes/guide-and-check.md) | What Guide and Check do, with example sessions |
 | [GLOSSARY.md](GLOSSARY.md), [docs/adr/](docs/adr), [docs/design/](docs/design) | Domain terms, key decisions, and the R2 design |
 | [tests/](tests) | Tests for the harness, including SymPy re-derivation of every answer in the test set |
 | [PROPOSAL.md](PROPOSAL.md), [context.md](context.md), [docs/annex/](docs/annex) | Grant proposal draft and the earlier spec (input, not current) |
