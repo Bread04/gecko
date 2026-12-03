@@ -1,7 +1,5 @@
 # Gecko
 
-![tests](https://github.com/Bread04/Gecko/actions/workflows/tests.yml/badge.svg)
-
 **Gecko** (working name in the code: GUIDEAi) is an AI study buddy. This is prototype v0.2, a differentiation tutor.
 
 GUIDEAi checks a student's differentiation working line by line, **on the
