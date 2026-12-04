@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gecko · prototype</title>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<script src="/vendor/katex/katex.min.js"></script>
+<style>
+  :root { --ink:#16191d; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f8fa; --blue:#2563eb; --blue-soft:#eaf1ff;
+          --ok:#15803d; --err:#2563eb; --carry:#9ca3af; --warn:#b45309; --bubble:#1f2328; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 var(--g-sans); color:var(--ink); background:var(--bg); height:100vh; display:flex; flex-direction:column; }
+  header { padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; }
+  header .dot { width:12px; height:12px; border-radius:50%; background:var(--blue); box-shadow:0 0 0 4px var(--blue-soft); }
+  header b { font:600 20px var(--g-serif); }
+  header .meta { color:var(--muted); font:11px var(--g-mono); letter-spacing:.06em; text-transform:uppercase; }
+  header .disclaimer { margin-left:auto; color:var(--muted); font-size:12px; max-width:460px; text-align:right; }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(240px,320px) minmax(320px,1fr) minmax(280px,380px); }
+  section { overflow:auto; padding:16px; }
+  #work { background:#fff; border-right:1px solid var(--line); }
+  #services { background:#fff; border-left:1px solid var(--line); }
+  h2 { font:500 11px var(--g-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
+  label { display:block; font:500 11px var(--g-mono); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:14px 0 4px; }
+  input, textarea { width:100%; font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { resize:vertical; min-height:64px; } #lines { min-height:120px; font-family:var(--g-mono); font-size:13px; }
+  button { font:inherit; padding:7px 13px; border-radius:8px; border:1px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--blue); } button.quiet { background:#fff; color:var(--ink); border-color:var(--line); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .drop { border:1.5px dashed #c7d2fe; border-radius:10px; padding:14px; text-align:center; color:var(--muted); background:#fafbff; cursor:pointer; }
+  .drop.over { background:var(--blue-soft); }
+  .badge { display:inline-block; font:500 11px var(--g-mono); padding:2px 8px; border-radius:20px; margin-top:6px; }
+  .badge.checked { background:#e7f6ec; color:var(--ok); } .badge.safe { background:#fff3e0; color:var(--warn); }
+  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { flex:1; border:0; border-radius:0; background:#fff; color:var(--ink); }
+  .seg button.on { background:var(--blue); color:#fff; }
+  .suggest { font-size:12px; color:var(--muted); margin-top:4px; }
+  .examples { display:flex; flex-wrap:wrap; gap:6px; } .examples button { font-size:12px; padding:4px 9px; }
+  #center { display:flex; flex-direction:column; gap:12px; }
+  #page { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 18px; }
+  #page .q { font:16px var(--g-serif); margin-bottom:8px; }
+  .wl { display:grid; grid-template-columns:22px 1fr auto; align-items:baseline; gap:8px; padding:5px 0; border-bottom:1px solid #f0f1f3; font:15px var(--g-serif); }
+  .wl .n { color:var(--muted); font:11px var(--g-mono); text-align:right; }
+  .wl .m { font:500 11px var(--g-mono); text-align:right; }
+  .wl.ok .m { color:var(--ok); } .wl.error .t { text-decoration:underline wavy var(--err); text-underline-offset:4px; } .wl.error .m { color:var(--err); }
+  .wl.carried .t { color:var(--carry); } .wl.carried .m, .wl.unsure .m { color:var(--warn); } .wl.given .m { color:var(--muted); }
+  #log { flex:1; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:82%; padding:11px 14px; border-radius:14px; white-space:pre-wrap; }
+  .student { align-self:flex-end; background:var(--blue-soft); }
+  .gecko { align-self:flex-start; background:var(--bubble); color:#f3f4f6; font:15.5px/1.6 var(--g-serif); }
+  .tag { display:inline-block; font:500 10.5px var(--g-mono); letter-spacing:.05em; text-transform:uppercase; padding:1px 8px; border-radius:10px; background:#374151; color:#d1d5db; margin:0 6px 6px 0; }
+  .tag.hint { background:#78350f; color:#fde68a; } .tag.done { background:#14532d; color:#bbf7d0; }
+  .card { margin-top:10px; padding:10px; background:#2b3036; border-radius:10px; }
+  .card button { margin:8px 6px 0 0; font:13px var(--g-sans); background:#fff; color:var(--ink); border-color:#fff; }
+  .note { color:var(--muted); font-size:13px; } .err { color:#b91c1c; }
+  #composer { display:flex; flex-wrap:wrap; gap:8px; position:sticky; bottom:0; background:var(--bg); padding-top:6px; }
+  #composer input { flex:1 1 100%; }
+  footer { padding:6px 18px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); background:#fff; }
+  /* services */
+  .arch { display:flex; flex-direction:column; gap:0; margin-bottom:14px; }
+  .svc { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:#fff; transition:background .3s, border-color .3s; }
+  .svc + .arrow { text-align:center; color:#c0c4cc; font-size:12px; line-height:14px; }
+  .svc .h { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .svc .h b { font-size:13px; } .svc .h span { font:11px var(--g-mono); color:var(--muted); }
+  .svc .d { font-size:12.5px; color:#374151; margin-top:4px; word-break:break-word; }
+  .svc.idle { opacity:.45; } .svc.ran { border-color:#bfdbfe; background:#f5f9ff; } .svc.alert { border-color:#fcd34d; background:#fffbeb; }
+  .item { font:11.5px/1.45 var(--g-mono); background:var(--bg); border-radius:6px; padding:5px 7px; margin-top:5px; white-space:pre-wrap; word-break:break-word; }
+  .item.blocked { background:#fff1f0; border-left:3px solid #ef4444; } .item.passed { border-left:3px solid #22c55e; }
+  details summary { cursor:pointer; font-size:12px; color:var(--blue); margin-top:4px; }
+  .totals { display:flex; gap:14px; font:12px var(--g-mono); color:var(--muted); margin-bottom:10px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot"></span><b>Gecko</b><span class="meta">Prototype · any subject · real tutor on DeepSeek</span>
+  <span class="disclaimer">Gecko can be wrong: check what it says against your notes. It never gives the final answer.</span>
+</header>
+<main>
+  <section id="work">
+    <h2>Your work</h2>
+    <div class="drop" id="drop">Drop, paste (Ctrl+V) or <u>choose</u> a screenshot of your work<br><span class="note">Gecko reads the question and your lines off it</span></div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <label>Subject</label>
+    <input id="subject" list="subjects" placeholder="maths, physics, history, english…" value="maths">
+    <datalist id="subjects"><option>maths</option><option>physics</option><option>chemistry</option><option>biology</option><option>history</option><option>english</option><option>geography</option><option>coding</option></datalist>
+    <span id="packbadge" class="badge"></span>
+    <label>Question</label>
+    <textarea id="problem" placeholder="Paste or type the question"></textarea>
+    <label>Your working, one line each (leave empty if you haven't started)</label>
+    <textarea id="lines" placeholder="Leave empty to be guided from a blank page"></textarea>
+    <label>What should Gecko do?</label>
+    <div class="seg"><button id="m-guide" data-mode="guide">Guide me</button><button id="m-check" data-mode="check">Check my working</button></div>
+    <div class="suggest" id="suggest"></div>
+    <div style="margin-top:14px"><button id="start">Start</button></div>
+    <label>Try an example</label>
+    <div class="examples" id="examples"></div>
+  </section>
+
+  <section id="center">
+    <div id="page" hidden></div>
+    <div id="log"><div class="note">Bring your work on the left, then press Start. On the right you can watch which services handle each turn.</div></div>
+    <div id="composer">
+      <input id="say" placeholder="Reply to Gecko, or write your next line…" disabled>
+      <button id="send" disabled>Send</button>
+      <button class="quiet" id="hint" disabled>Hint</button>
+      <button class="quiet" id="recheck" hidden disabled>Check again</button>
+    </div>
+  </section>
+
+  <section id="services">
+    <h2>How the services come into play</h2>
+    <div class="totals" id="totals"></div>
+    <div class="arch" id="arch"></div>
+    <div class="note">Highlighted boxes ran on the last turn. Open each one for details. This panel is for us, never for students.</div>
+  </section>
+</main>
+<footer>Prototype for trying the services together. Screenshots and messages go to DeepSeek: don't use real student data.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const math = s => String(s ?? "").split(/(\$[^$\n]+\$|\\\(.+?\\\))/s).map(p => {
+  const tex = p.length > 2 && p.startsWith("$") && p.endsWith("$") ? p.slice(1, -1)
+            : p.startsWith("\\(") && p.endsWith("\\)") ? p.slice(2, -2) : null;
+  if (tex === null || !window.katex) return esc(p);
+  try { return katex.renderToString(tex, {throwOnError:false}); } catch { return esc(p); }
+}).join("");
+
+const EXAMPLES = [
+  {label:"Maths · check a slip", subject:"maths", problem:"Differentiate y = x^2 sin(3x).",
+   lines:"u = x^2, v = sin(3x)\ndy/dx = 2x sin(3x) + x^2 cos(3x)\n= x(2 sin(3x) + x cos(3x))"},
+  {label:"Maths · all correct", subject:"maths", problem:"Solve 2x + y = 7 and x - y = 2.",
+   lines:"adding: 3x = 9\nx = 3\ny = 3 - 2 = 1"},
+  {label:"Maths · guide from blank", subject:"maths", problem:"Find the integral of x e^x dx.", lines:""},
+  {label:"Physics · circuit", subject:"physics", problem:"A 12 V source feeds R1 = 4 ohm in series with R2 = 6 ohm. Find the voltage across R2.", lines:""},
+  {label:"Chemistry · balancing", subject:"chemistry", problem:"Balance CH4 + O2 -> CO2 + H2O.", lines:"CH4 + O2 -> CO2 + 2H2O"},
+  {label:"History · essay plan", subject:"history", problem:"Why did Singapore fall to Japan in February 1942?",
+   lines:"Japan had a lot more soldiers than the British.\nSo the British could not defend the island."},
+  {label:"English · paragraph", subject:"english", problem:"How does Shakespeare present Macbeth's ambition?",
+   lines:"Macbeth is ambitious from the very start.\nHe kills Duncan to become king."},
+];
+EXAMPLES.forEach(e => { const b = document.createElement("button"); b.className = "ghost"; b.textContent = e.label;
+  b.onclick = () => { $("subject").value = e.subject; $("problem").value = e.problem; $("lines").value = e.lines; picked = null; refresh(); }; $("examples").append(b); });
+
+// ---------- mode + subject hints (the server decides; this only previews it)
+let picked = null;
+const checkedSubject = s => /\b(math|maths|mathematics)\b/i.test(s);
+function refresh() {
+  const s = $("subject").value.trim(), hasWork = $("lines").value.trim().length > 0;
+  const b = $("packbadge");
+  if (!s) { b.className = "badge"; b.textContent = ""; }
+  else if (checkedSubject(s)) { b.className = "badge checked"; b.textContent = "✓ checker: maths pack (SymPy)"; }
+  else { b.className = "badge safe"; b.textContent = "safe mode: no checker for " + s; }
+  const mode = picked || (hasWork ? "check" : "guide");
+  $("m-guide").classList.toggle("on", mode === "guide"); $("m-check").classList.toggle("on", mode === "check");
+  $("suggest").textContent = picked ? "" : hasWork ? "Gecko suggests Check: you've written working." : "Gecko suggests Guide: nothing written yet.";
+}
+["subject", "lines"].forEach(id => $(id).addEventListener("input", refresh));
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { picked = b.dataset.mode; refresh(); });
+const currentMode = () => $("m-check").classList.contains("on") ? "check" : "guide";
+
+// ---------- services panel
+const STAGES = [
+  ["read", "1 · Read", "vision model copies the screen"],
+  ["route", "2 · Route", "subject → subject pack"],
+  ["agent", "3 · Tutor agent", "role, prompt pieces, model"],
+  ["checker", "4 · Checker", "subject pack proves claims"],
+  ["guard", "5 · Guard", "every message checked for leaks"],
+  ["delivered", "6 · Delivered", "what the student sees"],
+];
+let lastRead = null, totals = {turns:0, cost:0, ms:0};
+function svc(key, title, sub, state, detail, extra = "") {
+  return `<div class="svc ${state}" id="svc-${key}"><div class="h"><b>${title}</b><span>${sub}</span></div>` +
+         (detail ? `<div class="d">${detail}</div>` : "") + extra + `</div>`;
+}
+function renderServices(t, usedRead) {
+  const parts = [];
+  for (const [key, title, sub] of STAGES) {
+    let state = "idle", detail = "", extra = "", meta = sub;
+    if (key === "read") {
+      if (usedRead && lastRead) { state = "ran"; meta = `${lastRead.model} · ${lastRead.ms} ms`;
+        detail = `Read a ${lastRead.kb} KB screenshot → subject <b>${esc(lastRead.subject)}</b>, ${lastRead.lines} line(s) of working.`; }
+      else detail = "Not used: the work was typed. With a screenshot, this runs first.";
+    } else if (!t) { detail = ""; }
+    else if (key === "route") { state = t.route.checked ? "ran" : "alert"; meta = t.route.pack + " pack";
+      detail = esc(t.route.why); }
+    else if (key === "agent") { state = "ran"; meta = `${t.agent.model} · ${t.agent.model_calls} call(s)`;
+      detail = `Mode <b>${esc(t.agent.mode)}</b> → role <b>${esc(t.agent.role)}</b>. The agent is rebuilt from the session file this turn.`;
+      extra = `<details><summary>prompt pieces and tools</summary><div class="item">prompt: ${esc(t.agent.prompt.join(" → "))}\ntools: ${esc(t.agent.tools.join(", "))}</div></details>`; }
+    else if (key === "checker") {
+      const v = t.solution.verified;
+      state = t.checker.length ? "ran" : v === false ? "alert" : "idle";
+      meta = v === null ? "no solution yet" : v ? "solution ✓ verified" : "solution unverified";
+      detail = t.checker.length ? `${t.checker.length} call(s) this turn.` : v === false ? "Nothing can prove this subject, so Gecko marks nothing right or wrong." : "No checker calls this turn.";
+      if (t.solution.answer) extra += `<details><summary>Gecko's private solution (never shown)</summary><div class="item">${esc(JSON.stringify(t.solution.answer))}</div></details>`;
+      extra += t.checker.map(c => `<div class="item"><b>${esc(c.tool)}</b> ${esc(c.args)}\n→ ${esc(c.result)}</div>`).join(""); }
+    else if (key === "guard") { const g = t.guard;
+      state = g.blocked || g.fallback ? "alert" : g.checks.length ? "ran" : "idle";
+      meta = `${g.checks.length - g.blocked} passed · ${g.blocked} blocked`;
+      detail = g.fallback ? "Blocked too often: the student got the safe fallback line instead." :
+               g.blocked ? "Blocked messages went back to the agent with the reason, and it rewrote them." : "Every message passed.";
+      detail += ` ${g.protected} corrected step(s) protected.`;
+      extra = g.checks.map(c => `<div class="item ${c.passed ? "passed" : "blocked"}"><b>${esc(c.tool)}</b> ${esc(c.args)}\n→ ${esc(c.result)}</div>`).join(""); }
+    else if (key === "delivered") { const d = t.delivered; state = "ran"; meta = `${t.ms} ms · $${t.cost_usd}`;
+      detail = [d.text && "a message", d.card && "a question card", d.marks && `${d.marks} mark(s)`,
+                d.hint_rung !== null && `hint H${d.hint_rung}`, d.solved && "solved!"].filter(Boolean).join(", ") || "nothing"; }
+    parts.push(svc(key, title, meta, state, detail, extra));
+    parts.push(`<div class="arrow">↓</div>`);
+  }
+  parts.pop();
+  $("arch").innerHTML = parts.join("");
+  $("totals").innerHTML = `<span>turns ${totals.turns}</span><span>session $${totals.cost.toFixed(4)}</span><span>avg ${totals.turns ? Math.round(totals.ms / totals.turns) : 0} ms</span>`;
+}
+renderServices(null, false);
+
+// ---------- reading a screenshot
+async function readImage(file) {
+  if (!file) return;
+  const fd = new FormData(); fd.append("image", file);
+  $("drop").innerHTML = "Reading your screenshot…";
+  $("arch").querySelector("#svc-read").className = "svc ran";
+  try {
+    const r = await fetch("/app/read", {method:"POST", body:fd}); const data = await r.json();
+    if (data.error) throw new Error(data.error);
+    $("subject").value = data.subject; $("problem").value = data.problem || $("problem").value;
+    $("lines").value = data.lines.map(l => l.text).join("\n");
+    lastRead = {...data.read, subject:data.subject, lines:data.lines.length}; picked = null; refresh();
+    renderServices(null, true);
+    $("drop").innerHTML = `Read ✓ ${data.lines.length} line(s). <u>Check what Gecko read</u> below before starting.`;
+  } catch (e) { $("drop").innerHTML = `<span class="err">${esc(e.message)}</span><br>Try another screenshot`; }
+}
+$("drop").onclick = () => $("file").click();
+$("file").onchange = () => readImage($("file").files[0]);
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); readImage(e.dataTransfer.files[0]); };
+document.addEventListener("paste", e => { const f = [...e.clipboardData.files].find(f => f.type.startsWith("image/")); if (f) readImage(f); });
+
+// ---------- the conversation
+let sid = null, busy = false, mode = "guide", lines = [], usedRead = false, sentLines = [], safe = false;
+const SYM = {given:"given", ok:"✓", error:"! look here", carried:"follows from slip", unsure:"? not sure"};
+function add(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; $("log").append(d); d.scrollIntoView({block:"end"}); return d; }
+
+function renderPage(marks) {
+  const by = Object.fromEntries((marks || []).map(m => [m.line, m.status]));
+  const rows = lines.map((t, i) => {
+    const st = by[i] || "";
+    const label = safe && st === "unsure" ? "no verdict" : SYM[st] || "";
+    return `<div class="wl ${st}"><span class="n">${i + 1}</span><span class="t" ${mode === "check" ? `contenteditable="true" data-i="${i}"` : ""}>${esc(t)}</span><span class="m">${label}</span></div>`;
+  }).join("");
+  $("page").hidden = false;
+  $("page").innerHTML = `<div class="q">${math($("problem").value)}</div>` + (rows || `<div class="note">Nothing written yet: your lines appear here as you send them.</div>`) +
+    (mode === "check" ? `<div class="note" style="margin-top:8px">Click a line to fix it, then press Check again.</div>` : "");
+  $("page").querySelectorAll("[data-i]").forEach(el => el.oninput = () => { lines[+el.dataset.i] = el.textContent; $("recheck").disabled = !sid || busy; });
+}
+
+function renderGecko(m) {
+  let h = "";
+  if (m.hint_rung !== null) h += `<span class="tag hint">Hint H${m.hint_rung}</span>`;
+  if (m.solved || m.ended) h += `<span class="tag done">${m.solved ? "You solved it" : "Closed"}</span>`;
+  if (h) h += "<br>";
+  h += math(m.text || "");
+  const d = add("gecko", h);
+  if (m.card) {
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = math(m.card.prompt);
+    (m.card.choices || []).forEach(ch => { const b = document.createElement("button"); b.textContent = ch; b.onclick = () => send(ch); c.append(b); });
+    d.append(c);
+  }
+}
+
+function setBusy(on) {
+  busy = on;
+  ["start","send","say","hint"].forEach(i => $(i).disabled = on || (i !== "start" && !sid));
+  $("recheck").disabled = on || !sid;
+}
+
+async function call(path, body) {
+  setBusy(true);
+  const wait = add("gecko", "<span class='note' style='color:#9ca3af'>Gecko is thinking…</span>");
+  try {
+    const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    const data = await r.json(); wait.remove();
+    if (data.error) { add("gecko", `<span class="err">${esc(data.error)}</span>`); return; }
+    sid = data.id; safe = !data.trace.route.checked; lines = data.lines || lines; sentLines = lines.slice();
+    totals.turns += 1; totals.cost += data.trace.cost_usd; totals.ms += data.trace.ms;
+    renderPage(data.message.marks); renderGecko(data.message); renderServices(data.trace, usedRead);
+    usedRead = false;
+  } catch (e) { wait.remove(); add("gecko", `<span class="err">${esc(e)}</span>`); }
+  finally { setBusy(false); $("say").focus(); }
+}
+
+$("start").onclick = () => {
+  mode = currentMode(); lines = $("lines").value.split("\n").filter(l => l.trim());
+  if (!$("problem").value.trim()) { $("problem").focus(); return; }
+  $("log").innerHTML = ""; sid = null; totals = {turns:0, cost:0, ms:0}; usedRead = !!lastRead;
+  if (mode === "guide") lines = [];
+  $("recheck").hidden = mode !== "check";
+  $("say").placeholder = mode === "check" ? "Ask Gecko about its marks…" : "Reply to Gecko, or write your next line…";
+  add("student", `<span class="tag" style="background:#c7d7fe;color:#1e3a8a">${mode}</span><span class="tag" style="background:#c7d7fe;color:#1e3a8a">${esc($("subject").value)}</span><br>${math($("problem").value)}`);
+  renderPage([]);
+  call("/app/open", {mode, subject:$("subject").value.trim(), problem:$("problem").value, lines: mode === "check" ? lines : []});
+};
+function send(text) {
+  text = (text ?? $("say").value).trim(); if (!text || !sid || busy) return;
+  $("say").value = ""; add("student", math(text));
+  call("/app/send", {id:sid, text});
+}
+$("send").onclick = () => send();
+$("say").onkeydown = e => { if (e.key === "Enter") send(); };
+$("hint").onclick = () => send("I'm stuck. Can I have a hint?");
+$("recheck").onclick = () => {
+  const edits = lines.map((t, i) => t !== sentLines[i] ? `line ${i + 1}: ${t.trim()}` : null).filter(Boolean);
+  if (!edits.length) { add("gecko", "<span class='note' style='color:#9ca3af'>Change a line first, then check again.</span>"); return; }
+  add("student", "Check again:<br>" + edits.map(esc).join("<br>"));
+  call("/app/send", {id:sid, text: edits.join("\n")});
+};
+refresh();
+</script>
+</body>
+</html>
