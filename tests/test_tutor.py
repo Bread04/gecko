@@ -968,3 +968,61 @@ def test_naming_a_concept_cannot_start_a_detour_the_student_did_not_ask_for(tmp_
     s.send("y' = 2x sin(3x)")
     assert tutor.store.load(s.id).mode == "guide"
     assert any(r.startswith("REFUSED") for r in model.tool_results())
+
+
+# ---------------------------------------------------------------- learning from lecture notes
+
+NOTES = {"id": "n1", "kind": "learn", "subject": "maths",
+         "notes": "Integration by parts. Since (uv)' = u'v + uv', integrating both sides gives\n"
+                  "int u dv = uv - int v du.\nExample: int x e^x dx = x e^x - e^x + C.",
+         "focus": "why integrating both sides gives the formula"}
+NOTES_MAP = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known", "skipped": False},
+                       {"id": "b", "idea": "integrating undoes differentiating", "status": "gap", "skipped": True},
+                       {"id": "c", "idea": "the integration by parts formula", "status": "goal", "skipped": False}],
+             "edges": [{"from": "a", "to": "c"}, {"from": "b", "to": "c"}]}
+
+
+def test_a_learn_session_can_start_from_a_page_of_lecture_notes(tmp_path):
+    tutor, model = make(tmp_path, reply(("ask", {"kind": "probe", "prompt": "What is the derivative of uv?",
+                                                  "choices": ["u'v + uv'", "u'v'"], "concept": "the product rule"})))
+    s = tutor.open(NOTES)
+    msg = s.send(None)
+    assert msg.card.kind == "probe"                         # no solution to commit: Learn teaches, it doesn't solve
+    opening = model.requests[0]["messages"][0]["content"]
+    assert "int u dv = uv - int v du" in opening           # Gecko reads the notes themselves
+    assert "why integrating both sides gives the formula" in opening
+    assert tutor.store.load(s.id).role == "prober"
+
+
+def test_without_a_chosen_part_gecko_is_told_to_ask_which_part(tmp_path):
+    tutor, model = make(tmp_path, reply(("say", {"text": "Which part of these notes loses you?"})))
+    tutor.open({k: v for k, v in NOTES.items() if k != "focus"}).send(None)
+    assert "which part" in model.requests[0]["messages"][0]["content"].lower()
+
+
+def test_the_lesson_map_flags_a_step_the_notes_skip(tmp_path):
+    tutor, model = make(tmp_path, reply(("plan", NOTES_MAP), ("say", {"text": "We'll start from the product rule."})))
+    s = tutor.open(NOTES)
+    msg = s.send(None)
+    skipped = [n["idea"] for n in msg.plan["nodes"] if n.get("skipped")]
+    assert skipped == ["integrating undoes differentiating"]
+    assert tutor.store.load(s.id).plan["nodes"][1]["skipped"] is True
+
+
+def test_a_probe_turn_that_only_talks_is_sent_back_for_its_question(tmp_path):
+    tutor, model = make(tmp_path, reply(("say", {"text": "Let me first find where your understanding begins."})),
+                        reply(("ask", {"kind": "probe", "prompt": "What is the derivative of uv?",
+                                       "choices": ["u'v + uv'", "u'v'"], "concept": "the product rule"})))
+    msg = tutor.open(NOTES).send(None)
+    assert msg.card is not None and msg.card.kind == "probe"
+    assert "probe" in _sent(model).lower()
+
+
+def test_a_map_of_notes_must_say_for_every_idea_whether_the_notes_skip_it(tmp_path):
+    undecided = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known"},
+                           {"id": "c", "idea": "the integration by parts formula", "status": "goal"}],
+                 "edges": [{"from": "a", "to": "c"}]}
+    tutor, model = make(tmp_path, reply(("plan", undecided)), reply(("plan", NOTES_MAP), ("say", {"text": "Here's the path."})))
+    msg = tutor.open(NOTES).send(None)
+    assert model.tool_results()[0].startswith("ERROR") and "skipped" in model.tool_results()[0]
+    assert [n["idea"] for n in msg.plan["nodes"] if n.get("skipped")] == ["integrating undoes differentiating"]

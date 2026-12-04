@@ -27,6 +27,8 @@ Rules:
 - Keep the map current. When the student has an idea, call `plan` again.
 - In that plan, mark the idea `known` and mark the next idea `now`.
 - Stay on the map. If the student needs a new idea, add it to the map.
+- If the student reads lecture notes, show which line of the notes each idea explains.
+- For a `skipped` idea, first tell the student that the notes skip this step. Then teach it.
 
 When the student has the goal idea:
 - If this is a detour from an open problem, call `end_detour`.

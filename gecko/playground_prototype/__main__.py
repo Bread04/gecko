@@ -84,8 +84,15 @@ The question is everything the student was asked: a title, the given data ("A = 
 task ("Find ..."). Put all of it in "problem", never in "lines". Lines are only what the student wrote to
 answer it.
 
+First decide what the screenshot shows. It is "notes" when it is teaching material the student is reading
+(lecture notes, slides, a textbook page) and no question is being answered. Otherwise it is "work".
+For notes, copy all of the text in reading order into "notes", one line per line, and leave "problem" and
+"lines" empty.
+
 Reply with one JSON object and nothing else:
-{"subject": "one lowercase word for the subject: maths, physics, chemistry, biology, history, english, ...",
+{"kind": "work or notes",
+ "notes": "the notes' text, or \\"\\"",
+ "subject": "one lowercase word for the subject: maths, physics, chemistry, biology, history, english, ...",
  "problem": "the question being answered, as written, or \\"\\" if it isn't on screen",
  "lines": [{"text": "one line of working", "box": [x0, y0, x1, y1]}]}
 box is where that line is on the screenshot, as fractions of its width and height (0 to 1).
@@ -123,7 +130,10 @@ def api_transcribe(image: bytes, media_type: str) -> dict:
         ok = isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)
         lines.append({"text": text, "box": [max(0.0, min(1.0, float(v))) for v in box] if ok else None})
     subject = str(data.get("subject", "")).strip().lower() or "maths"
-    return {"subject": subject, "problem": str(data.get("problem", "")).strip(), "lines": lines}
+    notes = str(data.get("notes", "")).strip()
+    kind = "notes" if data.get("kind") == "notes" and notes else "work"
+    return {"subject": subject, "kind": kind, "notes": notes if kind == "notes" else "",
+            "problem": str(data.get("problem", "")).strip(), "lines": lines if kind == "work" else []}
 
 
 # ---------------------------------------------------------------- the old page's API, on the new core
@@ -282,6 +292,10 @@ def app_call(path: str, body: dict) -> dict:
     if path == "/app/open":
         mode = body.get("mode") or ("check" if body.get("lines") else "guide")
         view = {"id": "app", "kind": mode, "subject": body.get("subject") or "maths", "problem": body.get("problem", "")}
+        if mode == "learn":  # learning from lecture notes: the notes and the part that loses the student
+            focus = body.get("focus", "").strip()
+            view = {"id": "app", "kind": "learn", "subject": view["subject"], "notes": body.get("notes", ""),
+                    "focus": focus, "goal": f"Understand {focus}" if focus else "Understand the notes"}
         if mode == "check":
             view["lines"] = [ln for ln in body.get("lines", []) if ln.strip()]
         session, before, text = tutor.open(view), 0, None

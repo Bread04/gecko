@@ -151,9 +151,9 @@ class GeckoTutor:
                     asked_for_words = True
                     state.history.append({"role": "user", "content": NEED_POINTER})
                     continue
-                if _warming_up(state) and not any(n == "ask" for n, _ in shown) and not asked_for_probe:
+                if _owes_a_question(state, shown) and not asked_for_probe:
                     asked_for_probe = True
-                    state.history.append({"role": "user", "content": NEED_PROBE})
+                    state.history.append({"role": "user", "content": NEED_PROBE if _warming_up(state) else NEED_LEARN_PROBE})
                     continue
                 unmarked = _unmarked(shown, state) if state.role == "checker" and not _warming_up(state) else []
                 if unmarked and not asked_for_marks:
@@ -192,7 +192,7 @@ class GeckoTutor:
         if call.name == "mark":
             args["line"] -= 1  # Gecko and the student count lines from 1; the line index counts from 0
         if call.name == "plan":
-            broken = _broken_plan(args)
+            broken = _broken_plan(args, state)
             if broken:
                 return f"ERROR: {broken}. Fix the map and call plan again."
         if call.name in STUDENT_FACING:
@@ -280,10 +280,14 @@ def _missing_foundation(state: SessionState, student_text: str | None) -> str | 
     return None
 
 
-def _broken_plan(args: dict) -> str | None:
+def _broken_plan(args: dict, state: SessionState) -> str | None:
     ids = [n["id"] for n in args["nodes"]]
     if not ids:
         return "the map has no ideas"
+    undecided = [n["idea"] for n in args["nodes"] if not isinstance(n.get("skipped"), bool)]
+    if state.view.get("notes") and undecided:  # flagging what the notes leave out is the point of reading them
+        return ("this map is for lecture notes, so set skipped true or false on every idea: true when the notes "
+                f"need the idea but never write it down. Undecided: {'; '.join(undecided)}")
     if len(set(ids)) != len(ids):
         return "two ideas share an id"
     for e in args["edges"]:
@@ -308,6 +312,9 @@ SKIP_WARMUP = re.compile(r"\bskip\b|\bI know (this|it|these|them)\b", re.IGNOREC
 WARMUP_SKIPPED = "(Gecko's own note: the student skipped the warm-up. Start the problem now.)"
 NEED_PROBE = ("The warm-up is running, but this turn has no question. Ask the next warm-up idea now as one probe "
               "card with ask (kind 'probe', 2-4 checked choices).")
+NEED_LEARN_PROBE = ("You are finding where the student's understanding stops, but this turn has no question. Ask "
+                    "one probe card now with ask (kind 'probe', 2-4 checked choices), or show the map with plan if "
+                    "you already know where they stand.")
 MARK_NOW = (" (Gecko's own note: this is finished work. Now mark every line of their working, as in Check. "
             "The warm-up answers are not lines.)")
 WARMUP_OVER = ("(Gecko's own note: the warm-up is over. If any answer showed a missing idea (a miss, a shaky reason, "
@@ -332,6 +339,18 @@ def _warmup_answer(state: SessionState, student_text: str) -> str:
 
 def _warming_up(state: SessionState) -> bool:
     return bool(state.warmup and not state.warmup["done"])
+
+
+def _owes_a_question(state: SessionState, shown: list[tuple[str, dict]]) -> bool:
+    """A warm-up turn and a probing turn each end in a question card (or, when probing is done, the map).
+    Asking which part of the notes loses the student can be plain words."""
+    names = {n for n, _ in shown}
+    if "ask" in names:
+        return False
+    if _warming_up(state):
+        return True
+    choosing_a_part = state.view.get("notes") and not state.view.get("focus")
+    return state.role == "prober" and not names & {"plan", "end_detour"} and not choosing_a_part
 
 
 def _incoming(state: SessionState, student_text: str | None) -> str:
@@ -378,6 +397,11 @@ def _opening(state: SessionState) -> str:
         lines.append(f"Goal: {v['goal']}")
     if v.get("concepts"):
         lines.append("Concepts the goal rests on: " + ", ".join(v["concepts"]))
+    if v.get("notes"):
+        lines.append("Lecture notes the student is reading:\n\"\"\"\n" + v["notes"].strip() + "\n\"\"\"")
+        lines.append(f"The part they want to understand: {v['focus']}" if v.get("focus") else
+                     "They have not picked a part yet. Ask which part of the notes loses them, unless the notes "
+                     "hold only one idea.")
     if v.get("lines"):
         lines.append("The student's working, one line each:")
         lines += [f"  line {i}: {t}" for i, t in enumerate(v["lines"], 1)]

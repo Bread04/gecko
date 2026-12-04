@@ -62,12 +62,13 @@ at a time: a **Question**, the **Principle**, **Show the slip**, a **Visual hint
 example**. Before any hint is shown, it is checked against the final answer and the corrected step.
 If it would give either away, it is replaced.
 
-**3. It steps back to the missing foundation.** When a student says a hint makes no sense, or hints stop
-helping, GUIDEAi offers to step back. A few short questions find where their understanding ends. It then
-shows a small **lesson map** from what they already know up to the idea they need, and teaches one step
-at a time: the student predicts the next move, GUIDEAi explains it, then checks it with a fresh question.
-It never builds on a step the student hasn't shown they understand. Then it returns them to the original
-problem, which stays open.
+**3. It checks the foundations first, and steps back to any that are missing.** Before the student
+starts, GUIDEAi solves the problem privately and picks out the 2–3 ideas the solution rests on. It asks
+one short question on each; the student can skip them. When a question is missed, or hints stop helping
+later, GUIDEAi offers to step back. It shows a small **lesson map** from what the student knows up to the
+idea they need, and teaches one step at a time: the student predicts the next move, GUIDEAi explains it,
+then checks it with a fresh question. It never builds on a step the student hasn't shown they
+understand, and then returns them to the original problem, which stays open.
 
 **4. It steps back one idea while the student reads a lecture.** The student holds a key and asks
 out loud ("walk me through this bit, slowly"). GUIDEAi rings the part of the figure that matters and
@@ -130,23 +131,21 @@ the Annex.
 - **Mistake recognition:** it names 13 common differentiation mistakes, such as forgetting the chain
   rule or getting the quotient rule terms swapped. When a mistake matches none of them, it still
   finds and rings the first wrong line.
-- **Evidence log:** every check and hint is recorded, giving problems tried and solved, problems
-  solved with hint level 2 or less, average highest hint level, "wrong but sure" answers and the
-  most common mistakes.
+- **Evidence log:** every check and hint is recorded: problems solved, hint levels used, "wrong but
+  sure" answers and the most common mistakes.
 - **Quality:** 50 automated tests run on every change.
 
-The design for the full product is a set of 43 screens, which the prototype follows for checking
-working and for the desktop overlay. The next step is to move the engine from calculus to circuits,
-the subject of the designs.
+The prototype follows our 43-screen design for checking working and the overlay. Next, the engine
+moves from calculus to circuits, the subject of the designs.
 
 ## 5. A 100-word description of your project that can be shared publicly
 
 GUIDEAi is an AI study buddy that helps students at the exact step where they are stuck, without
-giving them the answer. It sits on top of the student's own lecture notes or handwritten working.
-It ticks correct lines, rings the first slip and asks one small question that leads the student to
-fix it themselves. Hints come one step at a time, and the final answer is never shown. When hints
-aren't enough, it teaches the missing foundation first. For lecturers, an anonymous class map shows which
-pages of their notes lose students. We are starting with circuits and calculus at NTU.
+giving the answer. It sits on the student's own lecture notes or handwritten working. It first
+checks the foundations a problem needs and teaches any that are missing. It ticks correct lines,
+rings the first slip and asks one question that leads the student to fix it. Hints come one step at
+a time; the final answer is never shown. For lecturers, an anonymous class map shows which pages of
+their notes lose students. We start with circuits and calculus at NTU.
 
 ## 6. A description of team members' roles and responsibilities
 
@@ -166,7 +165,7 @@ pages of their notes lose students. We are starting with circuits and calculus a
 |---|---|---|
 | 0 (done) | **Prototype v0.2** | Calculus checker, hint ladder, notes view, desktop overlay |
 | 1–2 | **M1: Circuits checker** | Checks circuits working line by line (e.g. Thévenin, bridge circuits); circuits hint ladder; tests built from real student mistakes |
-| 3–4 | **M2: Stepping back + lecture-reading mode** | Teaching missing foundations (lesson map, predict, teach, check, back to the problem); step-back questions on 1–2 lecture PDFs; hold-to-ask voice; welcome back; explanation depth; save as confusing |
+| 3–4 | **M2: Stepping back + lecture-reading mode** | Foundation warm-up before each problem; teaching missing foundations (lesson map, predict, teach, check, back to the problem); step-back questions on 1–2 lecture PDFs; hold-to-ask voice; welcome back; explanation depth; save as confusing |
 | 5–6 | **M3: Pilot 1 + lecturer view** | Pilot with [TBD: 20–40] students; anonymous class gap map and lecturer report; first real results |
 | 7–8 | **M4: Learning features** | Buddy that fades; analogies from interests; question decoder; redraw-and-predict figures |
 | 9–10 | **M5: Exam features** | Explainer mode; exam triage planner; final visual style chosen with pilot students |

@@ -65,6 +65,10 @@
   .question .label { display:block; margin-bottom:8px; }
   .question .q { font:17px/1.65 var(--g-serif); color:var(--ink); white-space:pre-wrap; }
   .question .katex { font-size:1.08em; }
+  .question.notes .q { font-size:15.5px; } .question.notes .nl { margin:0 0 4px; }
+  .question .focus { border-top:1px solid var(--line); margin-top:12px; padding-top:10px; color:var(--ink); }
+  .question .focus .label { display:block; margin-bottom:4px; color:var(--accent); }
+  .ln .skip { color:var(--accent); }
   .you { border-left:2px solid var(--line2); padding:2px 0 2px 12px; margin:0 0 16px; color:var(--soft); white-space:pre-wrap; }
   .you .label { display:block; margin-bottom:2px; }
   .gk { border:1px solid var(--line2); border-left:3px solid var(--line2); background:var(--panel); border-radius:8px;
@@ -177,9 +181,10 @@
     <div class="nav">
       <button id="new-guide">+ &nbsp;<span class="label" style="color:inherit">Guide me</span></button>
       <button id="new-check">✓ &nbsp;<span class="label" style="color:inherit">Check my working</span></button>
+      <button id="new-learn">◆ &nbsp;<span class="label" style="color:inherit">Learn from notes</span></button>
     </div>
     <div class="search"><span class="label">Sessions</span><input id="q" placeholder="Search…"></div>
-    <div class="tabs"><button data-f="guide">Guide</button><button data-f="check">Check</button><button data-f="all" class="on">All</button></div>
+    <div class="tabs"><button data-f="guide">Guide</button><button data-f="check">Check</button><button data-f="learn">Learn</button><button data-f="all" class="on">All</button></div>
     <div id="sessions"></div>
     <div class="side-foot">
       <div class="label" style="margin-bottom:6px">Services · last turn</div>
@@ -227,7 +232,7 @@ const math = s => String(s ?? "").split(/(\$\$[^$]+\$\$|\$[^$\n]+\$|\\\(.+?\\\))
   else if (p.length > 2 && p.startsWith("$") && p.endsWith("$")) tex = p.slice(1, -1);
   else if (p.startsWith("\\(") && p.endsWith("\\)")) tex = p.slice(2, -2);
   if (tex === null || !window.katex) return prose(p);
-  tex = tex.replace(/\\\\(?=[a-zA-Z])/g, "\\");  // a model that over-escapes writes \\cdot for \cdot
+  tex = tex.replace(/\\\\(?=[a-zA-Z,;:!])/g, "\\");  // a model that over-escapes writes \\cdot for \cdot, \\, for \,
   try { return katex.renderToString(tex, {throwOnError:false, displayMode:display}); } catch { return esc(p); }
 }).join("");
 // A question typed as plain text ("y = x^2 sin(3x)", "CH4 + O2 -> CO2") gets its maths wrapped in $...$ as
@@ -243,10 +248,11 @@ function texMatrix(m, name, body) {
   const cells = rows.map(r => r.trim().split(/\s*,\s*|\s+/).filter(Boolean).map(texMaths).join(" & "));
   return `$${name ? name + " = " : ""}\\begin{pmatrix} ${cells.join(" \\\\ ")} \\end{pmatrix}$`;
 }
-const MATH_RUN = new RegExp(`(?:\\b(?:${FN}|sqrt|pi|d[xyt])\\b|(?:${FN})(?=\\()|\\^\\([^()]*\\)|\\b(?!(?:If|In|An|As|At|It|Is|On|Or|So|To|We|Be|By|Do|No|Of|Up|Us|Am|Go|He|Me|My)\\b)[A-Z][a-z](?![A-Za-z])|\\b[A-Za-z](?![A-Za-z])\\d*(?:_\\w+)?|\\d+(?:\\.\\d+)?[A-Za-z]?(?![A-Za-z])|->|<=|>=|[-+*/^=<>()\\[\\]'|]|[ \\t])+`, "g");
+const MATH_RUN = new RegExp(`(?:\\b(?:${FN}|sqrt|pi|int|d[xyt])\\b|(?:${FN})(?=\\()|\\^\\([^()]*\\)|\\b(?!(?:If|In|An|As|At|It|Is|On|Or|So|To|We|Be|By|Do|No|Of|Up|Us|Am|Go|He|Me|My)\\b)[A-Z][a-z](?![A-Za-z])|\\b[A-Za-z](?![A-Za-z])\\d*(?:_\\w+)?|\\d+(?:\\.\\d+)?[A-Za-z]?(?![A-Za-z])|->|<=|>=|[-+*/^=<>()\\[\\]'|]|[ \\t])+`, "g");
 const CHEM_RUN = /(?:\b\d*(?:[A-Z][a-z]?\d*)+\b|->|<=>|[+ ])+/g;
 function texMaths(s) {
-  let t = s.replace(/\bd([a-z])\/d([a-z])\b/g, "\\frac{d$1}{d$2}");
+  let t = s.replace(/\bd([a-z])\/d([a-z])\b/g, "\\frac{d$1}{d$2}").replace(/\bd\/d([a-z])\b/g, "\\frac{d}{d$1}")
+           .replace(/\bint\b/g, "\\int ");
   for (let i = 0; i < 3; i++) t = t.replace(/sqrt\(([^()]*)\)/g, "\\sqrt{$1}");
   t = t.replace(/\^(\(([^()]*)\)|-?[\w.]+)/g, (m, all, inner) => `^{${inner ?? all}}`);
   t = t.replace(new RegExp(`(?<![A-Za-z\\\\])(${FN})(?![A-Za-z])`, "g"), "\\$1 ");
@@ -268,7 +274,7 @@ function texify(text, subject) {
   return parts.map(p => p.startsWith("$") ? p : p.replace(chem ? CHEM_RUN : MATH_RUN, run => {
     const lead = run.match(/^\s*/)[0], tail = run.match(/\s*$/)[0], core = run.trim();
     const isMaths = chem ? /->|<=>|\+/.test(core) && /[A-Z]/.test(core)
-      : /[=^+*<>']|\d[A-Za-z]|[A-Za-z]\(|[A-Za-z]_\w|\b(sqrt|pi)\b|\bd[a-z]\/d[a-z]\b/.test(core) && !/^\d+(\.\d+)? [a-z]+\/[a-z]+$/.test(core)
+      : /[=^+*<>']|\d[A-Za-z]|[A-Za-z]\(|[A-Za-z]_\w|\b(sqrt|pi|int)\b|\bd[a-z]?\/d[a-z]\b/.test(core) && !/^\d+(\.\d+)? [a-z]+\/[a-z]+$/.test(core)
         || /^[b-zB-HJ-Z]$|^[A-Z]\d+$/.test(core);
     if (!isMaths || /^[()\s-]+$/.test(core)) return run;
     return `${lead}$${chem ? texChem(core) : texMaths(core)}$${tail}`;
@@ -380,7 +386,7 @@ function renderLesson() {
   $("lesson").innerHTML = order.map((id, r) => {
     const n = byId[id], needs = preds[id].map(p => num[p]).sort((x, y) => x - y);
     const lit = n.status !== "gap" && order[r + 1] && byId[order[r + 1]].status !== "gap";
-    return `<div class="ln ${n.status}"><span class="st">${num[id]} · ${STATUS_LABEL[n.status] || n.status}${needs.length ? ` · needs ${needs.join(", ")}` : ""}</span>${math(n.idea)}</div>` +
+    return `<div class="ln ${n.status}"><span class="st">${num[id]} · ${STATUS_LABEL[n.status] || n.status}${needs.length ? ` · needs ${needs.join(", ")}` : ""}${n.skipped ? ` · <span class="skip">your notes skip this</span>` : ""}</span>${math(n.idea)}</div>` +
            (r < order.length - 1 ? `<div class="edge ${lit ? "ran" : ""}"></div>` : "");
   }).join("");
   $("mapnote").textContent = current.detour ? `Stepping back to learn ${current.detour}. Your problem stays open: Gecko brings you back to it after.` : "From what you know (bottom) up to the goal (top).";
@@ -415,37 +421,50 @@ const EXAMPLES = [
   {label:"chemistry · balance", subject:"chemistry", mode:"check", problem:"Balance CH4 + O2 -> CO2 + H2O.", lines:"CH4 + O2 -> CO2 + 2H2O"},
   {label:"history · essay plan", subject:"history", mode:"check", problem:"Why did Singapore fall to Japan in February 1942?",
    lines:"Japan had a lot more soldiers than the British.\nSo the British could not defend the island."},
+  {label:"notes · integration by parts", subject:"maths", mode:"learn", focus:"why integrating both sides gives the formula",
+   notes:"Integration by parts\nFrom the product rule, d/dx (uv) = u dv/dx + v du/dx.\nIntegrating both sides gives uv = int u dv + int v du, so\nint u dv = uv - int v du.\nExample: int x e^x dx = x e^x - int e^x dx = x e^x - e^x + C."},
   {label:"english · paragraph", subject:"english", mode:"check", problem:"How does Shakespeare present Macbeth's ambition?",
    lines:"Macbeth is ambitious from the very start.\nHe kills Duncan to become king."},
 ];
 function newSession(mode) {
   if (busy) return;
-  current = null; selected = null; draft = {mode, subject:"maths", problem:"", lines:"", read:null};
+  current = null; selected = null; draft = {mode, subject:"maths", problem:"", lines:"", notes:"", focus:"", read:null};
   rtab = "svc"; renderForm(); renderSessions(); renderTop(); renderServices(); renderRight();
 }
 function renderForm() {
+  const learn = draft.mode === "learn";
+  const HEAD = {check:["Check my working", "Gecko marks your lines and points at the first slip. It never writes the answer for you."],
+    guide:["Guide me through a problem", "Start from a blank page. Gecko asks questions and gives the smallest hint when you stall."],
+    learn:["Learn from my notes", "Gecko breaks the part that loses you into small ideas, finds where your understanding stops, and teaches up from there. It flags steps your notes skip."]}[draft.mode];
+  const fields = learn
+    ? `<div class="row"><span class="label">Your notes</span><textarea id="f-notes" rows="8" placeholder="Paste a page of lecture notes, slides or a textbook">${esc(draft.notes)}</textarea></div>
+       <div class="row"><span class="label">Which part loses you? · optional</span><input id="f-focus" value="${esc(draft.focus)}" placeholder="e.g. why integrating both sides gives the formula"></div>`
+    : `<div class="row"><span class="label">Question</span><textarea id="f-problem" rows="2" placeholder="Paste or type the question">${esc(draft.problem)}</textarea></div>
+       <div class="row"><span class="label">Your working · one line each</span><textarea id="f-lines" rows="5" class="mono" style="font-size:13px" placeholder="${draft.mode === "check" ? "Your lines of working" : "Leave empty to start from a blank page"}">${esc(draft.lines)}</textarea></div>`;
   $("doc").innerHTML = `<div class="form">
-    <h2>${draft.mode === "check" ? "Check my working" : "Guide me through a problem"}</h2>
-    <p class="lead">${draft.mode === "check" ? "Gecko marks your lines and points at the first slip. It never writes the answer for you." : "Start from a blank page. Gecko asks questions and gives the smallest hint when you stall."}</p>
-    <div class="row"><div class="drop" id="drop">Drop, paste (Ctrl+V) or <u>choose</u> a screenshot of your work<br><span style="font-size:12px">Gecko reads the question and your lines off it</span></div>
+    <h2>${HEAD[0]}</h2>
+    <p class="lead">${HEAD[1]}</p>
+    <div class="row"><div class="drop" id="drop">Drop, paste (Ctrl+V) or <u>choose</u> a screenshot of ${learn ? "your notes" : "your work"}<br><span style="font-size:12px">${learn ? "Gecko copies the notes off it" : "Gecko reads the question and your lines off it"}</span></div>
       <input type="file" id="file" accept="image/*" hidden></div>
     <div class="row"><span class="label">Subject</span><input id="f-subject" value="${esc(draft.subject)}" placeholder="maths, physics, history, english…">
       <span id="f-badge"></span></div>
-    <div class="row"><span class="label">Question</span><textarea id="f-problem" rows="2" placeholder="Paste or type the question">${esc(draft.problem)}</textarea></div>
-    <div class="row"><span class="label">Your working · one line each</span><textarea id="f-lines" rows="5" class="mono" style="font-size:13px" placeholder="${draft.mode === "check" ? "Your lines of working" : "Leave empty to start from a blank page"}">${esc(draft.lines)}</textarea></div>
+    ${fields}
     <div class="row"><span class="label">What should Gecko do?</span><div class="seg">
-      <button data-m="guide" class="${draft.mode === "guide" ? "on" : ""}">Guide me</button><button data-m="check" class="${draft.mode === "check" ? "on" : ""}">Check my working</button></div></div>
+      <button data-m="guide" class="${draft.mode === "guide" ? "on" : ""}">Guide me</button><button data-m="check" class="${draft.mode === "check" ? "on" : ""}">Check my working</button><button data-m="learn" class="${learn ? "on" : ""}">Learn from notes</button></div></div>
     <div class="actions" style="margin:4px 0 24px"><span class="keys">Ctrl+↵ starts</span><button class="btn primary" id="f-start">Start session</button></div>
     <div class="row"><span class="label">Try an example</span><div class="examples">${EXAMPLES.map((e, i) => `<button data-ex="${i}">${esc(e.label)}</button>`).join("")}</div></div>
   </div>`;
-  const sync = () => { draft.subject = $("f-subject").value.trim(); draft.problem = $("f-problem").value; draft.lines = $("f-lines").value;
+  const sync = () => { draft.subject = $("f-subject").value.trim();
+    if (learn) { draft.notes = $("f-notes").value; draft.focus = $("f-focus").value; }
+    else { draft.problem = $("f-problem").value; draft.lines = $("f-lines").value; }
     const b = $("f-badge"); b.className = "badge " + (isChecked(draft.subject) ? "checked" : "safe");
     b.textContent = !draft.subject ? "" : isChecked(draft.subject) ? "✓ has a checker: maths pack (SymPy)" : `safe mode: no checker for ${draft.subject} · questions and H0–H1 hints, no verdicts`;
     renderTop(); };
-  ["f-subject", "f-problem", "f-lines"].forEach(id => $(id).oninput = sync); sync();
+  (learn ? ["f-subject", "f-notes", "f-focus"] : ["f-subject", "f-problem", "f-lines"]).forEach(id => $(id).oninput = sync); sync();
   document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { draft.mode = b.dataset.m; renderForm(); });
   document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { const e = EXAMPLES[+b.dataset.ex];
-    Object.assign(draft, {subject:e.subject, problem:e.problem, lines:e.lines, mode:e.mode, read:null}); renderForm(); renderServices(); });
+    Object.assign(draft, {subject:e.subject, problem:e.problem || "", lines:e.lines || "", notes:e.notes || "", focus:e.focus || "",
+                          mode:e.mode, read:null}); renderForm(); renderServices(); });
   $("drop").onclick = () => $("file").click();
   $("file").onchange = () => readImage($("file").files[0]);
   $("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
@@ -462,10 +481,13 @@ async function readImage(file) {
   try {
     const r = await fetch("/app/read", {method:"POST", body:fd}); const data = await r.json();
     if (data.error) throw new Error(data.error);
-    Object.assign(draft, {subject:data.subject, problem:data.problem || draft.problem, lines:data.lines.map(l => l.text).join("\n"),
-      mode: data.lines.length ? "check" : "guide", read:{...data.read, subject:data.subject, lines:data.lines.length}});
+    const notes = data.kind === "notes";
+    Object.assign(draft, notes ? {subject:data.subject, notes:data.notes, mode:"learn"}
+      : {subject:data.subject, problem:data.problem || draft.problem, lines:data.lines.map(l => l.text).join("\n"), mode: data.lines.length ? "check" : "guide"});
+    draft.read = {...data.read, subject:data.subject, lines: notes ? data.notes.split("\n").length : data.lines.length};
     busy = false; renderForm(); renderServices();
-    $("drop").innerHTML = `Read ✓ ${data.lines.length} line(s). Check what Gecko read below before starting.`;
+    $("drop").innerHTML = notes ? `Read ✓ these are notes, so Gecko will teach from them. Check the text below, and say which part loses you.`
+                                : `Read ✓ ${data.lines.length} line(s). Check what Gecko read below before starting.`;
   } catch (e) { busy = false; renderTop(); $("drop").innerHTML = `<span class="err">${esc(e.message)}</span> · try another screenshot`; }
 }
 
@@ -477,6 +499,11 @@ function workingHTML(s) {
   const rows = s.lines.map((t, i) => { const st = by[i] || ""; const label = s.safe && st === "unsure" ? "no verdict" : SYM[st] || "";
     return `<div class="wl ${st}"><span class="n">${i + 1}</span><span class="t" ${s.mode === "check" ? `contenteditable="true" data-i="${i}"` : ""}>${math(texify(t, s.subject))}</span><span class="m">${label}</span></div>`; }).join("");
   return `<div class="working"><div class="head"><span class="label">Your working</span><span class="label">${s.mode === "check" ? "click a line to fix it" : "your lines so far"}</span></div>${rows}</div>`;
+}
+function notesHTML(s) {  // the page being learned from: each line typeset, then the part that loses the student
+  const lines = s.notes.split("\n").filter(l => l.trim()).map(l => `<div class="nl">${math(texify(l, s.subject))}</div>`).join("");
+  return `<div class="question notes"><span class="label">Your notes</span><div class="q">${lines}</div>
+    ${s.focus ? `<div class="focus"><span class="label">You want to understand</span>${math(texify(s.focus, s.subject))}</div>` : ""}</div>`;
 }
 function geckoHTML(m, cardShownBelow) {
   // Each Gecko turn sits in its own box: a header with who and what kind of turn, then the words.
@@ -518,8 +545,8 @@ function replyHTML(label, ph, btn, inCard) {
 
 function renderDoc() {
   const s = current;
-  let h = `<div class="question"><span class="label">Question</span><div class="q">${math(texify(s.problem, s.subject))}</div></div>`
-        + workingHTML(s);
+  let h = s.mode === "learn" ? notesHTML(s)
+        : `<div class="question"><span class="label">Question</span><div class="q">${math(texify(s.problem, s.subject))}</div></div>` + workingHTML(s);
   const last = s.transcript[s.transcript.length - 1];
   const asking = !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
   s.transcript.forEach(e => {
@@ -529,7 +556,8 @@ function renderDoc() {
   });
   if (busy) h += `<p class="prose" style="color:var(--muted)">Gecko is thinking…</p>`;
   else if (asking) h += cardHTML(last.message.card);
-  else h += replyHTML(s.mode === "check" ? "Reply" : "Your next line or reply", s.mode === "check" ? "Ask about a mark, or explain a line…" : "Write your next step, answer Gecko's question, or say you're stuck…", "Send", false);
+  else h += s.mode === "learn" ? replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false)
+    : replyHTML(s.mode === "check" ? "Reply" : "Your next line or reply", s.mode === "check" ? "Ask about a mark, or explain a line…" : "Write your next step, answer Gecko's question, or say you're stuck…", "Send", false);
   $("doc").innerHTML = h;
   $("doc").onkeydown = null;
   wire();
@@ -592,6 +620,16 @@ async function call(path, body) {
 function start() {
   if (busy) return;
   const d = draft;
+  if (d.mode === "learn") {
+    if (!d.notes.trim()) { $("f-notes").focus(); return; }
+    const head = (d.focus.trim() || d.notes.trim().split("\n")[0]).replace(/\s+/g, " ");
+    current = {id:"pending-" + Date.now(), title: head.length > 60 ? head.slice(0, 57) + "…" : head, mode:"learn", subject:d.subject || "maths",
+               problem:"", notes:d.notes, focus:d.focus.trim(), lines:[], sent:[], marks:[], transcript:[], traces:[], status:"waiting",
+               updated:Date.now(), read:d.read, readUsedOnTurn: d.read ? 0 : -1, safe:!isChecked(d.subject)};
+    sessions.unshift(current); renderSessions();
+    call("/app/open", {mode:"learn", subject:current.subject, notes:d.notes, focus:current.focus});
+    return;
+  }
   if (!d.problem.trim()) { $("f-problem").focus(); return; }
   const lines = d.lines.split("\n").filter(l => l.trim());
   if (d.mode === "check" && !lines.length) { $("f-lines").focus(); return; }
@@ -610,6 +648,7 @@ function send(text, shown) {
 
 $("new-guide").onclick = () => newSession("guide");
 $("new-check").onclick = () => newSession("check");
+$("new-learn").onclick = () => newSession("learn");
 newSession("guide");
 </script>
 </body>

@@ -51,11 +51,14 @@ CORE_TOOLS: dict[str, Tool] = {
                              "yes/no card; the problem stays open.", obj(["concept"], concept=S)),
         Tool("plan", "Show the student the lesson map: the smallest path of ideas from what they already hold up "
                      "to the goal. Each node is one idea in plain words; status is known (they hold it), gap (to "
-                     "teach), now (being taught) or goal. Each edge means 'understand from before to'. Send the "
-                     "whole map every time you update it.",
+                     "teach), now (being taught) or goal. Each edge means 'understand from before to'. When the "
+                     "student reads notes, set 'skipped' (true or false) on every idea: true when the notes need it "
+                     "but never write it down. Send the whole map every "
+                     "time you update it.",
              obj(["nodes", "edges"],
                  nodes={"type": "array", "items": obj(["id", "idea", "status"], id=S, idea=S,
-                        status={"type": "string", "enum": ["known", "gap", "now", "goal"]})},
+                        status={"type": "string", "enum": ["known", "gap", "now", "goal"]},
+                        skipped={"type": "boolean"})},
                  edges={"type": "array", "items": obj(["from", "to"], **{"from": S, "to": S})})),
         Tool("start_detour", "Start the detour you offered, only after the student said yes. Call it on its own: "
                              "Learn mode on that concept takes over at once and speaks next. Pass 'concept' when the student "
