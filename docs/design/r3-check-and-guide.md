@@ -25,6 +25,15 @@ before SymPy sees it. It turns paper habits into SymPy syntax: x² and e²ˣ, �
 problem, a correct line in those forms can't be marked wrong, and a leak in those forms is still caught.
 Forms that really differ (`sin(x^2)` vs `sin²x`, `2e^x` vs `e^(2x)`) stay different.
 
+Handwriting copied flat (typed by a student, or read off a screenshot) is read as it was written:
+
+| Written | Read as | Why it's safe |
+|---|---|---|
+| `e^2x`, `e^-2x`, `2^3x` | e^(2x), e^(-2x), 2^(3x) | Only when the base is e or a number. `x^2y` stays x²·y, and `e^2 x` with a space stays e²·x |
+| `x^1/2`, `x^-1/2` | √x, 1/√x | Only a power of ±1/n. `x^3/3` stays x³ over 3 |
+| `sin2x`, `3sin2x`, `x^2sin3x`, `sinxcosx` | sin(2x), 3·sin(2x), x²·sin(3x), sin(x)·cos(x) | Words like "cosine", "cost" and "basin" are left alone |
+| `2(x)`, `3(x+1)`, `(x+1)(x-1)` | 2x, 3x + 3, (x+1)(x−1) | Already worked; now tested |
+
 ## Results on DeepSeek (4 Dec 2026)
 
 | Measure | Before R3 | After R3 |
