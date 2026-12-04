@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes · GUIDEAi</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<script defer src="vendor/katex/katex.min.js"></script>
+<link rel="stylesheet" href="buddy.css">
+<link rel="stylesheet" href="notes.css">
+</head>
+<body>
+<header class="crumbs">
+  <span class="muted">Notes</span><span class="sep">/</span>
+  <button id="crumb" aria-haspopup="true" aria-expanded="false"></button>
+  <div id="menu" class="menu" hidden role="menu">
+    <ol id="problemList"></ol>
+    <form id="ownForm" class="own">
+      <label for="ownInput">Your own question</label>
+      <input id="ownInput" placeholder="y = x^3 cos(2x)" autocomplete="off">
+    </form>
+  </div>
+</header>
+
+<main id="sheet" class="sheet">
+  <section class="question">
+    <div class="q-text">
+      <div class="q-label" id="qLabel">QUESTION 2</div>
+      <p class="q-prompt" id="qPrompt"></p>
+    </div>
+    <figure class="q-figure" id="qFigure" aria-hidden="true"></figure>
+  </section>
+
+  <ol id="lines" class="lines" aria-label="Your working, one step per line"></ol>
+  <div id="marks" class="marks-layer" aria-live="polite"></div>
+</main>
+
+<div class="g-pill" id="pill">GUIDEAi marks your lines. It never writes the answer for you.</div>
+
+<script src="buddy.js"></script>
+<script src="notes.js"></script>
+</body>
+</html>

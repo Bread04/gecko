@@ -458,3 +458,96 @@ def test_a_correct_line_in_everyday_notation_cannot_be_marked_wrong(tmp_path):
         reply(("mark", {"line": 1, "status": "ok"}), ("say", {"text": "All lines check out."})),
     )
     assert [m.status for m in tutor.check(check).marks] == ["given", "ok"]
+
+
+# ---------------------------------------------------------------- review fixes: student-facing safety
+
+def test_one_reply_cannot_climb_several_hint_levels(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), hint(0, "Look at the sine."), hint(1, "A function inside another."),
+              hint(2, "One of the rules for combined functions.")),
+    )
+    msg = tutor.open(GUIDE).send(None)
+    assert msg.hint_rung == 0 and "combined" not in msg.text and "inside another" not in msg.text
+
+
+def test_an_unverified_check_never_says_all_lines_check_out(tmp_path):
+    chem = {"id": "u2", "kind": "check", "subject": "chemistry", "problem": "Balance: Fe + O2 -> Fe2O3",
+            "lines": ["Fe + O2 -> Fe2O3", "4Fe + 3O2 -> 2Fe2O3"]}
+    tutor, _ = make(tmp_path, reply(("commit_solution", NO_CHECK)), reply(("mark", {"line": 0, "status": "given"})),
+                    *[reply(text="done") for _ in range(6)])
+    msg = tutor.check(chem)
+    assert "check out" not in msg.text.lower() and "verify" in msg.text.lower()
+
+
+def test_work_with_unmarked_lines_never_gets_all_lines_check_out(tmp_path):
+    tutor, _ = make(tmp_path, reply(("commit_solution", SIMUL_SOLUTION)),
+                    reply(("mark", {"line": 0, "status": "given"}), ("mark", {"line": 1, "status": "ok"})),
+                    *[reply(text="done") for _ in range(6)])
+    msg = tutor.check(SIMUL)
+    assert "check out" not in msg.text.lower()
+
+
+def test_a_detour_card_cannot_carry_the_answer(tmp_path):
+    tutor, _ = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "2x sin(3x) + 3x^2 cos(3x)"})),
+        *[reply(("offer_detour", {"concept": "2x sin(3x) + 3x^2 cos(3x)"})) for _ in range(6)],
+    )
+    msg = tutor.open(GUIDE).send(None)
+    assert "3x^2" not in str(msg) and msg.text == FALLBACK
+
+
+
+def test_a_hedged_answer_is_not_a_yes_to_a_detour(tmp_path):
+    tutor, _ = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {})), reply(hint(0)),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    s.send("ok, but no, I'd rather keep going")
+    assert tutor.store.load(s.id).mode == "guide"
+
+
+def test_a_detour_resumed_in_a_fresh_tutor_returns_to_the_same_problem(tmp_path):
+    first, _ = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?",
+                                             "concept": "chain-rule"})),
+    )
+    s = first.open(GUIDE)
+    s.send(None)
+    s.send("Yes")
+    second, _ = make(tmp_path, reply(("end_detour", {}), ("say", {"text": "Back to your problem."})))
+    second.resume(s.id).send("Got it.")
+    state = second.store.load(s.id)
+    assert state.mode == "guide" and state.view["problem"] == GUIDE["problem"]
+    assert "goal" not in state.view and "concepts" not in state.view
+
+
+# ---------------------------------------------------------------- review fix: Check re-checks fixed work
+
+RECHECK = {"id": "c3", "kind": "check", "subject": "maths", "problem": "Differentiate y = x^2 sin(3x).",
+           "lines": ["y = x^2 sin(3x)", "y' = 2x sin(3x) + x^2 cos(3x)"]}
+
+
+def test_a_student_who_fixes_the_slip_gets_it_rechecked_and_closed(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("mark", {"line": 0, "status": "given"}),
+              ("mark", {"line": 1, "status": "error", "correction": "y' = 2*x*sin(3*x) + 3*x**2*cos(3*x)"}),
+              ("say", {"text": "Line 1 is where it slips. What does the inside of the sine need?"})),
+        reply(("mark", {"line": 0, "status": "given"}), ("mark", {"line": 1, "status": "ok"}),
+              ("say", {"text": "All lines check out."})),
+    )
+    s = tutor.open(RECHECK)
+    assert [m.status for m in s.send(None).marks] == ["given", "error"]
+    again = s.send("line 1: y' = 2x sin(3x) + 3x^2 cos(3x)")
+    assert [m.status for m in again.marks] == ["given", "ok"]
+    assert again.text == "All lines check out." and again.solved and again.ended
+    sent = model.requests[-1]["messages"][-1]["content"]  # Gecko re-reads the whole working, fixed line included
+    assert "line 0: y = x^2 sin(3x)" in sent and "line 1: y' = 2x sin(3x) + 3x^2 cos(3x)" in sent

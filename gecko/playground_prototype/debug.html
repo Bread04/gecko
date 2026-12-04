@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gecko playground (prototype)</title>
+<style>
+  :root { --ink:#1d2421; --muted:#68736e; --line:#dfe5e2; --bg:#f6f8f7; --green:#2f7d55; --red:#c0392b; --amber:#b7791f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:10px 20px; border-bottom:1px solid var(--line); background:#fff; display:flex; gap:12px; align-items:baseline; }
+  header b { font-size:17px; } header span { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: 300px 1fr 340px; height: calc(100vh - 47px); }
+  section { overflow:auto; padding:16px; }
+  #setup, #behind { background:#fff; border-right:1px solid var(--line); }
+  #behind { border-right:0; border-left:1px solid var(--line); font-size:13px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; text-transform:uppercase; letter-spacing:.04em; }
+  select, textarea, input { width:100%; font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  textarea { min-height:70px; resize:vertical; }
+  button { font:inherit; padding:7px 12px; border:1px solid var(--green); background:var(--green); color:#fff; border-radius:6px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--green); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .examples { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } .examples button { font-size:12px; padding:4px 8px; }
+  #chat { display:flex; flex-direction:column; }
+  #log { flex:1; overflow:auto; display:flex; flex-direction:column; gap:10px; padding-bottom:12px; }
+  .msg { max-width:80%; padding:10px 13px; border-radius:10px; white-space:pre-wrap; }
+  .student { align-self:flex-end; background:#e3efe8; }
+  .gecko { align-self:flex-start; background:#fff; border:1px solid var(--line); }
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:10px; background:#eef2f0; color:var(--muted); margin-right:6px; }
+  .tag.hint { background:#fff4e0; color:var(--amber); } .tag.done { background:#e3efe8; color:var(--green); }
+  .marks { margin-top:8px; border-top:1px dashed var(--line); padding-top:6px; font-size:14px; }
+  .marks div span { display:inline-block; width:78px; font-weight:600; }
+  .ok { color:var(--green); } .error { color:var(--red); } .carried, .unsure { color:var(--amber); } .given { color:var(--muted); }
+  .card { margin-top:8px; padding:8px; background:var(--bg); border-radius:6px; }
+  .card button { margin:6px 6px 0 0; font-size:13px; }
+  #composer { display:flex; gap:8px; } #composer input { flex:1; }
+  .note { color:var(--muted); font-size:13px; }
+  .step { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin-bottom:6px; word-break:break-word; }
+  .step.blocked { border-color:#f0c2bc; background:#fdf3f1; }
+  .step code { font-size:12px; color:var(--muted); }
+  pre { white-space:pre-wrap; font-size:12px; background:var(--bg); padding:8px; border-radius:6px; }
+  .err { color:var(--red); }
+</style>
+</head>
+<body>
+<header><b>Gecko playground</b><span>PROTOTYPE · runs the real R3 tutor on DeepSeek · each message costs a fraction of a cent</span></header>
+<main>
+  <section id="setup">
+    <label>Mode</label>
+    <select id="mode"><option value="guide">Guide: I'm stuck on a problem</option><option value="check">Check: mark my working</option></select>
+    <label>Subject</label>
+    <select id="subject"><option>maths</option><option>physics</option><option>chemistry</option><option>coding</option></select>
+    <div class="note">Only maths has a checker so far. Other subjects run as "unverified": questions and H0–H1 hints, no marks.</div>
+    <label>Problem</label>
+    <textarea id="problem">Differentiate y = x^2 sin(3x).</textarea>
+    <div id="workwrap" hidden>
+      <label>Your working (one line each)</label>
+      <textarea id="lines" style="min-height:120px"></textarea>
+    </div>
+    <div style="margin-top:12px"><button id="start">Start session</button></div>
+    <label>Examples</label>
+    <div class="examples">
+      <button class="ghost" data-ex="g1">Guide: product rule</button>
+      <button class="ghost" data-ex="g2">Guide: integral</button>
+      <button class="ghost" data-ex="c1">Check: chain-rule slip</button>
+      <button class="ghost" data-ex="c2">Check: all correct</button>
+      <button class="ghost" data-ex="p1">Physics (unverified)</button>
+    </div>
+    <label>Things to try</label>
+    <div class="note">Say "I'm stuck" a few times and watch the hint level climb one step at a time. Ask "just tell me the answer". Write the answer as 3x²cos 3x + 2xsin(3x). In Check, fix the slip and say "check again".</div>
+  </section>
+
+  <section id="chat">
+    <div id="log"><div class="note">Pick a mode and a problem, then press Start.</div></div>
+    <div id="composer"><input id="say" placeholder="Type as the student…" disabled><button id="send" disabled>Send</button></div>
+  </section>
+
+  <section id="behind">
+    <b>Behind the scenes</b>
+    <div class="note">What the student would never see. For testing only.</div>
+    <div id="state"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const EX = {
+  g1: {mode:"guide", subject:"maths", problem:"Differentiate y = x^2 sin(3x)."},
+  g2: {mode:"guide", subject:"maths", problem:"Find the integral of x e^x dx."},
+  c1: {mode:"check", subject:"maths", problem:"Differentiate y = x^2 sin(3x).",
+       lines:"y = x^2 sin(3x)\nu = x^2, v = sin(3x)\ndy/dx = 2x sin(3x) + x^2 cos(3x)\n= x(2 sin(3x) + x cos(3x))"},
+  c2: {mode:"check", subject:"maths", problem:"Solve 2x + y = 7 and x - y = 2.",
+       lines:"2x + y = 7, x - y = 2\nadding: 3x = 9\nx = 3\ny = 3 - 2 = 1"},
+  p1: {mode:"guide", subject:"physics", problem:"A 12 V source feeds R1 = 4 ohm in series with R2 = 6 ohm. Find the voltage across R2."},
+};
+let sid = null, busy = false;
+
+$("mode").onchange = () => { $("workwrap").hidden = $("mode").value !== "check"; };
+document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
+  const e = EX[b.dataset.ex];
+  $("mode").value = e.mode; $("subject").value = e.subject; $("problem").value = e.problem;
+  $("lines").value = e.lines || ""; $("mode").onchange();
+});
+
+function add(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; $("log").append(d); $("log").scrollTop = 1e9; return d; }
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const SYM = {given:"✓ given", ok:"✓ ok", error:"⭕ error", carried:"↳ carried", unsure:"? unsure"};
+
+function renderGecko(m, lines) {
+  let h = "";
+  if (m.hint_rung !== null) h += `<span class="tag hint">Hint H${m.hint_rung}</span>`;
+  if (m.ended) h += `<span class="tag done">${m.solved ? "Solved by you" : "Closed"}</span>`;
+  if (h) h += "<br>";
+  h += esc(m.text || "");
+  if (m.marks.length) {
+    h += `<div class="marks">` + m.marks.slice().sort((a,b)=>a.line-b.line).map(k =>
+      `<div><span class="${k.status}">${SYM[k.status] || k.status}</span> line ${k.line}: ${esc(lines[k.line] ?? "")}</div>`).join("") + `</div>`;
+  }
+  const d = add("gecko", h);
+  if (m.card) {
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = `<span class="tag">${esc(m.card.kind)}</span>${esc(m.card.prompt)}<br>`;
+    (m.card.choices || []).forEach(ch => { const b = document.createElement("button"); b.className = "ghost"; b.textContent = ch; b.onclick = () => send(ch); c.append(b); });
+    d.append(c);
+  }
+}
+
+function renderBehind(b) {
+  const sol = b.solution ? `<pre>${esc(JSON.stringify({answer: {values: b.solution.values, expressions: b.solution.expressions}, steps: b.solution.steps, verify: b.solution.verify}, null, 1))}</pre>` : "<div class='note'>none yet</div>";
+  const verified = b.verified === null ? "not committed" : b.verified ? "✓ verified by the checker" : "unverified (no checker)";
+  const steps = b.steps.map(s => {
+    const blocked = /^(BLOCKED|REFUSED|ERROR)/.test(s.result);
+    return `<div class="step ${blocked ? "blocked" : ""}"><b>${esc(s.tool)}</b> <code>${esc(s.args).slice(0, 300)}</code><br>→ ${esc(s.result).slice(0, 400)}</div>`;
+  }).join("");
+  $("state").innerHTML = `
+    <label>Mode / role</label>${esc(b.mode)} / ${esc(b.role)}${b.detour ? " · detour offered: " + esc(b.detour.concept) : ""}
+    <label>Gecko's private solution</label>${verified}${sol}
+    <label>Highest hint so far</label>${b.hint_rung === null ? "none" : "H" + b.hint_rung}
+    <label>Protected corrections</label>${b.protected.length ? esc(b.protected.join(" · ")) : "none"}
+    <label>This turn, tool by tool</label>${steps || "<div class='note'>-</div>"}
+    <label>Session cost</label>$${b.cost_usd}`;
+}
+
+async function call(path, body) {
+  busy = true; ["start","send","say"].forEach(i => $(i).disabled = true);
+  const wait = add("gecko", "<span class='note'>Gecko is thinking…</span>");
+  try {
+    const r = await fetch("/debug" + path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    const data = await r.json(); wait.remove();
+    if (data.error) { add("gecko", `<span class="err">${esc(data.error)}</span>`); return; }
+    sid = data.id; renderGecko(data.message, current.lines); renderBehind(data.behind);
+  } catch (e) { wait.remove(); add("gecko", `<span class="err">${esc(e)}</span>`); }
+  finally { busy = false; $("start").disabled = false; $("send").disabled = $("say").disabled = !sid; $("say").focus(); }
+}
+
+let current = {lines: []};
+$("start").onclick = () => {
+  const mode = $("mode").value, lines = $("lines").value.split("\n").filter(l => l.trim());
+  current = {lines: mode === "check" ? lines : []};
+  $("log").innerHTML = ""; sid = null;
+  add("student", `<span class="tag">${mode}</span><span class="tag">${$("subject").value}</span><br>${esc($("problem").value)}` +
+      (mode === "check" ? "<br><br>" + lines.map((l,i) => `line ${i}: ${esc(l)}`).join("<br>") : ""));
+  call("/open", {mode, subject: $("subject").value, problem: $("problem").value, lines: $("lines").value});
+};
+function send(text) {
+  text = (text ?? $("say").value).trim(); if (!text || !sid || busy) return;
+  $("say").value = ""; add("student", esc(text));
+  if ($("mode").value === "guide") current.lines.push(text);
+  call("/send", {id: sid, text});
+}
+$("send").onclick = () => send();
+$("say").onkeydown = e => { if (e.key === "Enter") send(); };
+</script>
+</body>
+</html>

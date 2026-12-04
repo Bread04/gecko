@@ -1,0 +1,78 @@
+/* The student's notes page (screens 8, 9, 22, 23) */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: var(--g-ui); color: #1F2630; background: #FAFAF6; min-height: 100vh; }
+button, input { font: inherit; color: inherit; }
+
+.crumbs { height: 50px; background: #ECEDEF; border-bottom: 1px solid #E1E2E5; display: flex; align-items: center;
+  gap: 14px; padding: 0 24px; font-size: 15px; position: sticky; top: 0; z-index: 50; }
+.crumbs .muted { color: #5C6270; }
+.crumbs .sep { color: #8D929B; }
+#crumb { background: none; border: 0; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-weight: 500; color: #1F2630; }
+#crumb:hover, #crumb[aria-expanded="true"] { background: #E0E2E6; }
+#crumb::after { content: " ▾"; color: #8D929B; font-size: 12px; }
+.menu { position: absolute; top: 44px; left: 90px; width: 360px; max-height: 70vh; overflow: auto; background: #fff;
+  border: 1px solid #E1E2E5; border-radius: 12px; box-shadow: 0 16px 40px rgba(20, 24, 40, .14); padding: 8px; }
+.menu ol { list-style: none; margin: 0; padding: 0; }
+.menu li button { width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.menu li button:hover, .menu li button[aria-current="true"] { background: #F0F3FF; }
+.menu li .t { font-size: 12px; color: #6B7078; white-space: nowrap; }
+.menu li.done .t::after { content: " ✓"; color: var(--g-green); }
+.own { border-top: 1px solid #EEF0F2; margin-top: 6px; padding: 10px; }
+.own label { font-size: 13px; color: #6B7078; display: block; margin-bottom: 6px; }
+.own input { width: 100%; padding: 8px 10px; border: 1px solid #D9DCE1; border-radius: 8px; }
+
+/* ruled paper: a rule every 64px, lined up with the working */
+.sheet { position: relative; min-height: calc(100vh - 50px); padding: 50px 0 140px 16.5%;
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 63px, #E8E8EB 63px, #E8E8EB 64px);
+  background-position: 0 19px; }
+.question { display: flex; justify-content: space-between; align-items: flex-start; gap: 40px; padding-right: 16%; min-height: 172px; }
+.q-label { font-size: 15px; letter-spacing: .8px; color: #5C6270; margin-top: 8px; }
+.q-prompt { font-size: 20px; line-height: 1.6; margin: 8px 0 0; max-width: 46ch; }
+.q-prompt .katex { font-size: 1.05em; }
+.q-figure { margin: 0; width: 280px; flex: none; }
+.q-figure svg { width: 100%; height: auto; }
+.q-figure .curve { fill: none; stroke: #1F2630; stroke-width: 1.8; }
+.q-figure .axis { stroke: #B9BDC5; stroke-width: 1; }
+.q-figure figcaption { font-size: 13px; color: #6B7078; margin-top: 2px; text-align: center; }
+
+/* working lines in the student's handwriting */
+.lines { list-style: none; margin: 0; padding: 0; position: relative; }
+.lines li { position: relative; height: 64px; display: flex; align-items: center; }
+.ink-in, .ink-view { font-family: "GUIDEAi Hand", "Caveat", "Segoe Print", "Bradley Hand", cursive; font-size: 38px;
+  color: #1F2A44; letter-spacing: .3px; line-height: 64px; white-space: pre; }
+.ink-in { border: 0; outline: none; background: transparent; padding: 0; width: 70%; caret-color: var(--g-blue); }
+.ink-in::placeholder { color: #B3B7BE; }
+.ink-view { position: absolute; left: 0; top: 0; height: 64px; pointer-events: none; display: none; }
+.lines li.show-view .ink-in { color: transparent !important; text-decoration: none !important; }
+.lines li.show-view .ink-view { display: block; }
+.ink-view sup { font-size: .6em; line-height: 0; }
+.lines li.carried .ink-view, .lines li.carried .ink-in { color: #8E95A3; }
+.lines li.stuck .ink-in { color: #9AA0AA; font-size: 30px; }
+.lines li.struck .ink-in { color: #7D8492; text-decoration: line-through; text-decoration-thickness: 2px; }
+.lines li.struck .ink-view { color: #7D8492; }
+.ink-view .strike { text-decoration: line-through; text-decoration-thickness: 2px; }
+.lines li.solved-last .ink-view { text-decoration: underline double; text-decoration-thickness: 1.5px; text-underline-offset: 8px; }
+.ink-view .note { color: #1F2A44; }
+.ink-view .slip { position: relative; display: inline-block; padding: 0 .18em; margin: 0 -.18em; }
+.ink-view .slip::after { content: ""; position: absolute; inset: 4px -2px 2px; border: 2.5px solid var(--g-blue); border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--g-blue-soft), 0 0 14px rgba(59, 104, 249, .25); }
+.ink-view .slip.missing { width: 1.2em; margin-left: .15em; }
+.ink-view .slip.missing::after { border-style: dashed; }
+.ink-view .slip.pulse::after { animation: g-pulse 1.4s ease-out 2; }
+
+/* left margin marks */
+.mark { position: absolute; left: -84px; width: 40px; display: flex; justify-content: center; }
+.follows { position: absolute; left: 0; font: 15px var(--g-ui); color: #6B7078; white-space: nowrap; margin-left: 1.2em; }
+.marks-layer { position: absolute; inset: 0; pointer-events: none; }
+.marks-layer > * { pointer-events: auto; }
+.marks-layer .g-carry-note, .marks-layer .g-carry-line { pointer-events: none; }
+
+@media (max-width: 900px) {
+  .sheet { padding-left: 76px; }
+  .question { flex-direction: column; padding-right: 20px; }
+  .q-figure { display: none; }
+  .ink-in, .ink-view { font-size: 32px; }
+  .g-hint { width: calc(100vw - 32px) !important; left: 16px !important; }
+}

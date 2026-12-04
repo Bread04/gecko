@@ -29,6 +29,7 @@ SPEAK_THROUGH_TOOLS = ("Nothing was shown to the student: plain text never reach
 NEED_POINTER = ("The marks were shown, but with no words. Add one short message with say: which line to look at "
                 "first and a question that points at the idea, never the fix. If every line holds, say so.")
 YES = re.compile(r"^\s*(yes|yeah|yep|sure|ok(ay)?|y)\b", re.IGNORECASE)
+HEDGE = re.compile(r"\b(no|not|nah|don'?t|rather|later|but|keep going)\b", re.IGNORECASE)  # "ok, but no"
 NEED_CLOSE = ("The student's last line reaches the verified final answer. Confirm it without restating it, "
               "then call conclude with outcome 'solved' (no hints given) or 'solved_with_hints'.")
 MAX_STEPS = 8
@@ -114,13 +115,20 @@ class GeckoTutor:
                     continue
                 break  # something was shown and nothing was blocked: the turn is done
 
+        rungs = [a["rung"] for name, a in shown if name == "hint"]
+        if rungs:  # raised once per turn, so every hint this turn is judged against the level it started at
+            state.hint_rung = max(rungs + ([] if state.hint_rung is None else [state.hint_rung]))
         state.cost_usd += cost
         self.store.save(state)
         if _marks_without_words(shown):
-            shown.append(("say", {"text": _pointer(shown)}))
+            shown.append(("say", {"text": _pointer(shown, state)}))
+        if state.role == "checker" and student_text is not None and _all_lines_hold(shown, state, pack):
+            answered = True  # a re-check where every line holds and the last reaches the answer
         if shown and answered and not _concluded(shown):  # the student got there: close it for them
             shown.append(("conclude", {"outcome": "solved" if state.hint_rung is None else "solved_with_hints"}))
         msg = _assemble(shown) if shown else TutorMessage(text=FALLBACK)
+        if shown and _reveals(msg, state, pack):  # last gate: the whole message, including text Gecko wrote itself
+            msg = TutorMessage(text=FALLBACK)
         msg.cost_usd = cost
         return msg
 
@@ -139,8 +147,6 @@ class GeckoTutor:
                 state.protected.append(args["correction"])  # private; the guard protects it from now on
             if call.name == "offer_detour":
                 state.detour = {"concept": args["concept"], "offered_at": len(state.view.get("lines", []))}
-            if call.name == "hint":
-                state.hint_rung = max(args["rung"], -1 if state.hint_rung is None else state.hint_rung)
             return "shown to the student"
         if call.name == "commit_solution":
             return self._commit(state, pack, args)
@@ -168,11 +174,12 @@ def _start_detour(state: SessionState) -> str:
     lines = state.view.get("lines", [])
     if not state.detour or state.parked:
         return "REFUSED: offer the detour with offer_detour first, and wait for the student's answer."
-    if len(lines) <= state.detour["offered_at"] or not YES.match(lines[-1]):
+    if len(lines) <= state.detour["offered_at"] or not YES.match(lines[-1]) or HEDGE.search(lines[-1]):
         state.detour = None
         return "REFUSED: the student did not say yes to the detour. Carry on with the problem."
     concept = state.detour["concept"]
-    state.parked = {"mode": state.mode, "role": state.role}
+    state.parked = {"mode": state.mode, "role": state.role,
+                    "view": {k: state.view[k] for k in ("goal", "concepts") if k in state.view}}
     state.mode, state.role = "learn", "prober"
     state.view.update(goal=f"Understand {concept}", concepts=[concept])
     return (f"Detour started: from the next turn you are in Learn mode on {concept}. The problem stays open; "
@@ -183,6 +190,9 @@ def _end_detour(state: SessionState) -> str:
     if not state.parked:
         return "REFUSED: no detour is running."
     state.mode, state.role = state.parked["mode"], state.parked["role"]
+    for key in ("goal", "concepts"):  # the problem's view as it was before the detour
+        state.view.pop(key, None)
+    state.view.update(state.parked.get("view", {}))
     state.parked = state.detour = None
     return "Back on the open problem: guide the student from where they stopped."
 
@@ -192,11 +202,32 @@ def _incoming(state: SessionState, student_text: str | None) -> str:
     line, so steps can be marked (and checked) like the lines of finished work."""
     if student_text is None:
         return _opening(state)
+    if state.role == "checker":
+        return _revision(state, student_text)
     if state.role != "guide":
         return student_text
     lines = state.view.setdefault("lines", [])
     lines.append(student_text)
     return f"line {len(lines) - 1}: {student_text}"
+
+
+LINE_EDIT = re.compile(r"^\s*line\s+(\d+)\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _revision(state: SessionState, student_text: str) -> str:
+    """In Check, "line 2: ..." replaces line 2 (or adds a line); Gecko then re-reads the whole working."""
+    edits = LINE_EDIT.findall(student_text)
+    if not edits:
+        return student_text
+    lines = state.view.setdefault("lines", [])
+    for number, text in edits:
+        n = int(number)
+        if n < len(lines):
+            lines[n] = text
+        else:
+            lines.append(text)
+    listing = "\n".join(f"  line {i}: {t}" for i, t in enumerate(lines))
+    return f"The student revised their working. Mark every line again.\n{listing}"
 
 
 def _opening(state: SessionState) -> str:
@@ -216,6 +247,23 @@ def _opening(state: SessionState) -> str:
     return "\n".join(lines)
 
 
+def _reveals(msg: TutorMessage, state: SessionState, pack) -> bool:
+    if state.solution is None:
+        return False
+    try:
+        return bool(pack.reveals(msg.visible_text(), Solution(**state.solution), state.protected,
+                                 state.view.get("problem", "")))
+    except Exception:
+        return True  # a message that cannot be checked is not sent
+
+
+def _all_lines_hold(shown: list[tuple[str, dict]], state: SessionState, pack) -> bool:
+    lines = state.view.get("lines", [])
+    marks = {a["line"]: a["status"] for name, a in shown if name == "mark"}
+    return (state.verified is True and bool(lines) and set(marks) >= set(range(len(lines)))
+            and all(st in ("given", "ok") for st in marks.values()) and reaches_answer(lines[-1], state, pack))
+
+
 def _concluded(shown: list[tuple[str, dict]]) -> bool:
     return any(name == "conclude" for name, _ in shown)
 
@@ -225,8 +273,15 @@ def _marks_without_words(shown: list[tuple[str, dict]]) -> bool:
     return "mark" in names and not names & {"say", "hint"}
 
 
-def _pointer(shown: list[tuple[str, dict]]) -> str:
-    """A pointer built from the marks alone, for a model that gave none: it names a line, never a fix."""
+UNVERIFIED_POINTER = ("I can't verify this problem with a checker, so I won't call any line right or wrong. "
+                      "Talk me through how you got each step.")
+
+
+def _pointer(shown: list[tuple[str, dict]], state: SessionState) -> str:
+    """A pointer built from the marks alone, for a model that gave none: it names a line, never a fix.
+    "All lines check out" is a verdict, so only a verified problem with every line marked right gets it."""
+    if state.verified is not True:
+        return UNVERIFIED_POINTER
     marks = sorted((a["line"], a["status"]) for name, a in shown if name == "mark")
     error = next((ln for ln, st in marks if st == "error"), None)
     if error is not None:
@@ -234,6 +289,9 @@ def _pointer(shown: list[tuple[str, dict]]) -> str:
     unsure = next((ln for ln, st in marks if st == "unsure"), None)
     if unsure is not None:
         return f"I can't tell whether line {unsure} holds. Can you explain how you got it?"
+    unmarked = sorted(set(range(len(state.view.get("lines", [])))) - {ln for ln, _ in marks})
+    if unmarked:
+        return f"I haven't checked line {unmarked[0]} yet. Can you walk me through how you got it?"
     return "All lines check out."
 
 

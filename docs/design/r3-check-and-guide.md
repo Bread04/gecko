@@ -51,3 +51,13 @@ student's "6 × 12 = 60". The physics checker (R6) is the fix.
 3. **AI-played student:** `AIStudent` driven by `ScriptedModel` (`tests/test_ai_student.py`).
 
 Real DeepSeek behaviour is measured by eval runs, not tests.
+
+## Fixes from the R1–R3 code review (4 Dec 2026)
+
+| Finding | Fix |
+|---|---|
+| Several hint levels could pass in one reply (H0, H1 and H2 together) | The saved hint level rises once per turn, so every hint in a turn is judged against where the level started |
+| "All lines check out" could be said about an unverified problem, or with lines left unmarked | Gecko's own pointer says it only for a verified problem with every line marked right |
+| A detour card's wording, and text Gecko writes itself, skipped the leak check | The guard reads the detour concept, and the whole message gets one last leak check before it's sent |
+| "ok, but no" counted as a yes to a detour; ending a detour left the Learn goal in the problem's view | Hedged answers aren't a yes; the problem's view is restored when the detour ends |
+| Check couldn't re-check a fix | "line 2: ..." replaces that line, Gecko re-marks the whole working, and the problem closes once every line holds and the last reaches the answer |

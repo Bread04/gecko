@@ -13,7 +13,7 @@ PROBLEM_MODES = {"guide", "check", "conversation"}
 
 
 def visible_text(name: str, args: dict) -> str:
-    parts = [args.get("text", ""), args.get("prompt", ""), *args.get("choices", [])]
+    parts = [args.get("text", ""), args.get("prompt", ""), args.get("concept", ""), *args.get("choices", [])]
     return "\n".join(p for p in parts if p)
 
 

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GUIDEAi overlay</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<script defer src="vendor/katex/katex.min.js"></script>
+<link rel="stylesheet" href="buddy.css">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: var(--g-ui); }
+  #layer { position: fixed; inset: 0; }
+  .status { position: fixed; top: 14px; right: 18px; z-index: 40; display: flex; align-items: center; gap: 8px;
+    background: #2A2B30; color: #EDEEF1; font: 13px/1 var(--g-ui); padding: 8px 13px; border-radius: 999px;
+    box-shadow: 0 6px 18px rgba(10, 12, 20, .25); }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--g-blue); }
+  .status.busy::before { animation: g-pulse 1.2s infinite; }
+  .status kbd { font: inherit; background: #3A3B41; border-radius: 4px; padding: 1px 5px; }
+  .mk { position: absolute; display: flex; align-items: center; justify-content: center; }
+  .ring-line { position: absolute; border-radius: 999px; }
+  .ask { display: flex; gap: 8px; margin-top: 12px; }
+  .ask input { flex: 1; min-width: 0; border-radius: 10px; border: 1px solid var(--g-bubble-line); background: #2C2D33;
+    color: #fff; padding: 11px 12px; font: 15px var(--g-ui); }
+  @media (prefers-reduced-motion: reduce) { .status.busy::before { animation: none; } }
+</style>
+</head>
+<body>
+<div id="layer"></div>
+<div class="status" id="status"></div>
+<script src="buddy.js"></script>
+<script src="overlay.js"></script>
+</body>
+</html>

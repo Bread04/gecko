@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gecko-playground",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "gecko.playground_prototype"],
+      "port": 8765
+    }
+  ]
+}
