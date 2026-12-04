@@ -67,7 +67,18 @@
   .question .katex { font-size:1.08em; }
   .you { border-left:2px solid var(--line2); padding:2px 0 2px 12px; margin:0 0 16px; color:var(--soft); white-space:pre-wrap; }
   .you .label { display:block; margin-bottom:2px; }
+  .gk { border:1px solid var(--line2); border-left:3px solid var(--line2); background:var(--panel); border-radius:8px;
+        padding:10px 16px 12px; margin:0 0 16px; }
+  .gk.hint { border-left-color:var(--accent); } .gk.solved { border-left-color:var(--ok); }
+  .gk-head { display:flex; gap:12px; margin-bottom:6px; } .gk-head .hint { color:var(--accent); }
+  .gk-text { font:15px/1.7 var(--g-sans); color:var(--ink); white-space:pre-wrap; }
+  .gk-card { border-top:1px solid var(--line); margin-top:10px; padding-top:8px; }
+  .gk-card:first-child { border-top:0; margin-top:0; padding-top:0; }
+  .gk-card .label { display:block; margin-bottom:4px; } .gk .past { margin:8px 0 0; }
+  .gk-foot { border-top:1px solid var(--line); margin-top:10px; padding-top:8px; }
   .tagline { margin:0 0 6px; }
+  /* Maths stands out from the words around it: KaTeX's own bold fonts (Main-Bold, Math-BoldItalic). */
+  #doc .katex, #title .katex { font-weight:700; }
   .tagline .label { margin-right:10px; } .tagline .hint { color:var(--accent); }
   .err { color:#ff8a7a; }
 
@@ -205,12 +216,17 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// Light emphasis the model writes (**bold**, *italic*, <em>…</em>, <b>…</b>) shows as emphasis, not raw marks.
+const prose = s => esc(s)
+  .replace(/&lt;(em|i|b|strong)&gt;(.+?)&lt;\/\1&gt;/g, "<$1>$2</$1>")
+  .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+  .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s.,;:!?)]|$)/g, "$1<i>$2</i>");
 const math = s => String(s ?? "").split(/(\$\$[^$]+\$\$|\$[^$\n]+\$|\\\(.+?\\\))/s).map(p => {
   let tex = null, display = false;
   if (p.startsWith("$$") && p.endsWith("$$") && p.length > 4) { tex = p.slice(2, -2); display = true; }
   else if (p.length > 2 && p.startsWith("$") && p.endsWith("$")) tex = p.slice(1, -1);
   else if (p.startsWith("\\(") && p.endsWith("\\)")) tex = p.slice(2, -2);
-  if (tex === null || !window.katex) return esc(p);
+  if (tex === null || !window.katex) return prose(p);
   tex = tex.replace(/\\\\(?=[a-zA-Z])/g, "\\");  // a model that over-escapes writes \\cdot for \cdot
   try { return katex.renderToString(tex, {throwOnError:false, displayMode:display}); } catch { return esc(p); }
 }).join("");
@@ -460,16 +476,19 @@ function workingHTML(s) {
   return `<div class="working"><div class="head"><span class="label">Your working</span><span class="label">${s.mode === "check" ? "click a line to fix it" : "your lines so far"}</span></div>${rows}</div>`;
 }
 function geckoHTML(m, cardShownBelow) {
-  let tag = "";
+  // Each Gecko turn sits in its own box: a header with who and what kind of turn, then the words.
+  let tag = `<span class="label">Gecko</span>`;
   if (m.hint_rung !== null) tag += `<span class="label hint">Hint · H${m.hint_rung}</span>`;
   if (m.solved) tag += `<span class="label" style="color:var(--ok)">Solved by you</span>`;
-  let h = (tag ? `<div class="tagline">${tag}</div>` : "") + (m.text ? `<p class="prose">${math(m.text)}</p>` : "");
-  if (m.plan) h += `<div class="tagline"><span class="label hint">Lesson map updated → see the right</span></div>`;
+  let body = m.text ? `<div class="gk-text">${math(m.text)}</div>` : "";
   if (m.card && !cardShownBelow) {  // a question with no choices (or an old card) reads as part of the text
-    h += `<div class="tagline"><span class="label">${CARD_LABEL[m.card.kind] || "Question"}</span></div><p class="prose">${math(m.card.prompt)}</p>` +
-         (m.card.choices.length ? `<div class="past">${m.card.choices.map(c => `<span>${math(c)}</span>`).join("")}</div>` : "");
+    body += `<div class="gk-card"><span class="label">${CARD_LABEL[m.card.kind] || "Question"}</span><div class="gk-text">${math(m.card.prompt)}</div>` +
+            (m.card.choices.length ? `<div class="past">${m.card.choices.map(c => `<span>${math(c)}</span>`).join("")}</div>` : "") + `</div>`;
   }
-  return h;
+  if (m.plan) body += `<div class="gk-foot"><span class="label hint">Lesson map updated → see the right</span></div>`;
+  if (!body) return "";
+  const kind = m.solved ? " solved" : m.hint_rung !== null ? " hint" : "";
+  return `<div class="gk${kind}"><div class="gk-head">${tag}</div>${body}</div>`;
 }
 const CARD_LABEL = {predict:"Prediction", check:"Check", probe:"Probe", choice:"Question"};
 const inWarmup = () => !!(current && current.warmup && !current.warmup.done && current.liveMode !== "learn");
