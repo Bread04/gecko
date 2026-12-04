@@ -58,15 +58,18 @@ CORE_TOOLS: dict[str, Tool] = {
                         status={"type": "string", "enum": ["known", "gap", "now", "goal"]})},
                  edges={"type": "array", "items": obj(["from", "to"], **{"from": S, "to": S})})),
         Tool("start_detour", "Start the detour you offered, only after the student said yes. Call it on its own: "
-                             "Learn mode on that concept takes over at once and speaks next.", obj([])),
+                             "Learn mode on that concept takes over at once and speaks next. Pass 'concept' when the student "
+                             "asked in their own words to learn it (no card was offered).", obj([], concept=S)),
         Tool("end_detour", "End the detour and go back to the open problem.", obj([])),
         Tool("commit_solution", "Commit your own worked solution before guiding or checking. Never shown to "
                                 "the student. 'verify' is an expression the subject checker can evaluate to "
-                                "confirm the final answer; omit it if the problem cannot be checked.",
+                                "confirm the final answer; omit it if the problem cannot be checked. 'ideas' (Guide): the 2-3 "
+                                "foundation ideas your solution relies on, in plain words, for the warm-up.",
              obj(["final_answer", "steps"],
                  final_answer=obj([], values={"type": "array", "items": {"type": "number"}},
                                   expressions={"type": "array", "items": S}),
-                 steps={"type": "array", "items": S}, verify=S)),
+                 steps={"type": "array", "items": S}, verify=S,
+                 ideas={"type": "array", "items": S})),
     ]
 }
 

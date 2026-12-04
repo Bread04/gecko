@@ -287,7 +287,7 @@ def app_call(path: str, body: dict) -> dict:
     ms = int((time.perf_counter() - started) * 1000)
     state = tutor.store.load(session.id)
     return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
-            "mode": state.mode, "role": state.role, "plan": state.plan,
+            "mode": state.mode, "role": state.role, "plan": state.plan, "warmup": state.warmup,
             "detour": (state.view.get("concepts") or [None])[0] if state.parked else None,
             "trace": trace(session.id, before, ms, msg)}
 

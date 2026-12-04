@@ -332,7 +332,7 @@ function renderTop() {
   $("modepill").hidden = !s;
   if (s) { const learning = s.liveMode === "learn";
     $("modepill").className = "pill" + (learning ? " learn" : "");
-    $("modepill").textContent = learning ? (s.detour ? `↓ Stepping back · ${s.detour}` : "◆ Learn") : s.mode === "check" ? "✓ Check" : "◇ Guide";
+    $("modepill").textContent = learning ? (s.detour ? `↓ Stepping back · ${s.detour}` : "◆ Learn") : s.mode === "check" ? "✓ Check" : inWarmup() ? "◇ Guide · warm-up" : "◇ Guide";
     $("modepill").title = $("modepill").textContent; }
   $("ring").classList.toggle("spin", busy);
   $("state").textContent = busy ? "Thinking" : !s ? "Ready" : s.status === "solved" ? "Solved" : "Your turn";
@@ -425,9 +425,12 @@ function geckoHTML(m, cardShownBelow) {
   return h;
 }
 const CARD_LABEL = {predict:"Prediction", check:"Check", probe:"Probe", choice:"Question"};
+const inWarmup = () => !!(current && current.warmup && !current.warmup.done && current.liveMode !== "learn");
+const cardLabel = card => inWarmup() && card.kind === "probe"
+  ? `Warm-up · ${current.warmup.answers + 1} of ${current.warmup.ideas.length} · checking the basics first` : CARD_LABEL[card.kind] || "Question";
 function cardHTML(card) {
   return `<div class="card" id="card">
-    <div class="q"><span class="label">${CARD_LABEL[card.kind] || "Question"}</span><div class="p">${math(card.prompt)}</div></div>
+    <div class="q"><span class="label">${cardLabel(card)}</span><div class="p">${math(card.prompt)}</div></div>
     <div class="opts">${card.choices.map((c, i) => `<button class="opt" data-c="${i}"><span class="r"></span><span>${math(c)}</span></button>`).join("")}
       <button class="opt idk" data-c="idk"><span class="r"></span><span>I don't know</span></button></div>
     ${card.kind === "choice" ? "" : `<div class="conf"><span class="label">Confidence</span><input type="range" id="conf" min="0" max="100" value="50"><span class="v" id="confv">50%</span></div>`}
@@ -438,7 +441,8 @@ function replyHTML(label, ph, btn, inCard) {
   return `<div class="${inCard ? "thinking" : "card thinking"}"><span class="label">${label}</span>
     <textarea id="say" placeholder="${ph}"></textarea>
     <div class="actions"><span class="keys">↵ sends · shift+↵ new line</span>
-      ${current.liveMode === "learn" ? "" : `<button class="btn ghost" id="lost">I don't get it</button><button class="btn ghost" id="hint">Hint</button>`}
+      ${inWarmup() ? `<button class="btn ghost" id="skipwarm">Skip warm-up</button>`
+        : current.liveMode === "learn" ? "" : `<button class="btn ghost" id="lost">I don't get it</button><button class="btn ghost" id="hint">Hint</button>`}
       ${current.mode === "check" ? `<button class="btn ghost" id="recheck">Check again</button>` : ""}
       <button class="btn primary" id="submit">${btn}</button></div></div>`;
 }
@@ -480,6 +484,7 @@ function wire() {
   if ($("say")) $("say").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } };
   if ($("hint")) $("hint").onclick = () => send("I'm stuck. Can I have a hint?");
   if ($("lost")) $("lost").onclick = () => send("I don't understand what that means.");
+  if ($("skipwarm")) $("skipwarm").onclick = () => send("Skip the warm-up, I know these.");
   if ($("recheck")) $("recheck").onclick = () => {
     const edits = current.lines.map((t, i) => t !== current.sent[i] ? `line ${i + 1}: ${t.trim()}` : null).filter(Boolean);
     if (!edits.length) { alert("Change a line in your working first, then check again."); return; }
@@ -499,7 +504,7 @@ async function call(path, body) {
     s.id = data.id; s.lines = data.lines || s.lines; s.sent = s.lines.slice(); s.marks = data.message.marks;
     s.safe = !data.trace.route.checked; s.traces.push(data.trace);
     const newMap = data.plan && JSON.stringify(data.plan) !== JSON.stringify(s.plan);
-    s.liveMode = data.mode; s.role = data.role; s.detour = data.detour; s.plan = data.plan;
+    s.liveMode = data.mode; s.role = data.role; s.detour = data.detour; s.plan = data.plan; s.warmup = data.warmup;
     if (newMap) rtab = "map";
     s.transcript.push({who:"gecko", message:data.message});
     s.status = data.message.solved ? "solved" : "waiting"; s.updated = Date.now();

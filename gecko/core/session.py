@@ -22,6 +22,7 @@ class SessionState:
     student_model: dict = field(default_factory=dict)
     detour: dict | None = None  # {"concept", "offered_at": number of student lines when offered}
     parked: dict | None = None  # the problem's mode and role, kept while a detour runs
+    warmup: dict | None = None  # guide: {ideas, answers, done}, the check on foundations before the problem
     plan: dict | None = None  # the lesson map last shown to the student (learn)
     cost_usd: float = 0.0
 

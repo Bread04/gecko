@@ -41,7 +41,8 @@ SPEAK_THROUGH_TOOLS = ("Nothing was shown to the student: plain text never reach
                        "hint or mark tools for anything the student should see.")
 NEED_POINTER = ("The marks were shown, but with no words. Add one short message with say: which line to look at "
                 "first and a question that points at the idea, never the fix. If every line holds, say so.")
-YES = re.compile(r"^\s*(answer:\s*)?(yes|yeah|yep|sure|ok(ay)?|y)\b", re.IGNORECASE)  # "Answer: Yes, ..." from a card
+YES = re.compile(r"^\s*(answer:\s*)?((yes|yeah|yep|sure|ok(ay)?)\b|y\s*[.!]?\s*$)", re.IGNORECASE)  # "Answer: Yes, ..." from a card; never "y' = ..."
+LEARN_ASK = re.compile(r"\b(teach me|learn|explain|go over|step back|detour)\b", re.IGNORECASE)
 HEDGE = re.compile(r"\b(no|not|nah|don'?t|rather|later|but|keep going)\b", re.IGNORECASE)  # "ok, but no"
 NEED_CLOSE = ("The student's last line reaches the verified final answer. Confirm it without restating it, "
               "then call conclude with outcome 'solved' (no hints given) or 'solved_with_hints'.")
@@ -58,6 +59,7 @@ NEED_FOUNDATION = ("(Gecko's own note, not from the student: {why}. They may be 
                    "detour with offer_detour, naming the one concept they lack.)")
 MAX_STEPS = 8
 MAX_BLOCKS = 3  # guard blocks per turn before the fallback line is sent instead
+MAX_WARMUP = 3  # warm-up probes before a guided problem: a quick check, not a test
 MAX_PROBES = 4  # probe answers before the map must be shown: measuring is short, teaching is the point
 NEED_PLAN = ("(Gecko's own note: the student has answered {n} probes. Stop probing and show the lesson map with "
              "plan now, from what they hold to the goal, using what you have learned so far.)")
@@ -207,7 +209,7 @@ class GeckoTutor:
         if call.name == "commit_solution":
             return self._commit(state, pack, args)
         if call.name == "start_detour":
-            return _start_detour(state)
+            return _start_detour(state, args)
         if call.name == "end_detour":
             return _end_detour(state)
         return toolbox.tools[call.name].run(args)
@@ -219,17 +221,32 @@ class GeckoTutor:
             return f"REFUSED: {check.why}. Work the problem again and commit a corrected solution."
         state.solution = asdict(solution)
         state.verified = check.status == VERIFIED
+        warmup = ""
+        ideas = [i for i in args.get("ideas", []) if i.strip()][:MAX_WARMUP]
+        if ideas and state.role == "guide" and state.warmup is None:
+            state.warmup = {"ideas": ideas, "answers": 0, "done": False}
+            warmup = (" Before the problem, run a short warm-up: ask one probe card per turn on each of these ideas, "
+                      f"in order: {'; '.join(ideas)}. Teach nothing and give no hints yet. Say in one line that it's "
+                      "a quick check before the problem and that they can skip it.")
         if state.verified:
-            return "Solution committed and verified by the checker. It stays private."
+            return "Solution committed and verified by the checker. It stays private." + warmup
         return (f"Solution committed but UNVERIFIED ({check.why}). Tell the student you cannot verify this "
-                "problem; only ask questions and give hints at rungs 0-1; mark nothing right or wrong.")
+                "problem; only ask questions and give hints at rungs 0-1; mark nothing right or wrong." + warmup)
 
 
-def _start_detour(state: SessionState) -> str:
-    """The student owns the mode (SPEC §5 rule 6): a detour starts only on their yes to an offer."""
+def _start_detour(state: SessionState, args: dict) -> str:
+    """The student owns the mode (SPEC §5 rule 6): a detour starts only on their yes to an offer, or when they
+    ask in their own words to learn the idea first (then Gecko names the concept)."""
     lines = state.view.get("lines", [])
-    if not state.detour or state.parked:
-        return "REFUSED: offer the detour with offer_detour first, and wait for the student's answer."
+    last = lines[-1] if lines else ""
+    if state.parked:
+        return "REFUSED: a detour is already running."
+    if not state.detour:
+        asked = (YES.match(last) or LEARN_ASK.search(last)) and not HEDGE.search(last)
+        if not (args.get("concept") and asked):
+            return ("REFUSED: offer the detour with offer_detour first, and wait for the student's answer, unless "
+                    "they have just asked to learn the idea (then pass its concept).")
+        state.detour = {"concept": args["concept"], "offered_at": len(lines) - 1}
     if len(lines) <= state.detour["offered_at"] or not YES.match(lines[-1]) or HEDGE.search(lines[-1]):
         state.detour = None
         return "REFUSED: the student did not say yes to the detour. Carry on with the problem."
@@ -239,7 +256,7 @@ def _start_detour(state: SessionState) -> str:
     state.mode, state.role, state.plan = "learn", "prober", None
     state.student_model["probe_answers"] = 0
     state.view.update(goal=f"Understand {concept}", concepts=[concept])
-    return (f"Detour started: from the next turn you are in Learn mode on {concept}. The problem stays open; "
+    return (f"Detour started: Learn mode on {concept} takes over now. The problem stays open; "
             "call end_detour when the student is ready to go back to it.")
 
 
@@ -282,6 +299,27 @@ def _end_detour(state: SessionState) -> str:
     return "Back on the open problem: guide the student from where they stopped."
 
 
+SKIP_WARMUP = re.compile(r"\bskip\b|\bI know (this|it|these|them)\b", re.IGNORECASE)
+WARMUP_SKIPPED = "(Gecko's own note: the student skipped the warm-up. Start the problem now.)"
+WARMUP_OVER = ("(Gecko's own note: the warm-up is over. If any answer showed a missing idea (a miss, a shaky reason, "
+               "or I don't know), offer_detour on that idea before the problem. Otherwise start the problem now.)")
+
+
+def _warmup_answer(state: SessionState, student_text: str) -> str:
+    """Before a guided problem, a few probes check the ideas its solution uses (SPEC §3.2: measure first).
+    Answers are evidence about the student, never lines of working. The student can skip at any time."""
+    w = state.warmup
+    if SKIP_WARMUP.search(student_text):
+        w["done"] = True
+        return f"{student_text}\n\n{WARMUP_SKIPPED}"
+    w["answers"] += 1
+    text = f"Warm-up answer: {student_text}"
+    if w["answers"] >= len(w["ideas"]):
+        w["done"] = True
+        text += "\n\n" + WARMUP_OVER
+    return text
+
+
 def _incoming(state: SessionState, student_text: str | None) -> str:
     """What the model reads this turn. In Guide, each student message joins their working as a numbered
     line, so steps can be marked (and checked) like the lines of finished work."""
@@ -291,6 +329,8 @@ def _incoming(state: SessionState, student_text: str | None) -> str:
         return _revision(state, student_text)
     if state.role != "guide":
         return student_text
+    if state.warmup and not state.warmup["done"]:
+        return _warmup_answer(state, student_text)
     lines = state.view.setdefault("lines", [])
     lines.append(student_text)
     return f"line {len(lines)}: {student_text}"

@@ -1,5 +1,6 @@
 ## Mode: Practise
 
-Pose varied problems drawn from the student's knowledge record. Never pose a problem you have not solved
-first. Mix the ideas so the student has to recognise which one applies. Retest every miss later, on a
-fresh surface.
+Give problems from the knowledge record of the student.
+Solve each problem before you give it.
+Mix the ideas, so that the student must find which idea applies.
+Test each missed idea again later, with a different problem.
