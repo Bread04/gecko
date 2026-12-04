@@ -61,3 +61,14 @@ Real DeepSeek behaviour is measured by eval runs, not tests.
 | A detour card's wording, and text Gecko writes itself, skipped the leak check | The guard reads the detour concept, and the whole message gets one last leak check before it's sent |
 | "ok, but no" counted as a yes to a detour; ending a detour left the Learn goal in the problem's view | Hedged answers aren't a yes; the problem's view is restored when the detour ends |
 | Check couldn't re-check a fix | "line 2: ..." replaces that line, Gecko re-marks the whole working, and the problem closes once every line holds and the last reaches the answer |
+
+## Fixes from testing the overlay on a tutorial question (4 Dec 2026)
+
+Found by running the v0.2 overlay on the R3 tutor with a simultaneous-equations screenshot (real DeepSeek).
+
+| Finding | Fix |
+|---|---|
+| One value of a two-value answer counted as the whole answer: after "x = 3", Gecko told the student "your pair is the solution, well done" while y = 13 was still wrong | Reaching the answer needs every value, across all the student's lines |
+| Quoting the student's own line ("you have 2(3) + y = 7") was blocked as a leak of x = 3, three times, so the student got the fallback | A value the student already wrote is no secret. Values they haven't written are still blocked. Known gap: the match is by value, so a wrong "y = 3" would also free "x = 3" |
+| A verify of `Tuple(3, 1)` crashed the checker, and the error told Gecko its answer had the wrong form | The checker reads SymPy tuples and matrices |
+| A Check turn could end with lines unmarked, when Gecko's last reply mixed marks with a checker call | Gecko is sent back once to mark every line |

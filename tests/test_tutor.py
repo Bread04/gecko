@@ -301,6 +301,38 @@ def test_guide_judges_the_students_steps_as_their_working(tmp_path):
     assert "line 1" in json.dumps(model.requests[-1]["messages"]).lower()
 
 
+def test_gecko_can_quote_a_value_the_student_already_wrote_but_not_the_rest_of_the_answer(tmp_path):
+    simul_guide = {"id": "g2", "kind": "guide", "subject": "maths", "problem": SIMUL["problem"]}
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SIMUL_SOLUTION), ("say", {"text": "Which variable is easiest to remove?"})),
+        reply(("say", {"text": "So 2(3) + y = 7, and y must be 1."})),          # gives away y: refused
+        reply(("say", {"text": "With x = 3, you have 2(3) + y = 7. What's left to find?"})),
+    )
+    s = tutor.open(simul_guide)
+    s.send(None)
+    msg = s.send("x = 3")
+    assert msg.text == "With x = 3, you have 2(3) + y = 7. What's left to find?"
+    assert any(r.startswith("BLOCKED: this reveals") for r in model.tool_results())
+
+
+def test_one_value_of_a_two_value_answer_does_not_solve_the_problem(tmp_path):
+    simul_guide = {"id": "g3", "kind": "guide", "subject": "maths", "problem": SIMUL["problem"]}
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SIMUL_SOLUTION), ("say", {"text": "Which variable is easiest to remove?"})),
+        reply(("conclude", {"outcome": "solved"})),                       # only x so far: refused
+        reply(("say", {"text": "Good. And the other unknown?"})),
+        reply(("conclude", {"outcome": "solved"}), ("say", {"text": "Both found, by you."})),
+    )
+    s = tutor.open(simul_guide)
+    s.send(None)
+    half = s.send("x = 3")
+    assert not half.solved and not half.ended and half.text == "Good. And the other unknown?"
+    whole = s.send("y = 1")
+    assert whole.solved and whole.ended
+
+
 def test_a_problem_is_closed_as_solved_only_once_the_student_has_written_the_answer(tmp_path):
     done = ("conclude", {"outcome": "solved"})
     tutor, model = make(
@@ -365,12 +397,33 @@ def test_a_nonsense_correction_cannot_get_a_correct_line_marked_wrong(tmp_path):
     assert [m.status for m in tutor.check(SIMUL).marks] == ["given", "ok", "ok", "ok"]
 
 
+def test_a_check_that_leaves_lines_unmarked_is_sent_back_to_mark_them(tmp_path):
+    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"])]
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SIMUL_SOLUTION)),
+        reply(*ok_marks, ("say", {"text": "Lines 1 and 2 hold."}), ("math_eval", {"expr": "3 - 2"})),  # line 3 never marked
+        reply(("mark", {"line": 3, "status": "ok"}), ("say", {"text": "All lines check out."})),
+    )
+    msg = tutor.check(SIMUL)
+    assert [m.status for m in msg.marks] == ["given", "ok", "ok", "ok"]
+    assert "All lines check out." in msg.text
+
+
 def test_an_integral_committed_with_its_constant_is_accepted(tmp_path):
     integral = {"final_answer": {"expressions": ["(x - 1)*exp(x) + C"]}, "steps": ["by parts"],
                 "verify": "integrate(x*exp(x), x)"}
     tutor, model = make(tmp_path, reply(("commit_solution", integral)), reply(NUDGE))
     tutor.open({"id": "i1", "kind": "guide", "subject": "maths", "problem": "Find the integral of x e^x dx."}).send(None)
     assert "verified" in model.tool_results()[0]
+
+
+def test_a_pair_of_values_checked_as_a_tuple_is_accepted(tmp_path):
+    pair = {"final_answer": {"values": [3, 1]}, "steps": ["add", "substitute"], "verify": "Tuple(3, 1)"}
+    tutor, model = make(tmp_path, reply(("commit_solution", pair)), reply(NUDGE))
+    tutor.open({"id": "s1", "kind": "guide", "subject": "maths",
+                "problem": "Solve 2x + y = 7 and x - y = 2."}).send(None)
+    assert "verified" in model.tool_results()[0] and "REFUSED" not in model.tool_results()[0]
 
 
 def test_an_answer_committed_with_its_unit_is_still_protected(tmp_path):

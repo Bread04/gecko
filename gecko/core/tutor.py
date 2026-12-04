@@ -13,7 +13,7 @@ from pathlib import Path
 
 from dataclasses import asdict
 
-from gecko.core.guard import reaches_answer, review
+from gecko.core.guard import leaks, reaches_answer, review, working
 from gecko.core.instructions import ROLE_FOR_MODE, ROLES, instructions
 from gecko.core.model import Model
 from gecko.core.session import SessionState, SessionStore
@@ -32,6 +32,8 @@ YES = re.compile(r"^\s*(yes|yeah|yep|sure|ok(ay)?|y)\b", re.IGNORECASE)
 HEDGE = re.compile(r"\b(no|not|nah|don'?t|rather|later|but|keep going)\b", re.IGNORECASE)  # "ok, but no"
 NEED_CLOSE = ("The student's last line reaches the verified final answer. Confirm it without restating it, "
               "then call conclude with outcome 'solved' (no hints given) or 'solved_with_hints'.")
+NEED_MARKS = ("Some lines of the working have no mark yet: {lines}. Mark every line (use the checker first if "
+              "you need it), then make sure your message still fits all the marks.")
 MAX_STEPS = 8
 MAX_BLOCKS = 3  # guard blocks per turn before the fallback line is sent instead
 
@@ -81,9 +83,9 @@ class GeckoTutor:
         shown: list[tuple[str, dict]] = []
         cost = 0.0
         self._blocks = 0
-        asked_for_words = asked_to_close = False
+        asked_for_words = asked_to_close = asked_for_marks = False
         answered = (state.role == "guide" and state.verified is True and student_text is not None
-                    and reaches_answer(student_text, state, pack))
+                    and reaches_answer(working(state), state, pack))  # the whole answer, across all their lines
 
         for _ in range(MAX_STEPS):
             reply = self.model.complete(system, state.history, toolbox.specs())
@@ -108,6 +110,12 @@ class GeckoTutor:
                 if _marks_without_words(shown) and not asked_for_words:
                     asked_for_words = True
                     state.history.append({"role": "user", "content": NEED_POINTER})
+                    continue
+                unmarked = _unmarked(shown, state) if state.role == "checker" else []
+                if unmarked and not asked_for_marks:
+                    asked_for_marks = True
+                    state.history.append({"role": "user", "content": NEED_MARKS.format(
+                        lines=", ".join(f"line {n}" for n in unmarked))})
                     continue
                 if answered and not _concluded(shown) and not asked_to_close:
                     asked_to_close = True
@@ -251,8 +259,7 @@ def _reveals(msg: TutorMessage, state: SessionState, pack) -> bool:
     if state.solution is None:
         return False
     try:
-        return bool(pack.reveals(msg.visible_text(), Solution(**state.solution), state.protected,
-                                 state.view.get("problem", "")))
+        return bool(leaks(msg.visible_text(), state, pack))
     except Exception:
         return True  # a message that cannot be checked is not sent
 
@@ -261,7 +268,7 @@ def _all_lines_hold(shown: list[tuple[str, dict]], state: SessionState, pack) ->
     lines = state.view.get("lines", [])
     marks = {a["line"]: a["status"] for name, a in shown if name == "mark"}
     return (state.verified is True and bool(lines) and set(marks) >= set(range(len(lines)))
-            and all(st in ("given", "ok") for st in marks.values()) and reaches_answer(lines[-1], state, pack))
+            and all(st in ("given", "ok") for st in marks.values()) and reaches_answer(working(state), state, pack))
 
 
 def _concluded(shown: list[tuple[str, dict]]) -> bool:
@@ -277,6 +284,11 @@ UNVERIFIED_POINTER = ("I can't verify this problem with a checker, so I won't ca
                       "Talk me through how you got each step.")
 
 
+def _unmarked(shown: list[tuple[str, dict]], state: SessionState) -> list[int]:
+    marked = {a["line"] for name, a in shown if name == "mark"}
+    return sorted(set(range(len(state.view.get("lines", [])))) - marked)
+
+
 def _pointer(shown: list[tuple[str, dict]], state: SessionState) -> str:
     """A pointer built from the marks alone, for a model that gave none: it names a line, never a fix.
     "All lines check out" is a verdict, so only a verified problem with every line marked right gets it."""
@@ -289,7 +301,7 @@ def _pointer(shown: list[tuple[str, dict]], state: SessionState) -> str:
     unsure = next((ln for ln, st in marks if st == "unsure"), None)
     if unsure is not None:
         return f"I can't tell whether line {unsure} holds. Can you explain how you got it?"
-    unmarked = sorted(set(range(len(state.view.get("lines", [])))) - {ln for ln, _ in marks})
+    unmarked = _unmarked(shown, state)
     if unmarked:
         return f"I haven't checked line {unmarked[0]} yet. Can you walk me through how you got it?"
     return "All lines check out."

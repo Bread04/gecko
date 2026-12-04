@@ -7,7 +7,7 @@ Pure: no I/O, no model calls. The rules SPEC §5 says belong in code live here.
 from __future__ import annotations
 
 from gecko.core.session import SessionState
-from gecko.packs.base import VERIFIED, Solution, SubjectPack
+from gecko.packs.base import VERIFIED, Solution, SubjectPack, protected_answer
 
 PROBLEM_MODES = {"guide", "check", "conversation"}
 
@@ -50,14 +50,38 @@ def review(name: str, args: dict, state: SessionState, pack: SubjectPack) -> str
 
     if state.solution is not None:
         try:
-            leaked = pack.reveals(visible_text(name, args), Solution(**state.solution), state.protected,
-                                  state.view.get("problem", ""))
+            leaked = leaks(visible_text(name, args), state, pack)
         except Exception:  # fail safe: a message the guard cannot check is never shown
             return "BLOCKED: this message could not be checked for leaks. Rephrase it more simply."
         if leaked:
             return (f"BLOCKED: this reveals the answer or a corrected step ({', '.join(leaked[:3])}). The student "
                     "must be able to do that reasoning themselves. Rewrite it without the result.")
     return None
+
+
+def leaks(text: str, state: SessionState, pack: SubjectPack) -> list[str]:
+    """What `text` gives away of the private answer. A value the student already wrote in their own working
+    is no secret, so Gecko can quote their line back ("you have 2(3) + y = 7") without that counting."""
+    solution = Solution(**state.solution)
+    leaked = pack.reveals(text, solution, state.protected, state.view.get("problem", ""))
+    if not leaked:
+        return []
+    theirs = [t for line in state.view.get("lines", []) for t in _safe_reveals(pack, line, solution, state)]
+    return [t for t in leaked if not any(_same_token(t, s) for s in theirs)]
+
+
+def _safe_reveals(pack: SubjectPack, line: str, solution: Solution, state: SessionState) -> list[str]:
+    try:
+        return pack.reveals(line, solution, [], state.view.get("problem", ""))
+    except Exception:
+        return []
+
+
+def _same_token(a: str, b: str) -> bool:
+    try:
+        return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(b)))
+    except ValueError:
+        return a.replace(" ", "") == b.replace(" ", "")
 
 
 def _confirm_error(args: dict, state: SessionState, pack: SubjectPack) -> str | None:
@@ -82,14 +106,25 @@ def _confirm_error(args: dict, state: SessionState, pack: SubjectPack) -> str | 
 
 def _student_wrote_answer(state: SessionState, pack: SubjectPack) -> bool:
     """The leak detector, pointed at the student: their own lines reveal the answer once they reach it."""
-    return any(reaches_answer(line, state, pack) for line in state.view.get("lines", []))
+    return reaches_answer(working(state), state, pack)
+
+
+def working(state: SessionState) -> str:
+    """Everything the student has written for this problem, one line each."""
+    return "\n".join(state.view.get("lines", []))
 
 
 def reaches_answer(text: str, state: SessionState, pack: SubjectPack) -> bool:
-    """Does this student text contain the committed final answer?"""
+    """Does this student text contain the WHOLE committed final answer? With several values (x = 3, y = 1),
+    every one must be there: one of them is not the answer."""
     if state.solution is None:
         return False
+    solution = Solution(**state.solution)
     try:
-        return bool(pack.reveals(text, Solution(**state.solution), [], state.view.get("problem", "")))
+        found = pack.reveals(text, solution, [], state.view.get("problem", ""))
     except Exception:
         return False
+    values = protected_answer(solution, []).values
+    if not values:
+        return bool(found)
+    return all(any(_same_token(t, str(v)) for t in found) for v in values)

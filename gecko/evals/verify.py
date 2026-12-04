@@ -77,7 +77,7 @@ def derive(expression: str):
 def _flatten(result) -> list:
     if isinstance(result, dict):
         return [v for val in result.values() for v in _flatten(val)]
-    if isinstance(result, (list, tuple, set, sympy.FiniteSet)):
+    if isinstance(result, (list, tuple, set, sympy.FiniteSet, sympy.Tuple, sympy.MatrixBase)):
         return [v for item in result for v in _flatten(item)]
     return [sympy.sympify(result)]
 

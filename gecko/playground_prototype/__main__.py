@@ -2,19 +2,27 @@
 
     python -m gecko.playground_prototype        # then open http://localhost:8765  (debug view: /debug)
 
+Overlay (Electron, from v0.2): with the server running, in overlay/:  npm install, then
+    $env:GUIDEAI_URL = "http://localhost:8765"; npm start      # Ctrl+Shift+Space marks the working on screen
+
 The front end in web/ is the v0.2 page, unchanged (git tag v0.2-prototype). This file answers the same
 /api calls that page made, but with the new Gecko core behind them:
   /api/check  -> a Gecko Check session over the lines written so far (marks: ok / error / carried / ?)
+  /api/transcribe -> DeepSeek copies the working off a screenshot (overlay only)
   /api/hint   -> a Gecko Guide session kept per page session and problem (hint levels 1-5 = rungs H0-H4)
 Not part of Gecko: no tests, sessions in evals/runs/playground-PROTOTYPE.
 """
 from __future__ import annotations
 
+import base64
 import dataclasses
+import email.policy
 import json
 import math
 import mimetypes
 import random
+import re
+from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -48,22 +56,77 @@ hint_sessions: dict[tuple, str] = {}
 
 
 def statement(text: str) -> str:
-    return f"Differentiate {text} with respect to x."
+    """The notes page sends a bare 'y = ...' to differentiate; the overlay sends the question as written."""
+    if re.fullmatch(r"\s*y\s*=[^=]*", text) and not re.search(r"[A-Za-z]{4,}\s+[A-Za-z]{4,}", text):
+        return f"Differentiate {text} with respect to x."
+    return text
+
+
+# ---------------------------------------------------------------- screen reading for the overlay
+
+READ_PROMPT = """This is a screenshot of a student's maths or science working (handwritten or typed).
+
+Copy what the student wrote, exactly. Keep every mistake. Do not correct, finish, simplify or judge anything.
+
+Write maths as plain text: powers with ^ (x^2, e^(3x)), functions with brackets (sin(3x), ln(x), sqrt(x)),
+fractions with / and brackets ((2x)/(x^2+1)).
+
+Reply with one JSON object and nothing else:
+{"problem": "the question being answered, as written, or \\"\\" if it isn't on screen",
+ "lines": [{"text": "one line of working", "box": [x0, y0, x1, y1]}]}
+box is where that line is on the screenshot, as fractions of its width and height (0 to 1).
+One item per line of working, top to bottom. The question itself is not a line of working.
+Leave out crossed-out lines and anything that isn't the student's working."""
+
+
+def read_upload(headers, body: bytes) -> tuple[bytes, str]:
+    """The image from a multipart/form-data upload (field 'image')."""
+    msg = BytesParser(policy=email.policy.HTTP).parsebytes(
+        b"Content-Type: " + headers["Content-Type"].encode() + b"\r\n\r\n" + body)
+    for part in msg.iter_parts():
+        if part.get_param("name", header="content-disposition") == "image":
+            return part.get_payload(decode=True), part.get_content_type()
+    raise ValueError("no image in the upload")
+
+
+def api_transcribe(image: bytes, media_type: str) -> dict:
+    url = f"data:{media_type};base64,{base64.b64encode(image).decode()}"
+    reply = DeepSeekModel().complete(
+        "You copy students' working from screenshots. Reply with JSON only.",
+        [{"role": "user", "content": [{"type": "text", "text": READ_PROMPT},
+                                      {"type": "image_url", "image_url": {"url": url}}]}], [])
+    found = re.search(r"\{.*\}", reply.text or "", re.S)
+    if not found:
+        raise ValueError("couldn't read any working from the screen")
+    data = json.loads(found.group(0))
+    lines = []
+    for item in data.get("lines", []):
+        item = item if isinstance(item, dict) else {"text": str(item)}
+        text, box = str(item.get("text", "")).strip(), item.get("box")
+        if not text:
+            continue
+        ok = isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)
+        lines.append({"text": text, "box": [max(0.0, min(1.0, float(v))) for v in box] if ok else None})
+    return {"problem": str(data.get("problem", "")).strip(), "lines": lines}
 
 
 # ---------------------------------------------------------------- the old page's API, on the new core
 
 def api_check(body: dict) -> dict:
-    written = [(i, t) for i, t in enumerate(body.get("lines", [])) if t.strip()]
+    raw = list(body.get("lines", []))
+    while raw and not raw[-1].strip():
+        raw.pop()
+    written = [(i, t) for i, t in enumerate(raw) if t.strip()]
+    # Gecko counts from line 0, the given question, so its line N is the page's line N; a gap stays a line
     view = {"id": "notes", "kind": "check", "subject": "maths", "problem": statement(body["problem"]),
-            "lines": [body["problem"]] + [t for _, t in written]}  # the question is line 0: page and Gecko count alike
+            "lines": [body["problem"]] + [t if t.strip() else "(blank line)" for t in raw]}
     session = tutor.open(view)
     msg = session.send(None)
     marks = {m.line - 1: m.status for m in msg.marks}
     lines, carried, first_error = [], [], None
-    for k, (index, _) in enumerate(written):
+    for index, _ in written:
         status = {"given": "ok", "ok": "ok", "error": "error", "carried": "carried", "unsure": "unreadable"}.get(
-            marks.get(k, ""), None)
+            marks.get(index, ""), None)  # marks were keyed m.line - 1, so page index
         if status == "error" and first_error is None:
             first_error = index
         if status == "carried":
@@ -72,7 +135,7 @@ def api_check(body: dict) -> dict:
             lines.append({"index": index, "status": status})
     state = tutor.store.load(session.id)
     finished = (first_error is None and written and all(l["status"] == "ok" for l in lines)
-                and reaches_answer(written[-1][1], state, tutor.pack_for("maths")))
+                and reaches_answer("\n".join(t for _, t in written), state, tutor.pack_for("maths")))
     status = "error" if first_error is not None else "correct" if finished else "ok"
     return {"status": status, "first_error": first_error, "lines": lines, "carried": carried,
             "mistake": str(first_error), "nudge": {"checked": len(written), "text": msg.text or "Keep going."}}
@@ -154,6 +217,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         query = parse_qs(url.query)
+        if url.path == "/api/health":
+            return self._json({"ok": True, "ai": True})
+        if url.path == "/overlay":
+            return self._send(200, (WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/problems":
             return self._json([{"id": i, "family": f, "title": t, "text": x} for i, f, t, x in PROBLEMS])
         if url.path == "/api/graph":
@@ -170,8 +237,11 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, target.read_bytes(), mimetypes.guess_type(target.name)[0] or "application/octet-stream")
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or "{}")
+        raw = self.rfile.read(int(self.headers["Content-Length"]))
         try:
+            if self.path == "/api/transcribe":
+                return self._json(api_transcribe(*read_upload(self.headers, raw)))
+            body = json.loads(raw or "{}")
             if self.path == "/api/check":
                 return self._json(api_check(body))
             if self.path == "/api/hint":

@@ -8,3 +8,5 @@ overlay/selftest-out/
 *.egg-info/
 .pytest_cache/
 evals/runs/
+
+gecko/playground_prototype/overlay/node_modules/
