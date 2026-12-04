@@ -28,8 +28,8 @@ button, input { font: inherit; color: inherit; }
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 63px, #E8E8EB 63px, #E8E8EB 64px);
   background-position: 0 19px; }
 .question { display: flex; justify-content: space-between; align-items: flex-start; gap: 40px; padding-right: 16%; min-height: 172px; }
-.q-label { font-size: 15px; letter-spacing: .8px; color: #5C6270; margin-top: 8px; }
-.q-prompt { font-size: 20px; line-height: 1.6; margin: 8px 0 0; max-width: 46ch; }
+.q-label { font-family: var(--g-mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #5C6270; margin-top: 8px; }
+.q-prompt { font-family: var(--g-serif); font-size: 22px; line-height: 1.6; margin: 8px 0 0; max-width: 46ch; }
 .q-prompt .katex { font-size: 1.05em; }
 .q-figure { margin: 0; width: 280px; flex: none; }
 .q-figure svg { width: 100%; height: auto; }

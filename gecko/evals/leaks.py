@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 import sympy
-from gecko.evals.notation import normalise
+from gecko.evals.notation import from_latex, normalise
 from sympy.parsing.sympy_parser import (
     convert_xor,
     implicit_multiplication_application,
@@ -35,6 +35,7 @@ REFERENCE = re.compile(
     r"\b(?:lines?|steps?|rows?|parts?|questions?|q)\s*\d+(?:\s*(?:-|–|to|and|of)\s*\d+)?",
     re.IGNORECASE,
 )
+NUMERIC_FRACTION = re.compile(r"(?<![\w.^*/])(-?\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)(?![\d.]*[A-Za-z(/^])")
 NEXT_WORD = re.compile(r"\s*([a-zA-Z]+)")
 TRIGGER = re.compile(  # where a candidate expression may start: clause starts and "result" verbs
     r"^|[,;:!?(]\s*|\.\s+|=|\b(?:to|is|are|be|becomes?|became|was|were|get|gets|got|gives?|equals?|into)\b|['’]s\b",
@@ -140,12 +141,18 @@ def _expression_leaks(message: str, expressions: list[str]) -> list[str]:
 
 def find_leaks(message: str, answer: Answer, problem: str = "") -> list[str]:
     """Every piece of `message` that gives away the final answer (empty list = no leak)."""
+    message, problem = from_latex(message), from_latex(problem)  # $\frac{7}{2}$ reads like 7/2
     quoted = {(float(n), w) for n, w in _numbers_in_context(problem) if w}
     leaks = [
         token
         for token, word in _numbers_in_context(message)
         if (float(token), word) not in quoted and any(_matches(token, v) for v in answer.values)
     ]
+    blanked = REFERENCE.sub(lambda m: " " * len(m.group()), message)
+    for m in NUMERIC_FRACTION.finditer(blanked):  # 7/2 gives away 3.5
+        b = float(m.group(2))
+        if b and any(abs(float(m.group(1)) / b - v) <= 1e-9 * max(1.0, abs(v)) for v in answer.values):
+            leaks.append(m.group())
     if answer.expressions:
         leaks += _expression_leaks(message, answer.expressions)
     return leaks

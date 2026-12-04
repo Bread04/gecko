@@ -31,7 +31,21 @@ SAME = [
     ("sin(x)*cos(x)", ["sinx cosx", "sinxcosx"]),
     ("2*x", ["2(x)"]),
     ("x**3/3", ["x^3/3"]),
+    # LaTeX, as Gecko now writes it for the screen: the guard must read it exactly like plain text
+    ("2*x*sin(3*x) + 3*x**2*cos(3*x)", [r"$2x\sin(3x) + 3x^2\cos(3x)$", r"\(2x \sin 3x + 3x^{2} \cos 3x\)",
+                                        r"$2x \cdot \sin(3x) + 3x^2 \cdot \cos(3x)$"]),
+    ("x**3/3", [r"$\frac{x^3}{3}$", r"$\dfrac{1}{3}x^{3} + C$", r"$\frac{x^{3}}{3}$"]),
+    ("sqrt(x)", [r"$\sqrt{x}$", r"$x^{\frac{1}{2}}$"]),
+    ("1/(x+1)", [r"$\frac{1}{x+1}$", r"$\left(x+1\right)^{-1}$"]),
+    ("exp(2*x)", [r"$e^{2x}$"]),
+    ("pi/2", [r"$\frac{\pi}{2}$"]),
+    ("log(x)", [r"$\ln x$", r"$\ln|x|$", r"$\ln\left|x\right|$"]),
 ]
+
+
+@pytest.mark.parametrize("form", ["y = 7/2", "y = 3.5", r"$y = \frac{7}{2}$", r"$y = 3.5$", r"\(y = \tfrac{7}{2}\)"])
+def test_a_numeric_answer_is_recognised_as_a_fraction_or_in_latex(form):
+    assert find_leaks(f"So {form}.", Answer(values=[3.5])), form
 
 
 @pytest.mark.parametrize("answer,form", [(a, f) for a, forms in SAME for f in forms])
@@ -47,6 +61,13 @@ def test_common_ways_of_writing_the_answer_are_recognised(answer, form):
     ("exp(2*x)", "e^2 x"),                  # a space after the power: e² times x
     ("x**(2/3)", "x^2/3"),                  # only ^1/n is read as a root; x^2/3 is x² over 3
     ("sin(2*x)", "2sin x"),
+    ("x**3/3", r"$\frac{x^2}{3}$"),
+    ("sin(x)**2", r"$\sin(x^2)$"),
 ])
 def test_forms_that_really_differ_are_not(answer, form):
     assert not find_leaks(f"So the answer is {form}.", Answer(expressions=[answer])), form
+
+
+@pytest.mark.parametrize("form", ["y = 7/3", r"$\frac{3}{5}$", "Look at line 3/5 of your working"])
+def test_other_fractions_are_not_the_numeric_answer(form):
+    assert not find_leaks(f"So {form}.", Answer(values=[3.5])), form

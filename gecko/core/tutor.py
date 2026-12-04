@@ -115,7 +115,7 @@ class GeckoTutor:
                 if unmarked and not asked_for_marks:
                     asked_for_marks = True
                     state.history.append({"role": "user", "content": NEED_MARKS.format(
-                        lines=", ".join(f"line {n}" for n in unmarked))})
+                        lines=", ".join(f"line {n + 1}" for n in unmarked))})
                     continue
                 if answered and not _concluded(shown) and not asked_to_close:
                     asked_to_close = True
@@ -145,6 +145,8 @@ class GeckoTutor:
             args = toolbox.prepare(call.name, call.raw_args)
         except ToolError as exc:
             return f"ERROR: {exc}. Fix the arguments and call {call.name} again."
+        if call.name == "mark":
+            args["line"] -= 1  # Gecko and the student count lines from 1; the line index counts from 0
         if call.name in STUDENT_FACING:
             blocked = review(call.name, args, state, pack)
             if blocked:
@@ -216,7 +218,7 @@ def _incoming(state: SessionState, student_text: str | None) -> str:
         return student_text
     lines = state.view.setdefault("lines", [])
     lines.append(student_text)
-    return f"line {len(lines) - 1}: {student_text}"
+    return f"line {len(lines)}: {student_text}"
 
 
 LINE_EDIT = re.compile(r"^\s*line\s+(\d+)\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
@@ -229,12 +231,12 @@ def _revision(state: SessionState, student_text: str) -> str:
         return student_text
     lines = state.view.setdefault("lines", [])
     for number, text in edits:
-        n = int(number)
-        if n < len(lines):
+        n = int(number) - 1  # the student counts from line 1
+        if 0 <= n < len(lines):
             lines[n] = text
         else:
             lines.append(text)
-    listing = "\n".join(f"  line {i}: {t}" for i, t in enumerate(lines))
+    listing = "\n".join(f"  line {i}: {t}" for i, t in enumerate(lines, 1))
     return f"The student revised their working. Mark every line again.\n{listing}"
 
 
@@ -249,7 +251,7 @@ def _opening(state: SessionState) -> str:
         lines.append("Concepts the goal rests on: " + ", ".join(v["concepts"]))
     if v.get("lines"):
         lines.append("The student's working, one line each:")
-        lines += [f"  line {i}: {t}" for i, t in enumerate(v["lines"])]
+        lines += [f"  line {i}: {t}" for i, t in enumerate(v["lines"], 1)]
     if v.get("record"):
         lines.append("Knowledge record: " + json.dumps(v["record"]))
     return "\n".join(lines)
@@ -297,13 +299,13 @@ def _pointer(shown: list[tuple[str, dict]], state: SessionState) -> str:
     marks = sorted((a["line"], a["status"]) for name, a in shown if name == "mark")
     error = next((ln for ln, st in marks if st == "error"), None)
     if error is not None:
-        return f"Line {error} is where it first goes wrong. Look at it again: which idea does that step use?"
+        return f"Line {error + 1} is where it first goes wrong. Look at it again: which idea does that step use?"
     unsure = next((ln for ln, st in marks if st == "unsure"), None)
     if unsure is not None:
-        return f"I can't tell whether line {unsure} holds. Can you explain how you got it?"
+        return f"I can't tell whether line {unsure + 1} holds. Can you explain how you got it?"
     unmarked = _unmarked(shown, state)
     if unmarked:
-        return f"I haven't checked line {unmarked[0]} yet. Can you walk me through how you got it?"
+        return f"I haven't checked line {unmarked[0] + 1} yet. Can you walk me through how you got it?"
     return "All lines check out."
 
 

@@ -13,6 +13,8 @@ import re
 
 from sympy import nsimplify
 
+from gecko.evals.notation import from_latex
+
 NUM = r"\d+(?:\.\d+)?"
 SIDE = rf"\(?-?{NUM}\)?(?:\s*[-+*/x×÷·^]\s*\(?-?{NUM}\)?)*"
 CLAIM = re.compile(rf"(?<![\w^*/.)]){SIDE}\s*=\s*{SIDE}(?![\w(^]|\.\d)")
@@ -37,7 +39,7 @@ def _value(side: str):
 def check_claims(text: str) -> tuple[int, list[str]]:
     """(number of checkable claims, the ones that are false)."""
     checked, wrong = 0, []
-    text = text.replace("−", "-").replace("–", "-")
+    text = from_latex(text).replace("−", "-").replace("–", "-")  # "$7 \times 8 = 56$" is a claim too
     for m in CLAIM.finditer(text):
         if _part_of_longer(text, m.start(), m.end()):
             continue

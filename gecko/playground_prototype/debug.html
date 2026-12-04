@@ -3,17 +3,23 @@
 <head>
 <meta charset="utf-8">
 <title>Gecko playground (prototype)</title>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<script src="/vendor/katex/katex.min.js"></script>
 <style>
   :root { --ink:#1d2421; --muted:#68736e; --line:#dfe5e2; --bg:#f6f8f7; --green:#2f7d55; --red:#c0392b; --amber:#b7791f; }
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui, sans-serif; color:var(--ink); background:var(--bg); }
-  header { padding:10px 20px; border-bottom:1px solid var(--line); background:#fff; display:flex; gap:12px; align-items:baseline; }
-  header b { font-size:17px; } header span { color:var(--muted); font-size:13px; }
+  body { margin:0; font:15px/1.5 var(--g-sans); color:var(--ink); background:var(--bg); }
+  header { padding:10px 20px; border-bottom:1px solid var(--line); background:#fff; display:flex; gap:14px; align-items:baseline; }
+  header b { font-family:var(--g-serif); font-size:22px; font-weight:600; } header span { color:var(--muted); font:11px var(--g-mono); letter-spacing:.06em; text-transform:uppercase; }
+  .gecko { font-family:var(--g-serif); font-size:16.5px; line-height:1.6; }
+  .tag, .marks div span, .step code, pre, #behind > b { font-family:var(--g-mono); }
+  #behind > b { font-size:11px; letter-spacing:.08em; text-transform:uppercase; }
   main { display:grid; grid-template-columns: 300px 1fr 340px; height: calc(100vh - 47px); }
   section { overflow:auto; padding:16px; }
   #setup, #behind { background:#fff; border-right:1px solid var(--line); }
   #behind { border-right:0; border-left:1px solid var(--line); font-size:13px; }
-  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; text-transform:uppercase; letter-spacing:.04em; }
+  label { display:block; font:500 11px var(--g-mono); color:var(--muted); margin:14px 0 4px; text-transform:uppercase; letter-spacing:.08em; }
   select, textarea, input { width:100%; font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:#fff; }
   textarea { min-height:70px; resize:vertical; }
   button { font:inherit; padding:7px 12px; border:1px solid var(--green); background:var(--green); color:#fff; border-radius:6px; cursor:pointer; }
@@ -102,6 +108,13 @@ document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
 
 function add(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; $("log").append(d); $("log").scrollTop = 1e9; return d; }
 const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+// Gecko's words with its $...$ maths typeset; everything outside the maths is escaped text
+const math = s => String(s ?? "").split(/(\$[^$\n]+\$|\\\(.+?\\\))/s).map(p => {
+  const tex = p.length > 2 && p.startsWith("$") && p.endsWith("$") ? p.slice(1, -1)
+            : p.startsWith("\\(") && p.endsWith("\\)") ? p.slice(2, -2) : null;
+  if (tex === null || !window.katex) return esc(p);
+  try { return katex.renderToString(tex, {throwOnError: false}); } catch { return esc(p); }
+}).join("");
 const SYM = {given:"✓ given", ok:"✓ ok", error:"⭕ error", carried:"↳ carried", unsure:"? unsure"};
 
 function renderGecko(m, lines) {
@@ -109,15 +122,15 @@ function renderGecko(m, lines) {
   if (m.hint_rung !== null) h += `<span class="tag hint">Hint H${m.hint_rung}</span>`;
   if (m.ended) h += `<span class="tag done">${m.solved ? "Solved by you" : "Closed"}</span>`;
   if (h) h += "<br>";
-  h += esc(m.text || "");
+  h += math(m.text || "");
   if (m.marks.length) {
     h += `<div class="marks">` + m.marks.slice().sort((a,b)=>a.line-b.line).map(k =>
-      `<div><span class="${k.status}">${SYM[k.status] || k.status}</span> line ${k.line}: ${esc(lines[k.line] ?? "")}</div>`).join("") + `</div>`;
+      `<div><span class="${k.status}">${SYM[k.status] || k.status}</span> line ${k.line + 1}: ${esc(lines[k.line] ?? "")}</div>`).join("") + `</div>`;
   }
   const d = add("gecko", h);
   if (m.card) {
     const c = document.createElement("div"); c.className = "card";
-    c.innerHTML = `<span class="tag">${esc(m.card.kind)}</span>${esc(m.card.prompt)}<br>`;
+    c.innerHTML = `<span class="tag">${esc(m.card.kind)}</span>${math(m.card.prompt)}<br>`;
     (m.card.choices || []).forEach(ch => { const b = document.createElement("button"); b.className = "ghost"; b.textContent = ch; b.onclick = () => send(ch); c.append(b); });
     d.append(c);
   }
@@ -157,12 +170,12 @@ $("start").onclick = () => {
   current = {lines: mode === "check" ? lines : []};
   $("log").innerHTML = ""; sid = null;
   add("student", `<span class="tag">${mode}</span><span class="tag">${$("subject").value}</span><br>${esc($("problem").value)}` +
-      (mode === "check" ? "<br><br>" + lines.map((l,i) => `line ${i}: ${esc(l)}`).join("<br>") : ""));
+      (mode === "check" ? "<br><br>" + lines.map((l,i) => `line ${i + 1}: ${esc(l)}`).join("<br>") : ""));
   call("/open", {mode, subject: $("subject").value, problem: $("problem").value, lines: $("lines").value});
 };
 function send(text) {
   text = (text ?? $("say").value).trim(); if (!text || !sid || busy) return;
-  $("say").value = ""; add("student", esc(text));
+  $("say").value = ""; add("student", math(text));
   if ($("mode").value === "guide") current.lines.push(text);
   call("/send", {id: sid, text});
 }

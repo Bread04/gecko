@@ -43,6 +43,12 @@ def review(name: str, args: dict, state: SessionState, pack: SubjectPack) -> str
             return ("BLOCKED: the student has not written the final answer yet, so the problem is not solved. "
                     "Keep guiding; close it only once their own words reach the answer.")
 
+    if name == "mark":
+        count = len(state.view.get("lines", []))
+        if not 0 <= args["line"] < count:
+            return (f"BLOCKED: there is no line {args['line'] + 1} in the student's working: its lines are numbered "
+                    f"1 to {count}.")
+
     if name == "mark" and args["status"] == "error" and state.verified:
         blocked = _confirm_error(args, state, pack)
         if blocked:
@@ -90,8 +96,6 @@ def _confirm_error(args: dict, state: SessionState, pack: SubjectPack) -> str | 
     if not args.get("correction"):
         return ("BLOCKED: an error mark needs 'correction', the correct form of the line, so the checker can "
                 "confirm the line is wrong. Add it, or mark the line 'unsure'.")
-    if not 0 <= args["line"] < len(lines):
-        return f"BLOCKED: there is no line {args['line']} in the student's working."
     try:
         verdict = pack.judge_error(lines[args["line"]], args["correction"], Solution(**state.solution))
     except Exception:
@@ -99,7 +103,7 @@ def _confirm_error(args: dict, state: SessionState, pack: SubjectPack) -> str | 
     if verdict is not None and verdict.status == VERIFIED:
         return None
     why = verdict.why if verdict is not None else "the checker failed"
-    return (f"BLOCKED: the checker does not confirm line {args['line']} is wrong ({why}). Never mark correct "
+    return (f"BLOCKED: the checker does not confirm line {args['line'] + 1} is wrong ({why}). Never mark correct "
             "work wrong: mark it 'ok' if it holds, or 'unsure' and ask the student to explain it. If it really "
             "is wrong, write 'correction' as maths the checker can read.")
 

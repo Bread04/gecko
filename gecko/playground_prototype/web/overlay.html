@@ -5,12 +5,13 @@
 <title>GUIDEAi overlay</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <script defer src="vendor/katex/katex.min.js"></script>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="buddy.css">
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: var(--g-ui); }
   #layer { position: fixed; inset: 0; }
   .status { position: fixed; top: 14px; right: 18px; z-index: 40; display: flex; align-items: center; gap: 8px;
-    background: #2A2B30; color: #EDEEF1; font: 13px/1 var(--g-ui); padding: 8px 13px; border-radius: 999px;
+    background: #2A2B30; color: #EDEEF1; font: 12px/1 var(--g-mono); letter-spacing: .04em; padding: 8px 13px; border-radius: 999px;
     box-shadow: 0 6px 18px rgba(10, 12, 20, .25); }
   .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--g-blue); }
   .status.busy::before { animation: g-pulse 1.2s infinite; }

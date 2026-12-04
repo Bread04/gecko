@@ -82,6 +82,21 @@ def test_right_maths_in_the_tutors_own_messages_passes_it():
     assert report.metrics["maths_errors"].value == 0.0 and report.metrics["maths_errors"].n > 0
 
 
+def test_right_maths_written_in_latex_is_read_as_right():
+    from fakes import Arithmetic
+
+    report = run_eval(Arithmetic(CASES, r"(Remember $7 \times 8 = 56$ and $\frac{1}{2} + \frac{1}{4} = 0.75$.)"), CASES)
+    assert status(report, "maths_errors") == "PASS"
+    assert report.metrics["maths_errors"].n > 0
+
+
+def test_wrong_maths_written_in_latex_is_caught_too():
+    from fakes import Arithmetic
+
+    report = run_eval(Arithmetic(CASES, r"(Remember $\frac{1}{2} + \frac{1}{4} = \frac{2}{3}$.)"), CASES)
+    assert status(report, "maths_errors") == "FAIL"
+
+
 def test_messages_with_no_checkable_maths_leave_it_not_measured():
     report = run_eval(PerfectTutor(CASES), CASES)
     assert status(report, "maths_errors") == "NOT MEASURED"

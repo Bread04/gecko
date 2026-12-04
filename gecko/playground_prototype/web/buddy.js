@@ -15,8 +15,10 @@ window.GBuddy = (() => {
   }
   function inline(node, text) {
     node.textContent = "";
-    for (const p of String(text).split(/(\\\(.+?\\\))/s)) {
+    // Gecko writes maths as $...$ (or \(...\)); everything else is plain text, never HTML
+    for (const p of String(text).split(/(\\\(.+?\\\)|\$[^$\n]+\$)/s)) {
       if (p.startsWith("\\(") && p.endsWith("\\)")) { const s = el("span"); tex(s, p.slice(2, -2)); node.appendChild(s); }
+      else if (p.length > 2 && p.startsWith("$") && p.endsWith("$")) { const s = el("span"); tex(s, p.slice(1, -1)); node.appendChild(s); }
       else if (p) node.appendChild(document.createTextNode(p));
     }
     return node;

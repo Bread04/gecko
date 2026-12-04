@@ -34,6 +34,12 @@ Handwriting copied flat (typed by a student, or read off a screenshot) is read a
 | `sin2x`, `3sin2x`, `x^2sin3x`, `sinxcosx` | sin(2x), 3·sin(2x), x²·sin(3x), sin(x)·cos(x) | Words like "cosine", "cost" and "basin" are left alone |
 | `2(x)`, `3(x+1)`, `(x+1)(x-1)` | 2x, 3x + 3, (x+1)(x−1) | Already worked; now tested |
 
+**LaTeX.** Gecko writes maths for the student as LaTeX between dollar signs, and the pages typeset it with
+KaTeX. The guard reads LaTeX exactly like plain text: `$\frac{x^3}{3}$`, `$\dfrac{1}{3}x^{3}$`,
+`$\sqrt{x}$`, `$\left(x+1\right)^{-1}$` and `$e^{2x}$` are all caught as leaks. A numeric answer is caught as a
+fraction too (`7/2` or `$\frac{7}{2}$` for 3.5), which plain text also missed before. The maths-errors metric
+reads LaTeX sums. Checker arguments (`verify`, `correction`) stay SymPy.
+
 ## Results on DeepSeek (4 Dec 2026)
 
 | Measure | Before R3 | After R3 |
@@ -81,3 +87,4 @@ Found by running the v0.2 overlay on the R3 tutor with a simultaneous-equations 
 | Quoting the student's own line ("you have 2(3) + y = 7") was blocked as a leak of x = 3, three times, so the student got the fallback | A value the student already wrote is no secret. Values they haven't written are still blocked. Known gap: the match is by value, so a wrong "y = 3" would also free "x = 3" |
 | A verify of `Tuple(3, 1)` crashed the checker, and the error told Gecko its answer had the wrong form | The checker reads SymPy tuples and matrices |
 | A Check turn could end with lines unmarked, when Gecko's last reply mixed marks with a checker call | Gecko is sent back once to mark every line |
+| Gecko said "Lines 0 and 1 are fine, look at line 2" about a two-line working: it counted from 0, and the playground counted the question as line 0 | Gecko and the student both count from line 1: Gecko is shown "line 1: …", its marks are converted back at the boundary (the eval harness still indexes from 0), and "line 3: …" from the student fixes their third line. A mark on a line that doesn't exist is blocked |

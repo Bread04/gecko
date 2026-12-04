@@ -33,7 +33,44 @@ UNIT_ROOT = re.compile(r"\^(-?1/[0-9]+)(?![0-9])")
 VAR_BRACKET = re.compile(r"(?<![A-Za-z_])([a-eij-zA-Z])\s*\(")          # x(2 + x) -> x*(2 + x); f(x) stays
 
 
+LATEX_WORDS = [(r"\left", ""), (r"\right", ""), (r"\dfrac", r"\frac"), (r"\tfrac", r"\frac"),
+               (r"\cdot", "*"), (r"\times", "*"), (r"\div", "/"), (r"\pi", "pi"), (r"\infty", "oo"),
+               (r"\,", " "), (r"\;", " "), (r"\:", " "), (r"\!", ""), (r"\(", " "), (r"\)", " "), (r"\[", " "),
+               (r"\]", " "), ("$", " ")]
+LATEX_FRAC = re.compile(r"\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+LATEX_ROOT_N = re.compile(r"\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}")
+LATEX_ROOT = re.compile(r"\\sqrt\s*\{([^{}]*)\}")
+LATEX_GROUP = re.compile(r"([\^_])\s*\{([^{}]*)\}")
+LATEX_COMMAND = re.compile(r"\\([A-Za-z]+)")
+PLAIN_NUMBER = re.compile(r"\s*-?[0-9]+(?:\.[0-9]+)?\s*")
+
+
+def from_latex(text: str) -> str:
+    """LaTeX -> plain maths, so Gecko's $...$ reads exactly like plain text. Prose passes through unchanged."""
+    if "\\" not in text and "$" not in text:
+        return text
+    for k, v in LATEX_WORDS:
+        text = text.replace(k, v)
+    while True:  # innermost groups first, until nothing changes
+        before = text
+        text = LATEX_GROUP.sub(lambda m: f"{m.group(1)}({m.group(2)})", text)
+        text = LATEX_FRAC.sub(_frac, text)
+        text = LATEX_ROOT_N.sub(r"((\2)^(1/(\1)))", text)
+        text = LATEX_ROOT.sub(r"sqrt(\1)", text)
+        if text == before:
+            break
+    return LATEX_COMMAND.sub(r" \1", text)  # \sin -> sin, \theta -> theta
+
+
+def _frac(m: re.Match) -> str:
+    top, bottom = m.group(1), m.group(2)
+    if PLAIN_NUMBER.fullmatch(top) and PLAIN_NUMBER.fullmatch(bottom):
+        return f"{top.strip()}/{bottom.strip()}"  # \frac{7}{2} -> 7/2, so it reads as the number 3.5
+    return f"(({top})/({bottom}))"
+
+
 def normalise(text: str) -> str:
+    text = from_latex(text)
     for k, v in {**LOOKALIKES, **FRACTIONS}.items():
         text = text.replace(k, v)
     text = SUPER_RUN.sub(lambda m: "^(" + "".join(SUPERSCRIPTS[c] for c in m.group()) + ")", text)

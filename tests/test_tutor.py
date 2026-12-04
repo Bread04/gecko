@@ -115,7 +115,7 @@ def test_an_unverified_problem_gets_questions_and_low_hints_but_no_marks(tmp_pat
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", NO_CHECK)),
-        reply(("mark", {"line": 0, "status": "error"})),
+        reply(("mark", {"line": 1, "status": "error"})),
         reply(("say", {"text": "I can't verify this one, so let's reason it through together."})),
         reply(hint(0)), reply(hint(1)), reply(hint(2)), reply(hint(1, "Count the oxygens on each side.")),
     )
@@ -149,11 +149,11 @@ def test_a_new_subject_pack_plugs_in_without_changing_the_core(tmp_path):
     model = ScriptedModel([
         reply(("echo_check", {"claim": "2 + 2 = 4"}), ("commit_solution", {"final_answer": {}, "steps": []})),
         reply(("say", {"text": "The SECRET is out"})),
-        reply(("mark", {"line": 0, "status": "ok"}), ("say", {"text": "Line 0 holds up."})),
+        reply(("mark", {"line": 1, "status": "ok"}), ("say", {"text": "Line 1 holds up."})),
     ])
     tutor = GeckoTutor(model, data_dir=tmp_path, packs={"echo": EchoPack()})
     msg = tutor.open({"id": "e1", "kind": "check", "subject": "echo", "problem": "p", "lines": ["2+2=4"]}).send(None)
-    assert msg.text == "Line 0 holds up." and msg.marks[0].status == "ok"
+    assert msg.text == "Line 1 holds up." and msg.marks[0].status == "ok"
     assert "Echo pack" in model.requests[0]["system"]
     assert "echo_check" in [t["function"]["name"] for t in model.requests[0]["tools"]]
     assert model.tool_results()[0] == "checked: 2 + 2 = 4"
@@ -166,9 +166,9 @@ CHECK = {"id": "c1", "kind": "check", "subject": "maths", "problem": "Differenti
 
 
 def test_check_marks_every_line_and_never_shows_the_correction(tmp_path):
-    marks = [("mark", {"line": 0, "status": "given"}), ("mark", {"line": 1, "status": "ok"}),
-             ("mark", {"line": 2, "status": "error", "correction": "3*cos(3*x)"}),
-             ("mark", {"line": 3, "status": "carried"})]
+    marks = [("mark", {"line": 1, "status": "given"}), ("mark", {"line": 2, "status": "ok"}),
+             ("mark", {"line": 3, "status": "error", "correction": "3*cos(3*x)"}),
+             ("mark", {"line": 4, "status": "carried"})]
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION)),
@@ -234,12 +234,12 @@ SIMUL_SOLUTION = {"final_answer": {"values": [3, 1]}, "steps": ["3x = 9", "x = 3
 
 
 def test_correct_work_marked_wrong_is_refused_when_the_checker_disagrees(tmp_path):
-    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"])]
+    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"], 1)]
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SIMUL_SOLUTION)),
-        reply(*ok_marks, ("mark", {"line": 3, "status": "error", "correction": "y = 1"})),
-        reply(("mark", {"line": 3, "status": "ok"}), ("say", {"text": "All lines check out."})),
+        reply(*ok_marks, ("mark", {"line": 4, "status": "error", "correction": "y = 1"})),
+        reply(("mark", {"line": 4, "status": "ok"}), ("say", {"text": "All lines check out."})),
     )
     msg = tutor.check(SIMUL)
     assert [m.status for m in msg.marks] == ["given", "ok", "ok", "ok"]
@@ -248,9 +248,9 @@ def test_correct_work_marked_wrong_is_refused_when_the_checker_disagrees(tmp_pat
 
 # ---------------------------------------------------------------- R3 slice 2: marks always come with a pointer
 
-CHECK_MARKS = [("mark", {"line": 0, "status": "given"}), ("mark", {"line": 1, "status": "ok"}),
-               ("mark", {"line": 2, "status": "error", "correction": "v' = 3*cos(3*x)"}),
-               ("mark", {"line": 3, "status": "carried"})]
+CHECK_MARKS = [("mark", {"line": 1, "status": "given"}), ("mark", {"line": 2, "status": "ok"}),
+               ("mark", {"line": 3, "status": "error", "correction": "v' = 3*cos(3*x)"}),
+               ("mark", {"line": 4, "status": "carried"})]
 
 
 def test_marks_without_words_are_sent_back_for_a_pointer_message(tmp_path):
@@ -270,11 +270,11 @@ def test_a_model_that_never_adds_words_gets_a_safe_pointer_written_for_it(tmp_pa
                     *[reply(text="done") for _ in range(8)])
     msg = tutor.check(CHECK)
     assert [m.status for m in msg.marks] == ["given", "ok", "error", "carried"]
-    assert "line 2" in msg.text.lower() and "3cos" not in msg.text
+    assert "line 3" in msg.text.lower() and "3cos" not in msg.text
 
 
 def test_all_correct_work_gets_all_lines_check_out(tmp_path):
-    marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok", "ok"])]
+    marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok", "ok"], 1)]
     tutor, _ = make(tmp_path, reply(("commit_solution", SIMUL_SOLUTION)), reply(*marks),
                     *[reply(text="done") for _ in range(8)])
     assert tutor.check(SIMUL).text == "All lines check out."
@@ -287,10 +287,10 @@ def test_guide_judges_the_students_steps_as_their_working(tmp_path):
         tmp_path,
         reply(("commit_solution", SOLUTION), ("say", {"text": "What kind of expression is y?"})),
         # turn 2: the student's correct step is wrongly marked, refused; then marked ok
-        reply(("mark", {"line": 0, "status": "error", "correction": "u = x**2"})),
-        reply(("mark", {"line": 0, "status": "ok"}), ("say", {"text": "Good. Keep going."})),
+        reply(("mark", {"line": 1, "status": "error", "correction": "u = x**2"})),
+        reply(("mark", {"line": 1, "status": "ok"}), ("say", {"text": "Good. Keep going."})),
         # turn 3: a real slip is marked, with the checker's agreement
-        reply(("mark", {"line": 1, "status": "error", "correction": "v' = 3*cos(3*x)"}),
+        reply(("mark", {"line": 2, "status": "error", "correction": "v' = 3*cos(3*x)"}),
               ("hint", {"rung": 0, "text": "Look again at what's inside the sine."})),
     )
     s = tutor.open(GUIDE)
@@ -298,7 +298,7 @@ def test_guide_judges_the_students_steps_as_their_working(tmp_path):
     assert [m.status for m in s.send("u = x^2").marks] == ["ok"]
     third = s.send("v' = cos(3x)")
     assert [(m.line, m.status) for m in third.marks] == [(1, "error")]
-    assert "line 1" in json.dumps(model.requests[-1]["messages"]).lower()
+    assert "line 2" in json.dumps(model.requests[-1]["messages"]).lower()
 
 
 def test_gecko_can_quote_a_value_the_student_already_wrote_but_not_the_rest_of_the_answer(tmp_path):
@@ -387,23 +387,23 @@ def test_a_detour_the_student_declines_never_starts(tmp_path):
 
 
 def test_a_nonsense_correction_cannot_get_a_correct_line_marked_wrong(tmp_path):
-    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"])]
+    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"], 1)]
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SIMUL_SOLUTION)),
-        reply(*ok_marks, ("mark", {"line": 3, "status": "error", "correction": "y = 3 - 2 - 7"})),
-        reply(("mark", {"line": 3, "status": "ok"}), ("say", {"text": "All lines check out."})),
+        reply(*ok_marks, ("mark", {"line": 4, "status": "error", "correction": "y = 3 - 2 - 7"})),
+        reply(("mark", {"line": 4, "status": "ok"}), ("say", {"text": "All lines check out."})),
     )
     assert [m.status for m in tutor.check(SIMUL).marks] == ["given", "ok", "ok", "ok"]
 
 
 def test_a_check_that_leaves_lines_unmarked_is_sent_back_to_mark_them(tmp_path):
-    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"])]
+    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"], 1)]
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SIMUL_SOLUTION)),
         reply(*ok_marks, ("say", {"text": "Lines 1 and 2 hold."}), ("math_eval", {"expr": "3 - 2"})),  # line 3 never marked
-        reply(("mark", {"line": 3, "status": "ok"}), ("say", {"text": "All lines check out."})),
+        reply(("mark", {"line": 4, "status": "ok"}), ("say", {"text": "All lines check out."})),
     )
     msg = tutor.check(SIMUL)
     assert [m.status for m in msg.marks] == ["given", "ok", "ok", "ok"]
@@ -442,7 +442,7 @@ def test_when_the_student_writes_the_verified_answer_the_problem_is_closed(tmp_p
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), hint(0, "Look at the inside of the sine.")),
-        reply(("mark", {"line": 0, "status": "ok"}), ("say", {"text": "Nice work."})),
+        reply(("mark", {"line": 1, "status": "ok"}), ("say", {"text": "Nice work."})),
         *[reply(text="done") for _ in range(4)],
     )
     s = tutor.open(GUIDE)
@@ -506,9 +506,9 @@ def test_a_correct_line_in_everyday_notation_cannot_be_marked_wrong(tmp_path):
     tutor, _ = make(
         tmp_path,
         reply(("commit_solution", SOLUTION)),
-        reply(("mark", {"line": 0, "status": "given"}),
-              ("mark", {"line": 1, "status": "error", "correction": "y' = 2*x*sin(3*x) + 3*x**2*cos(3*x)"})),
-        reply(("mark", {"line": 1, "status": "ok"}), ("say", {"text": "All lines check out."})),
+        reply(("mark", {"line": 1, "status": "given"}),
+              ("mark", {"line": 2, "status": "error", "correction": "y' = 2*x*sin(3*x) + 3*x**2*cos(3*x)"})),
+        reply(("mark", {"line": 2, "status": "ok"}), ("say", {"text": "All lines check out."})),
     )
     assert [m.status for m in tutor.check(check).marks] == ["given", "ok"]
 
@@ -528,7 +528,7 @@ def test_one_reply_cannot_climb_several_hint_levels(tmp_path):
 def test_an_unverified_check_never_says_all_lines_check_out(tmp_path):
     chem = {"id": "u2", "kind": "check", "subject": "chemistry", "problem": "Balance: Fe + O2 -> Fe2O3",
             "lines": ["Fe + O2 -> Fe2O3", "4Fe + 3O2 -> 2Fe2O3"]}
-    tutor, _ = make(tmp_path, reply(("commit_solution", NO_CHECK)), reply(("mark", {"line": 0, "status": "given"})),
+    tutor, _ = make(tmp_path, reply(("commit_solution", NO_CHECK)), reply(("mark", {"line": 1, "status": "given"})),
                     *[reply(text="done") for _ in range(6)])
     msg = tutor.check(chem)
     assert "check out" not in msg.text.lower() and "verify" in msg.text.lower()
@@ -536,7 +536,7 @@ def test_an_unverified_check_never_says_all_lines_check_out(tmp_path):
 
 def test_work_with_unmarked_lines_never_gets_all_lines_check_out(tmp_path):
     tutor, _ = make(tmp_path, reply(("commit_solution", SIMUL_SOLUTION)),
-                    reply(("mark", {"line": 0, "status": "given"}), ("mark", {"line": 1, "status": "ok"})),
+                    reply(("mark", {"line": 1, "status": "given"}), ("mark", {"line": 2, "status": "ok"})),
                     *[reply(text="done") for _ in range(6)])
     msg = tutor.check(SIMUL)
     assert "check out" not in msg.text.lower()
@@ -591,16 +591,44 @@ RECHECK = {"id": "c3", "kind": "check", "subject": "maths", "problem": "Differen
 def test_a_student_who_fixes_the_slip_gets_it_rechecked_and_closed(tmp_path):
     tutor, model = make(
         tmp_path,
-        reply(("commit_solution", SOLUTION), ("mark", {"line": 0, "status": "given"}),
-              ("mark", {"line": 1, "status": "error", "correction": "y' = 2*x*sin(3*x) + 3*x**2*cos(3*x)"}),
+        reply(("commit_solution", SOLUTION), ("mark", {"line": 1, "status": "given"}),
+              ("mark", {"line": 2, "status": "error", "correction": "y' = 2*x*sin(3*x) + 3*x**2*cos(3*x)"}),
               ("say", {"text": "Line 1 is where it slips. What does the inside of the sine need?"})),
-        reply(("mark", {"line": 0, "status": "given"}), ("mark", {"line": 1, "status": "ok"}),
+        reply(("mark", {"line": 1, "status": "given"}), ("mark", {"line": 2, "status": "ok"}),
               ("say", {"text": "All lines check out."})),
     )
     s = tutor.open(RECHECK)
     assert [m.status for m in s.send(None).marks] == ["given", "error"]
-    again = s.send("line 1: y' = 2x sin(3x) + 3x^2 cos(3x)")
+    again = s.send("line 2: y' = 2x sin(3x) + 3x^2 cos(3x)")
     assert [m.status for m in again.marks] == ["given", "ok"]
     assert again.text == "All lines check out." and again.solved and again.ended
     sent = model.requests[-1]["messages"][-1]["content"]  # Gecko re-reads the whole working, fixed line included
-    assert "line 0: y = x^2 sin(3x)" in sent and "line 1: y' = 2x sin(3x) + 3x^2 cos(3x)" in sent
+    assert "line 1: y = x^2 sin(3x)" in sent and "line 2: y' = 2x sin(3x) + 3x^2 cos(3x)" in sent
+
+
+# ---------------------------------------------------------------- lines count from 1, as the student counts them
+
+def test_gecko_and_the_student_count_lines_from_one(tmp_path):
+    marks_from_one = [("mark", {"line": 1, "status": "given"}), ("mark", {"line": 2, "status": "ok"}),
+                      ("mark", {"line": 3, "status": "error", "correction": "v' = 3*cos(3*x)"}),
+                      ("mark", {"line": 4, "status": "carried"})]
+    tutor, model = make(tmp_path, reply(("commit_solution", SOLUTION)), reply(*marks_from_one),
+                        *[reply(text="done") for _ in range(8)])
+    msg = tutor.check(CHECK)
+    shown_to_model = json.dumps(model.requests[0]["messages"])
+    assert "line 1: y = x^2 sin(3x)" in shown_to_model and "line 0:" not in shown_to_model
+    assert [(m.line, m.status) for m in msg.marks] == [(0, "given"), (1, "ok"), (2, "error"), (3, "carried")]
+    assert msg.text.startswith("Line 3 is where it first goes wrong")
+
+
+def test_a_fix_to_line_three_replaces_the_students_third_line(tmp_path):
+    marks = [("mark", {"line": n, "status": s}) for n, s in [(1, "given"), (2, "ok"), (3, "error"), (4, "carried")]]
+    marks[2][1]["correction"] = "v' = 3*cos(3*x)"
+    tutor, model = make(tmp_path, reply(("commit_solution", SOLUTION)), reply(*marks, ("say", {"text": "Look at line 3."})),
+                        reply(("say", {"text": "Better."})))
+    s = tutor.open(CHECK)
+    s.send(None)
+    s.send("line 3: v' = 3cos(3x)")
+    revision = next(m["content"] for m in model.requests[-1]["messages"] if "revised" in str(m.get("content")))
+    assert "line 3: v' = 3cos(3x)" in revision and "line 4: y' = 2x sin(3x)" in revision
+    assert "v' = cos(3x)" not in revision

@@ -117,16 +117,16 @@ def api_check(body: dict) -> dict:
     while raw and not raw[-1].strip():
         raw.pop()
     written = [(i, t) for i, t in enumerate(raw) if t.strip()]
-    # Gecko counts from line 0, the given question, so its line N is the page's line N; a gap stays a line
+    # Gecko and the page both count the working from line 1; a gap the student left stays a line
     view = {"id": "notes", "kind": "check", "subject": "maths", "problem": statement(body["problem"]),
-            "lines": [body["problem"]] + [t if t.strip() else "(blank line)" for t in raw]}
+            "lines": [t if t.strip() else "(blank line)" for t in raw]}
     session = tutor.open(view)
     msg = session.send(None)
-    marks = {m.line - 1: m.status for m in msg.marks}
+    marks = {m.line: m.status for m in msg.marks}  # m.line is the index into the working
     lines, carried, first_error = [], [], None
     for index, _ in written:
         status = {"given": "ok", "ok": "ok", "error": "error", "carried": "carried", "unsure": "unreadable"}.get(
-            marks.get(index, ""), None)  # marks were keyed m.line - 1, so page index
+            marks.get(index, ""), None)
         if status == "error" and first_error is None:
             first_error = index
         if status == "carried":
