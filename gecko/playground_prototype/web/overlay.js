@@ -8,7 +8,7 @@
   const status = document.getElementById("status");
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-  const state = { problem: null, lines: [], boxes: [], result: null, hintLevel: 0, maxHint: 0, hadError: false, session: "overlay" };
+  const state = { subject: "maths", problem: null, lines: [], boxes: [], result: null, hintLevel: 0, maxHint: 0, hadError: false, session: "overlay" };
   const W = () => innerWidth, H = () => innerHeight;
 
   function setStatus(html, busy = false) { status.innerHTML = html; status.classList.toggle("busy", busy); }
@@ -86,7 +86,7 @@
 
   async function check() {
     try {
-      const r = await api("/api/check", { problem: state.problem, lines: state.lines, session: state.session });
+      const r = await api("/api/check", { subject: state.subject, problem: state.problem, lines: state.lines, session: state.session });
       state.result = r;
       if (r.status === "error") state.hadError = true;
       drawMarks(r);
@@ -129,7 +129,7 @@
 
   async function hint(level) {
     const r = state.result; if (!r) return;
-    const h = await api("/api/hint", { problem: state.problem, lines: state.lines, level: Math.min(5, level), session: state.session });
+    const h = await api("/api/hint", { subject: state.subject, problem: state.problem, lines: state.lines, level: Math.min(5, level), session: state.session });
     state.hintLevel = h.level; state.maxHint = Math.max(state.maxHint, h.level);
     bubble?.remove(); bubble = null;
     if (!hintBox) { hintBox = el("div", "g-hint"); hintBox.setAttribute("role", "dialog"); layer.appendChild(hintBox); }
@@ -166,6 +166,7 @@
         return showBubble(0, { text: "I couldn't find any working on your screen.", sub: "Put your notes in view and try again.",
           buttons: [{ label: "OK", primary: true, onClick: done }] });
       }
+      state.subject = t.subject || "maths";
       state.lines = t.lines.map((l) => l.text);
       state.boxes = t.lines.map((l) => l.box);
       if (!t.problem) { state.problem = null; return askForQuestion(); }

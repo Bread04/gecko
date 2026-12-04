@@ -23,6 +23,19 @@ from gecko.packs.base import REFUTED, VERIFIED, Solution
 from gecko.packs.maths import MathsPack
 from gecko.packs.unverified import UnverifiedPack
 
+# Everyday names for the subjects that have a checker. Anything else is matched as written, so a pack
+# for a new subject plugs in under its own name.
+SUBJECT_ALIASES = {"maths": ("math", "maths", "mathematics")}
+
+
+def subject_key(subject: str) -> str:
+    words = re.findall(r"[a-z]+", (subject or "").lower())
+    for key, names in SUBJECT_ALIASES.items():
+        if any(w in names for w in words):
+            return key
+    return (subject or "").strip().lower()
+
+
 FALLBACK = "Let's slow down for a moment. What have you tried so far, and where did it stop making sense?"
 SPEAK_THROUGH_TOOLS = ("Nothing was shown to the student: plain text never reaches them. Use the say, ask, "
                        "hint or mark tools for anything the student should see.")
@@ -56,7 +69,9 @@ class GeckoTutor:
         self.fallback_pack = UnverifiedPack()
 
     def pack_for(self, subject: str):
-        return self.packs.get(subject, self.fallback_pack)
+        """The checker for this subject, however the student or screen names it ("A-level Maths",
+        "Mathematics"). Any subject without one (history, English, ...) gets the safe fallback."""
+        return self.packs.get(subject_key(subject), self.fallback_pack)
 
     # ------------------------------------------------------------ interface
     def open(self, view: dict) -> _Session:
@@ -283,7 +298,7 @@ def _marks_without_words(shown: list[tuple[str, dict]]) -> bool:
 
 
 UNVERIFIED_POINTER = ("I can't verify this problem with a checker, so I won't call any line right or wrong. "
-                      "Talk me through how you got each step.")
+                      "Talk me through your thinking on each line.")
 
 
 def _unmarked(shown: list[tuple[str, dict]], state: SessionState) -> list[int]:

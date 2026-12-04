@@ -40,9 +40,11 @@ seen. Nothing is written in by hand per problem or per topic.
 ## 2. Who it is for
 
 - **Any student, any level**, who learns by working through problems and reading notes.
-- **Subjects: STEM** — maths, physics (including circuits), chemistry and coding. Every step there can
-  be **checked by a tool**, which is how we prove the tutor is right. Subjects without a tool check
-  (essays, languages, humanities) come later.
+- **Subjects: any.** Gecko reads the subject off the student's screen. Where a subject has a **checker
+  tool** (maths now; physics, chemistry and coding to follow), every step can be checked, which is how
+  we prove the tutor is right, so Gecko marks lines and closes problems. Every other subject (essays,
+  history, languages, humanities) runs in **safe mode**: Gecko asks questions and gives hints up to H1,
+  but never says the work is right or wrong, because nothing can prove it (the unverified-problem rule).
 - **The core is subject-neutral.** Nothing in the agent, modes, hint ladder, guard or knowledge record
   knows any subject. Each subject plugs in as a **subject pack**: its checker tools, its notation and
   its test cases. Adding a subject never changes the core.
@@ -313,7 +315,9 @@ Anthropic, others), and we pick by score and cost.
 ## 9. Decided / open
 
 **Decided (2026-12-03):** any student, any level · STEM subjects (maths, physics/circuits, chemistry,
-coding), each as a plug-in subject pack on a subject-neutral core; non-STEM later · a desktop app where every mode works, plus an overlay on the student's work in other programs ·
+coding), each as a plug-in subject pack on a subject-neutral core ·
+**Changed (2026-12-04):** any subject; those without a checker run in safe mode (questions and H0–H1
+hints, no verdicts) · a desktop app where every mode works, plus an overlay on the student's work in other programs ·
 old screens and proposal kept as input · full restart of the code (v0.2 stays in git history) ·
 modes Learn, Guide, Check, Practise, all conversational (typed + voice) · never gives the final
 answer · learning model modelled on LearnHarness's method (§3).

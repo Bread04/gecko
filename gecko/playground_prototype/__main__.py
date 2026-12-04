@@ -31,7 +31,7 @@ import sympy
 
 from gecko.core.guard import reaches_answer
 from gecko.core.model import DeepSeekModel
-from gecko.core.tutor import GeckoTutor
+from gecko.core.tutor import GeckoTutor, subject_key
 from gecko.evals.leaks import _parse
 
 PORT = 8765
@@ -55,27 +55,31 @@ TABS = ["Look here", "Pattern", "Narrow it", "The idea", "Outline"]
 hint_sessions: dict[tuple, str] = {}
 
 
-def statement(text: str) -> str:
+def statement(text: str, subject: str = "maths") -> str:
     """The notes page sends a bare 'y = ...' to differentiate; the overlay sends the question as written."""
-    if re.fullmatch(r"\s*y\s*=[^=]*", text) and not re.search(r"[A-Za-z]{4,}\s+[A-Za-z]{4,}", text):
+    if subject_key(subject) == "maths" and re.fullmatch(r"\s*y\s*=[^=]*", text) and not re.search(r"[A-Za-z]{4,}\s+[A-Za-z]{4,}", text):
         return f"Differentiate {text} with respect to x."
     return text
 
 
 # ---------------------------------------------------------------- screen reading for the overlay
 
-READ_PROMPT = """This is a screenshot of a student's maths or science working (handwritten or typed).
+READ_PROMPT = """This is a screenshot of a student's work, in any subject (handwritten or typed): maths
+working, a science answer, an essay paragraph, a history answer, a language exercise, code.
 
-Copy what the student wrote, exactly. Keep every mistake. Do not correct, finish, simplify or judge anything.
+Copy what the student wrote, exactly. Keep every mistake, including spelling and grammar. Do not correct,
+finish, simplify or judge anything.
 
-Write maths as plain text: powers with ^ (x^2, e^(3x)), functions with brackets (sin(3x), ln(x), sqrt(x)),
+Write any maths as plain text: powers with ^ (x^2, e^(3x)), functions with brackets (sin(3x), ln(x), sqrt(x)),
 fractions with / and brackets ((2x)/(x^2+1)).
 
 Reply with one JSON object and nothing else:
-{"problem": "the question being answered, as written, or \\"\\" if it isn't on screen",
+{"subject": "one lowercase word for the subject: maths, physics, chemistry, biology, history, english, ...",
+ "problem": "the question being answered, as written, or \\"\\" if it isn't on screen",
  "lines": [{"text": "one line of working", "box": [x0, y0, x1, y1]}]}
 box is where that line is on the screenshot, as fractions of its width and height (0 to 1).
-One item per line of working, top to bottom. The question itself is not a line of working.
+One item per line of working, top to bottom: for prose, one item per sentence. The question itself is not
+a line of working.
 Leave out crossed-out lines and anything that isn't the student's working."""
 
 
@@ -107,7 +111,8 @@ def api_transcribe(image: bytes, media_type: str) -> dict:
             continue
         ok = isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)
         lines.append({"text": text, "box": [max(0.0, min(1.0, float(v))) for v in box] if ok else None})
-    return {"problem": str(data.get("problem", "")).strip(), "lines": lines}
+    subject = str(data.get("subject", "")).strip().lower() or "maths"
+    return {"subject": subject, "problem": str(data.get("problem", "")).strip(), "lines": lines}
 
 
 # ---------------------------------------------------------------- the old page's API, on the new core
@@ -118,7 +123,9 @@ def api_check(body: dict) -> dict:
         raw.pop()
     written = [(i, t) for i, t in enumerate(raw) if t.strip()]
     # Gecko and the page both count the working from line 1; a gap the student left stays a line
-    view = {"id": "notes", "kind": "check", "subject": "maths", "problem": statement(body["problem"]),
+    subject = body.get("subject") or "maths"
+    checked = tutor.pack_for(subject) is not tutor.fallback_pack
+    view = {"id": "notes", "kind": "check", "subject": subject, "problem": statement(body["problem"], subject),
             "lines": [t if t.strip() else "(blank line)" for t in raw]}
     session = tutor.open(view)
     msg = session.send(None)
@@ -127,6 +134,8 @@ def api_check(body: dict) -> dict:
     for index, _ in written:
         status = {"given": "ok", "ok": "ok", "error": "error", "carried": "carried", "unsure": "unreadable"}.get(
             marks.get(index, ""), None)
+        if status == "unreadable" and not checked:
+            status = None  # nothing can check an essay, so "unsure" is every line: show only Gecko's questions
         if status == "error" and first_error is None:
             first_error = index
         if status == "carried":
@@ -135,19 +144,21 @@ def api_check(body: dict) -> dict:
             lines.append({"index": index, "status": status})
     state = tutor.store.load(session.id)
     finished = (first_error is None and written and all(l["status"] == "ok" for l in lines)
-                and reaches_answer("\n".join(t for _, t in written), state, tutor.pack_for("maths")))
+                and checked and reaches_answer("\n".join(t for _, t in written), state, tutor.pack_for(subject)))
     status = "error" if first_error is not None else "correct" if finished else "ok"
     return {"status": status, "first_error": first_error, "lines": lines, "carried": carried,
             "mistake": str(first_error), "nudge": {"checked": len(written), "text": msg.text or "Keep going."}}
 
 
 def api_hint(body: dict) -> dict:
-    key = (body.get("session"), body["problem"])
+    subject = body.get("subject") or "maths"
+    key = (body.get("session"), body["problem"], subject)
     lines = [t for t in body.get("lines", []) if t.strip()]
     working = "\n".join(lines) if lines else "(nothing written yet)"
     ask = f"My working so far:\n{working}\nI'm stuck. Can I have a hint?"
     if key not in hint_sessions:
-        session = tutor.open({"id": "hint", "kind": "guide", "subject": "maths", "problem": statement(body["problem"])})
+        session = tutor.open({"id": "hint", "kind": "guide", "subject": subject,
+                              "problem": statement(body["problem"], subject)})
         session.send(None)  # Gecko solves it privately and opens; the student's hint request comes next
         hint_sessions[key] = session.id
     session = tutor.resume(hint_sessions[key])

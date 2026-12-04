@@ -1,6 +1,6 @@
 # Gecko
 
-Gecko is an AI tutor for STEM students. It guides, teaches and checks a student's own work without ever
+Gecko is an AI tutor for students of any subject. It guides, teaches and checks a student's own work without ever
 giving the final answer. This glossary fixes the words used in the spec, the code and the tests.
 
 ## People and conversations
@@ -59,6 +59,8 @@ Any student-facing output the student could copy without doing the reasoning: th
 
 **Unverified problem**:
 A problem for which Gecko could not commit a checked solution. Gecko says so, gives only H0–H1 hints and questions, and marks nothing as right or wrong.
+Every problem in a subject with no checker (an essay, a history answer) is one; this is called **safe mode**.
+_Avoid_: "essay mode".
 
 ## Judging work
 

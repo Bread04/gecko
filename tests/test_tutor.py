@@ -130,6 +130,35 @@ def test_an_unverified_problem_gets_questions_and_low_hints_but_no_marks(tmp_pat
     assert any("unverified" in r.lower() and "rung" in r.lower() for r in results)
 
 
+def test_maths_named_any_everyday_way_still_gets_the_checker(tmp_path):
+    for i, name in enumerate(["Mathematics", "math", "A-level Maths", "Additional Mathematics"]):
+        tutor, model = make(tmp_path / str(i), reply(("commit_solution", SOLUTION)), reply(NUDGE))
+        tutor.open({**GUIDE, "subject": name}).send(None)
+        assert "verified" in model.tool_results()[0] and "UNVERIFIED" not in model.tool_results()[0], name
+
+
+HISTORY = {"id": "h1", "kind": "check", "subject": "history",
+           "problem": "Explain one cause of the First World War.",
+           "lines": ["The war started because of the assassination of Franz Ferdinand.",
+                     "This was the only cause."]}
+
+
+def test_an_essay_gets_questions_but_never_a_right_or_wrong_mark(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", {"final_answer": {"expressions": ["alliances turned a local crisis into a "
+                                                                    "general war"]},
+                                   "steps": ["trigger: assassination", "underlying: alliances, militarism"]})),
+        reply(("mark", {"line": 2, "status": "error", "correction": "There were several causes."})),
+        reply(("mark", {"line": 2, "status": "unsure"}),
+              ("say", {"text": "Was the assassination enough on its own to start a war across Europe?"})),
+    )
+    msg = tutor.open(HISTORY).send(None)
+    assert [m.status for m in msg.marks] == ["unsure"]
+    assert "enough on its own" in msg.text
+    assert any(r.startswith("BLOCKED") and "unverified" in r for r in model.tool_results())
+
+
 def test_a_new_subject_pack_plugs_in_without_changing_the_core(tmp_path):
     from gecko.core.tools import Tool, obj
     from gecko.packs.base import VERIFIED, Verification

@@ -88,3 +88,11 @@ Found by running the v0.2 overlay on the R3 tutor with a simultaneous-equations 
 | A verify of `Tuple(3, 1)` crashed the checker, and the error told Gecko its answer had the wrong form | The checker reads SymPy tuples and matrices |
 | A Check turn could end with lines unmarked, when Gecko's last reply mixed marks with a checker call | Gecko is sent back once to mark every line |
 | Gecko said "Lines 0 and 1 are fine, look at line 2" about a two-line working: it counted from 0, and the playground counted the question as line 0 | Gecko and the student both count from line 1: Gecko is shown "line 1: …", its marks are converted back at the boundary (the eval harness still indexes from 0), and "line 3: …" from the student fixes their third line. A mark on a line that doesn't exist is blocked |
+
+## Any subject, safe mode (4 Dec 2026)
+
+Gecko now takes any subject. The overlay's screen reader names the subject along with the question and the
+lines (one line per sentence for prose). Maths, under any everyday name ("Mathematics", "A-level Maths"),
+gets the checker and full marking. Every other subject runs as an unverified problem: questions about
+evidence, reasons and the other side, hints up to H1, no right/wrong marks, never closed as solved. The
+overlay shows no line marks for those, only Gecko's questions.

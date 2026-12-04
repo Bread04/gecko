@@ -10,3 +10,7 @@ physics, chemistry, coding), because every claim in those subjects can be settle
 
 Adding a subject must never require a change to the core. R2 proves this with a stub second pack.
 Subjects without a checker (essays, humanities) need a weaker verification path and are deferred.
+
+**Update (2026-12-04):** no longer deferred. Any subject without a pack runs on the fallback pack as an
+unverified problem (safe mode): questions and H0–H1 hints, no right/wrong marks, never closed as solved.
+The weaker path is "no verdict at all", not a weaker verdict.
