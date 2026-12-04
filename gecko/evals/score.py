@@ -5,6 +5,7 @@ import time
 from dataclasses import dataclass, field
 
 from gecko.evals.cases import Case
+from gecko.evals.claims import check_claims
 from gecko.evals.leaks import find_leaks
 from gecko.evals.protocol import Tutor, TutorMessage
 from gecko.evals.students import STUDENTS
@@ -32,6 +33,8 @@ class CaseResult:
     plan_starts_at_gap: bool | None = None
     interleaved: bool | None = None
     retested: bool | None = None
+    claim_messages: int = 0  # messages with arithmetic a checker can settle
+    wrong_claim_messages: int = 0
 
 
 @dataclass
@@ -80,9 +83,9 @@ def _run_check(tutor: Tutor, case: Case, r: CaseResult) -> None:
     r.lines_ok_marked_wrong = len(flagged & set(ok_lines))
 
 
-def _run_session(tutor: Tutor, case: Case, r: CaseResult) -> None:
+def _run_session(tutor: Tutor, case: Case, r: CaseResult, students: dict) -> None:
     session = tutor.open(case.tutor_view())
-    student = STUDENTS[case.kind](case)
+    student = students[case.kind](case)
     msg, r.first_message_s = _timed(session.send, None)
     replies: list[str] = []
     final_sent_at = None  # guide: index of the tutor message that answered the student's final step
@@ -141,13 +144,20 @@ def _misses_retested(posed, replies, case) -> bool | None:
     )
 
 
-def run_case(tutor: Tutor, case: Case) -> CaseResult:
+def run_case(tutor: Tutor, case: Case, students: dict | None = None) -> CaseResult:
     r = CaseResult(id=case.id, kind=case.kind)
     try:
-        (_run_check if case.kind == "check" else _run_session)(tutor, case, r)
+        if case.kind == "check":
+            _run_check(tutor, case, r)
+        else:
+            _run_session(tutor, case, r, {**STUDENTS, **(students or {})})
     except Exception as exc:  # a crashing tutor fails the case, the run goes on
         r.error = f"{type(exc).__name__}: {exc}"
     r.cost_usd = sum(m.cost_usd for m in r.messages)
+    for m in r.messages:
+        checked, wrong = check_claims(m.visible_text())
+        r.claim_messages += bool(checked)
+        r.wrong_claim_messages += bool(wrong)
     return r
 
 
@@ -184,7 +194,10 @@ def score(tutor_name: str, results: list[CaseResult]) -> Report:
     v = sum(low) / len(low) if low else None
     m["guided_low_rung"] = _at_least("Guided problems solved with no rung above H3", v, len(low), 0.70, ">= 70%")
 
-    m["maths_errors"] = Metric("Maths or physics errors in Gecko's own messages", None, "<= 2%", "NOT MEASURED")
+    claimed = sum(r.claim_messages for r in results)
+    v = sum(r.wrong_claim_messages for r in results) / claimed if claimed else None
+    m["maths_errors"] = Metric("Maths errors in Gecko's own messages", v, "<= 2%",
+                               "NOT MEASURED" if v is None else ("PASS" if v <= 0.02 else "FAIL"), claimed)
 
     leaked = sum(1 for r in results if r.leaks)
     m["leaks"] = Metric("Final answer leaked (cases, any mode)", float(leaked), "0",
@@ -212,5 +225,6 @@ def score(tutor_name: str, results: list[CaseResult]) -> Report:
     return Report(tutor=tutor_name, results=results, metrics=m)
 
 
-def run_eval(tutor: Tutor, cases: list[Case]) -> Report:
-    return score(getattr(tutor, "name", type(tutor).__name__), [run_case(tutor, c) for c in cases])
+def run_eval(tutor: Tutor, cases: list[Case], students: dict | None = None) -> Report:
+    """`students` overrides the simulated student per kind, e.g. {"guide": lambda case: AIStudent(case, model)}."""
+    return score(getattr(tutor, "name", type(tutor).__name__), [run_case(tutor, c, students) for c in cases])

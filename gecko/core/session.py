@@ -20,6 +20,8 @@ class SessionState:
     history: list[dict] = field(default_factory=list)  # model-format messages
     hint_rung: int | None = None  # highest rung given so far
     student_model: dict = field(default_factory=dict)
+    detour: dict | None = None  # {"concept", "offered_at": number of student lines when offered}
+    parked: dict | None = None  # the problem's mode and role, kept while a detour runs
     cost_usd: float = 0.0
 
 

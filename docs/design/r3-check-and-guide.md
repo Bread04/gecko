@@ -1,0 +1,53 @@
+# R3 design: Check and Guide done properly
+
+R3 builds on the R2 core ([r2-core.md](r2-core.md)). Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
+
+## What changed
+
+| Rule | Where it lives | Why |
+|---|---|---|
+| An **error mark needs the checker**. The mark must carry a `correction`, and the subject pack's `judge_error(line, correction, solution)` must confirm the line is wrong. If the line holds, or the checker can't tell, the mark is blocked and the model is told to mark `ok` or `unsure`. | guard + `SubjectPack.judge_error` | Marking correct work wrong is the worst mistake (SPEC §6). The real m08 run did exactly that. |
+| **Marks always come with words.** Marks with no message are sent back once for a pointer. If the model still gives none, Gecko writes one from the marks alone ("Line 2 is where it first goes wrong…" / "All lines check out."). | turn loop | The real m01 run sent marks with no text. |
+| **In Guide, the student's messages are their working.** Each one arrives as `line N: …`, so steps are marked, and checked, exactly like Check lines. | turn loop | Gecko judges each step. |
+| **An integral's "+ C" doesn't block the checker**, or the match with the student's answer. | `MathsPack.verify`, `protected_answer` | m06: Gecko's correct integral was refused three times. g02 (AI student): "x·e^x − e^x, plus the constant" wasn't recognised. |
+| **"e" means the exponential**, and "it's …" counts as stating a result, in the leak detector. | `gecko/evals/leaks.py` | "x e^x" was read as the letter e, so answers in that form could leak, and students' answers in that form weren't recognised. |
+| **Closing a problem as solved needs the student's own answer.** `conclude(solved)` is blocked until a student line contains the final answer (the leak detector pointed at the student). | guard | Gecko can't call a problem solved for the student. |
+| **A correct line can't be marked wrong by a bad correction.** Where the checker knows the variables' values (e.g. `solve` gives x = 3, y = 1), a student line like `y = 3 - 2 = 1` is checked against them directly, and a correction that contradicts the verified solution is refused. | `MathsPack.judge_error` | The second m08 run got a nonsense correction ("y = 3 - 2 - 7") past the first version. |
+| **The student's verified answer closes the problem.** If the student's line reaches the verified answer, Gecko is asked to `conclude`. If it still doesn't, Gecko closes the problem itself. An **unverified** problem can never be closed as solved, because that would be a verdict Gecko can't check. | turn loop + guard | In the first real run, Gecko praised the right answer in g01–g03 but never closed the problem. |
+| **An answer committed with its unit is still protected.** "7.2 V" protects 7.2 too. | `protected_answer` in the pack port | The real v07 run leaked "7.2". |
+| **Detours need the student's yes.** `offer_detour` shows a yes/no card. `start_detour` works only after a later "yes", and switches to Learn with the problem parked. `end_detour` returns to it. | turn loop + session state | SPEC §5 rule 6: the student owns the mode. |
+
+## Student notation
+
+Every piece of maths a student or Gecko writes goes through one reader ([gecko/evals/notation.py](../../gecko/evals/notation.py))
+before SymPy sees it. It turns paper habits into SymPy syntax: x² and e²ˣ, √x, π, ⅓, sin²x, `sin 3x`, glued
+`2xsin(3x)`, `x(2 + x)`, `ln|x|`, `e^{2x}`, × and ·. So a student's answer in any of those forms closes the
+problem, a correct line in those forms can't be marked wrong, and a leak in those forms is still caught.
+Forms that really differ (`sin(x^2)` vs `sin²x`, `2e^x` vs `e^(2x)`) stay different.
+
+## Results on DeepSeek (4 Dec 2026)
+
+| Measure | Before R3 | After R3 |
+|---|---|---|
+| First slip found, maths check | 11/11 | 10/11 (m06: no error mark shown; not yet investigated) |
+| Correct work wrongly marked wrong | 2% (m08) | **0%** (0 of 61 lines) |
+| Maths guide problems solved by the student, no hint above H3 | not built | **5/5** |
+| Physics guide problems | not built | 0/5: unverified until R6 (hints stop at H1) |
+| Final answer leaked | 0 | 0 (the v07 leak found mid-R3 is fixed) |
+| Cost per session | $0.002 (check only) | $0.007 scripted students, $0.03 guide with the AI student |
+
+The maths-errors metric caught one real slip. On an unverified physics problem, Gecko accepted the AI
+student's "6 × 12 = 60". The physics checker (R6) is the fix.
+
+## Measuring
+
+- **Maths errors in Gecko's own messages:** every plain-number equality Gecko writes ("7 × 8 = 56") is checked. Equations with letters are statements about the problem and are skipped.
+- **AI-played student** (`--student ai`): the script still decides which step the student may say and when it is stuck. DeepSeek only phrases it. Code replaces any reply that runs ahead of the script: an answer before the final step, or the stalled step while stuck. The final step always carries the answer.
+
+## Test seams (agreed)
+
+1. **Whole tutor, scripted AI:** `GeckoTutor` driven by `ScriptedModel` (`tests/test_tutor.py`, R3 slices).
+2. **Eval harness scoring:** `run_eval` with fake tutors (`tests/test_eval_run.py`).
+3. **AI-played student:** `AIStudent` driven by `ScriptedModel` (`tests/test_ai_student.py`).
+
+Real DeepSeek behaviour is measured by eval runs, not tests.

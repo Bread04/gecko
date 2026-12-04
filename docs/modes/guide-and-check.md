@@ -150,10 +150,11 @@ These rules are enforced by code, not only by Gecko's instructions:
 |---|---|
 | Private solution confirmed by a checker (maths) | ✅ Built (R2) |
 | Guard: no leaks, one hint level at a time, unverified = careful | ✅ Built (R2) |
-| Check marks on maths working | ✅ Works: found the first slip in 11 of 11 maths test problems |
-| Never marking correct work wrong | ⚠️ One failure in testing (problem m08). R3 makes an "error" mark need the checker's agreement |
-| A short pointer message after the marks | 🔜 R3 |
-| Full Guide flow: judge each step, close the problem, detours | 🔜 R3 |
-| Physics, chemistry and coding checkers | 🔜 R6 (until then, these problems are unverified) |
+| Check marks on maths working | ✅ First slip found in 10 of 11 maths test problems (DeepSeek, R3) |
+| Never marking correct work wrong | ✅ An "error" mark needs the checker's agreement (R3). 0 of 61 correct lines marked wrong |
+| A short pointer message after the marks | ✅ Built (R3). Gecko writes a safe one itself if the AI forgets |
+| Full Guide flow: judge each step, close the problem, detours | ✅ Built (R3). All 5 maths guide problems solved by the student, no hint above H3 |
+| Everyday notation (x², √x, sin²x, 2xsin 3x, ln\|x\|, π, ⅓x³) | ✅ Recognised as the same maths, for students' answers and for leak checks (R3) |
+| Physics, chemistry and coding checkers | 🔜 R6 (until then, these problems are unverified, so physics guide problems stay unsolved in testing) |
 | On-screen marks over the student's work, and the app | 🔜 R7 |
 | Visual hints (graphs, diagrams, arrows on the page) | 🔜 R7b |

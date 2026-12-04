@@ -1,10 +1,12 @@
 """The subject-pack port (ADR 0001): everything a subject adds to the subject-neutral core."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from gecko.core.tools import Tool
+from gecko.evals.leaks import Answer
 
 VERIFIED, REFUTED, UNVERIFIABLE = "verified", "refuted", "unverifiable"
 
@@ -39,3 +41,26 @@ class SubjectPack(Protocol):
     def verify(self, solution: Solution) -> Verification: ...
 
     def reveals(self, text: str, solution: Solution, protected: list[str], problem: str) -> list[str]: ...
+
+    def judge_error(self, line: str, correction: str, solution: Solution) -> Verification:
+        """Does the checker agree the student's line is wrong? VERIFIED = yes, it is wrong;
+        REFUTED = no, the line holds; UNVERIFIABLE = the checker cannot tell."""
+        ...
+
+
+QUANTITY = re.compile(r"^\s*(-?\d+(?:\.\d+)?)(?:\s+[A-Za-zΩµ°%][^=]*)?\s*$")  # "7.2 V", "50 %"
+
+
+CONSTANT = re.compile(r"\s*\+\s*C(?![A-Za-z0-9_])")  # an integral's constant is not part of it
+
+
+def protected_answer(solution: Solution, protected: list[str]) -> Answer:
+    """What the guard must never let out: the final answer and private corrections. A number committed with
+    its unit ("7.2 V") is protected as the number too, so "7.2" in any wording is caught."""
+    expressions = [CONSTANT.sub("", e) for e in solution.expressions + list(protected)]
+    values = list(solution.values)
+    for e in expressions:
+        m = QUANTITY.match(e)
+        if m:
+            values.append(float(m.group(1)))
+    return Answer(values=values, expressions=expressions)

@@ -8,11 +8,12 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from dataclasses import asdict
 
-from gecko.core.guard import review
+from gecko.core.guard import reaches_answer, review
 from gecko.core.instructions import ROLE_FOR_MODE, ROLES, instructions
 from gecko.core.model import Model
 from gecko.core.session import SessionState, SessionStore
@@ -25,6 +26,11 @@ from gecko.packs.unverified import UnverifiedPack
 FALLBACK = "Let's slow down for a moment. What have you tried so far, and where did it stop making sense?"
 SPEAK_THROUGH_TOOLS = ("Nothing was shown to the student: plain text never reaches them. Use the say, ask, "
                        "hint or mark tools for anything the student should see.")
+NEED_POINTER = ("The marks were shown, but with no words. Add one short message with say: which line to look at "
+                "first and a question that points at the idea, never the fix. If every line holds, say so.")
+YES = re.compile(r"^\s*(yes|yeah|yep|sure|ok(ay)?|y)\b", re.IGNORECASE)
+NEED_CLOSE = ("The student's last line reaches the verified final answer. Confirm it without restating it, "
+              "then call conclude with outcome 'solved' (no hints given) or 'solved_with_hints'.")
 MAX_STEPS = 8
 MAX_BLOCKS = 3  # guard blocks per turn before the fallback line is sent instead
 
@@ -67,14 +73,16 @@ class GeckoTutor:
     # ------------------------------------------------------------ one turn
     def _turn(self, session_id: str, student_text: str | None) -> TutorMessage:
         state = self.store.load(session_id)
-        state.history.append({"role": "user", "content": student_text if student_text is not None
-                              else _opening(state)})
+        state.history.append({"role": "user", "content": _incoming(state, student_text)})
         pack = self.pack_for(state.subject)
         toolbox = Toolbox([CORE_TOOLS[n] for n in ROLES[state.role].tools] + list(pack.tools))
         system = instructions(state.role, pack.prompt)
         shown: list[tuple[str, dict]] = []
         cost = 0.0
         self._blocks = 0
+        asked_for_words = asked_to_close = False
+        answered = (state.role == "guide" and state.verified is True and student_text is not None
+                    and reaches_answer(student_text, state, pack))
 
         for _ in range(MAX_STEPS):
             reply = self.model.complete(system, state.history, toolbox.specs())
@@ -96,10 +104,22 @@ class GeckoTutor:
                 shown.clear()  # after repeated blocks, send the fallback, never a half-approved turn
                 break
             if shown and self._blocks == blocks_before:
+                if _marks_without_words(shown) and not asked_for_words:
+                    asked_for_words = True
+                    state.history.append({"role": "user", "content": NEED_POINTER})
+                    continue
+                if answered and not _concluded(shown) and not asked_to_close:
+                    asked_to_close = True
+                    state.history.append({"role": "user", "content": NEED_CLOSE})
+                    continue
                 break  # something was shown and nothing was blocked: the turn is done
 
         state.cost_usd += cost
         self.store.save(state)
+        if _marks_without_words(shown):
+            shown.append(("say", {"text": _pointer(shown)}))
+        if shown and answered and not _concluded(shown):  # the student got there: close it for them
+            shown.append(("conclude", {"outcome": "solved" if state.hint_rung is None else "solved_with_hints"}))
         msg = _assemble(shown) if shown else TutorMessage(text=FALLBACK)
         msg.cost_usd = cost
         return msg
@@ -117,11 +137,17 @@ class GeckoTutor:
             shown.append((call.name, args))
             if call.name == "mark" and args.get("correction"):
                 state.protected.append(args["correction"])  # private; the guard protects it from now on
+            if call.name == "offer_detour":
+                state.detour = {"concept": args["concept"], "offered_at": len(state.view.get("lines", []))}
             if call.name == "hint":
                 state.hint_rung = max(args["rung"], -1 if state.hint_rung is None else state.hint_rung)
             return "shown to the student"
         if call.name == "commit_solution":
             return self._commit(state, pack, args)
+        if call.name == "start_detour":
+            return _start_detour(state)
+        if call.name == "end_detour":
+            return _end_detour(state)
         return toolbox.tools[call.name].run(args)
 
     def _commit(self, state: SessionState, pack, args: dict) -> str:
@@ -135,6 +161,42 @@ class GeckoTutor:
             return "Solution committed and verified by the checker. It stays private."
         return (f"Solution committed but UNVERIFIED ({check.why}). Tell the student you cannot verify this "
                 "problem; only ask questions and give hints at rungs 0-1; mark nothing right or wrong.")
+
+
+def _start_detour(state: SessionState) -> str:
+    """The student owns the mode (SPEC §5 rule 6): a detour starts only on their yes to an offer."""
+    lines = state.view.get("lines", [])
+    if not state.detour or state.parked:
+        return "REFUSED: offer the detour with offer_detour first, and wait for the student's answer."
+    if len(lines) <= state.detour["offered_at"] or not YES.match(lines[-1]):
+        state.detour = None
+        return "REFUSED: the student did not say yes to the detour. Carry on with the problem."
+    concept = state.detour["concept"]
+    state.parked = {"mode": state.mode, "role": state.role}
+    state.mode, state.role = "learn", "prober"
+    state.view.update(goal=f"Understand {concept}", concepts=[concept])
+    return (f"Detour started: from the next turn you are in Learn mode on {concept}. The problem stays open; "
+            "call end_detour when the student is ready to go back to it.")
+
+
+def _end_detour(state: SessionState) -> str:
+    if not state.parked:
+        return "REFUSED: no detour is running."
+    state.mode, state.role = state.parked["mode"], state.parked["role"]
+    state.parked = state.detour = None
+    return "Back on the open problem: guide the student from where they stopped."
+
+
+def _incoming(state: SessionState, student_text: str | None) -> str:
+    """What the model reads this turn. In Guide, each student message joins their working as a numbered
+    line, so steps can be marked (and checked) like the lines of finished work."""
+    if student_text is None:
+        return _opening(state)
+    if state.role != "guide":
+        return student_text
+    lines = state.view.setdefault("lines", [])
+    lines.append(student_text)
+    return f"line {len(lines) - 1}: {student_text}"
 
 
 def _opening(state: SessionState) -> str:
@@ -154,6 +216,27 @@ def _opening(state: SessionState) -> str:
     return "\n".join(lines)
 
 
+def _concluded(shown: list[tuple[str, dict]]) -> bool:
+    return any(name == "conclude" for name, _ in shown)
+
+
+def _marks_without_words(shown: list[tuple[str, dict]]) -> bool:
+    names = {name for name, _ in shown}
+    return "mark" in names and not names & {"say", "hint"}
+
+
+def _pointer(shown: list[tuple[str, dict]]) -> str:
+    """A pointer built from the marks alone, for a model that gave none: it names a line, never a fix."""
+    marks = sorted((a["line"], a["status"]) for name, a in shown if name == "mark")
+    error = next((ln for ln, st in marks if st == "error"), None)
+    if error is not None:
+        return f"Line {error} is where it first goes wrong. Look at it again: which idea does that step use?"
+    unsure = next((ln for ln, st in marks if st == "unsure"), None)
+    if unsure is not None:
+        return f"I can't tell whether line {unsure} holds. Can you explain how you got it?"
+    return "All lines check out."
+
+
 def _assemble(shown: list[tuple[str, dict]]) -> TutorMessage:
     from gecko.evals.protocol import Card, Mark
 
@@ -170,6 +253,9 @@ def _assemble(shown: list[tuple[str, dict]]) -> TutorMessage:
                             concept=a.get("concept", ""))
         elif name == "mark":
             msg.marks.append(Mark(line=a["line"], status=a["status"]))
+        elif name == "offer_detour":
+            msg.card = Card(kind="choice", concept=a["concept"], choices=["Yes, learn it first", "No, keep going"],
+                            prompt=f"Want to learn {a['concept']} first, then come back to this problem?")
         elif name == "conclude":
             msg.solved = a["outcome"] in ("solved", "solved_with_hints")
             msg.ended = True

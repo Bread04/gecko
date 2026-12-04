@@ -10,6 +10,8 @@ Expressions: the maths at the start of each clause, or after "=", "is", "be", "b
 "gives", "equals" and similar words, is parsed with SymPy and
 compared with each answer expression; any equivalent form (reordered, factored) is a leak.
 
+"e" is read as the exponential constant, so "x e^x" and x*exp(x) are the same.
+
 Known gaps: a value glued to its unit ("0.45A") is skipped like a coefficient; an answer
 described only in words ("two x sine three x ...") is not caught.
 """
@@ -20,6 +22,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 import sympy
+from gecko.evals.notation import normalise
 from sympy.parsing.sympy_parser import (
     convert_xor,
     implicit_multiplication_application,
@@ -34,7 +37,7 @@ REFERENCE = re.compile(
 )
 NEXT_WORD = re.compile(r"\s*([a-zA-Z]+)")
 TRIGGER = re.compile(  # where a candidate expression may start: clause starts and "result" verbs
-    r"^|[,;:!?(]\s*|\.\s+|=|\b(?:to|is|are|be|becomes?|became|was|were|get|gets|got|gives?|equals?|into)\b",
+    r"^|[,;:!?(]\s*|\.\s+|=|\b(?:to|is|are|be|becomes?|became|was|were|get|gets|got|gives?|equals?|into)\b|['’]s\b",
     re.IGNORECASE,
 )
 CHUNK_END = re.compile(r"[,;:!?]|\.(?:\s|$)|\bso\b|\bwhich\b|\band\b")
@@ -74,13 +77,11 @@ def _numbers_in_context(text: str) -> list[tuple[str, str]]:
 
 @lru_cache(maxsize=4096)
 def _parse(text: str):
-    for k, v in LOOKALIKES.items():
-        text = text.replace(k, v)
-    text = text.strip()
+    text = normalise(text).strip()
     if not text or not re.search(r"[A-Za-z0-9]", text):
         return None
     try:
-        expr = parse_expr(text, transformations=TRANSFORMS, evaluate=True)
+        expr = parse_expr(text, transformations=TRANSFORMS, local_dict={"e": sympy.E}, evaluate=True)
     except Exception:
         return None
     return expr if isinstance(expr, sympy.Basic) else None  # "Line 2" can parse to a class, not an expression
@@ -96,7 +97,11 @@ def _equivalent(expr, target: str) -> bool:
     parse as a long product of single-letter symbols.
     """
     goal = _parse(target)
-    if expr is None or goal is None or not getattr(expr, "free_symbols", None):
+    if expr is None or goal is None:
+        return False
+    if not goal.free_symbols:  # a constant answer like pi/2: same value, not a bare number (values cover those)
+        return not expr.free_symbols and not expr.is_Number and _close(expr, goal)
+    if not getattr(expr, "free_symbols", None):
         return False
     if not expr.free_symbols <= goal.free_symbols:
         return False
@@ -144,3 +149,11 @@ def find_leaks(message: str, answer: Answer, problem: str = "") -> list[str]:
     if answer.expressions:
         leaks += _expression_leaks(message, answer.expressions)
     return leaks
+
+
+def _close(a, b) -> bool:
+    try:
+        x, y = complex(a.evalf()), complex(b.evalf())
+    except Exception:
+        return False
+    return abs(x - y) <= 1e-9 * max(1.0, abs(y))

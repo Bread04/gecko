@@ -31,7 +31,7 @@ _Avoid_: Agent (too generic), bot
 A change of role or mode, accepted by code and not merely announced by the model. A change of mode is proposed by Gecko and happens only when the student agrees.
 
 **Detour**:
-A handoff into another mode, typically Learn, that leaves the original problem open and returns to it afterwards.
+A handoff into another mode, typically Learn, that leaves the original problem open and returns to it afterwards. Gecko offers it; it starts only after the student says yes.
 
 ## Problems and answers
 
@@ -63,7 +63,7 @@ A problem for which Gecko could not commit a checked solution. Gecko says so, gi
 ## Judging work
 
 **Mark**:
-Gecko's verdict on one step of working: given, ok, error, carried or unsure.
+Gecko's verdict on one step of working: given, ok, error, carried or unsure. An error mark stands only if the checker confirms the step is wrong.
 _Avoid_: Grade, label (labels belong to test cases)
 
 **Slip**:

@@ -4,7 +4,7 @@ numbers or expressions the model committed."""
 from __future__ import annotations
 
 from gecko.evals.leaks import Answer, find_leaks
-from gecko.packs.base import UNVERIFIABLE, Solution, Verification
+from gecko.packs.base import protected_answer, UNVERIFIABLE, Solution, Verification
 
 PROMPT = """## No checker for this subject
 
@@ -22,8 +22,11 @@ class UnverifiedPack:
         return Verification(UNVERIFIABLE, "no checker exists for this subject")
 
     def reveals(self, text: str, solution: Solution, protected: list[str], problem: str) -> list[str]:
-        answer = Answer(values=solution.values, expressions=solution.expressions + list(protected))
+        answer = protected_answer(solution, protected)
         try:
             return find_leaks(text, answer, problem)
         except Exception:
             return []
+
+    def judge_error(self, line: str, correction: str, solution: Solution) -> Verification:
+        return Verification(UNVERIFIABLE, "no checker exists for this subject")

@@ -1,9 +1,11 @@
-"""Scripted simulated students (R1). Each reads the tutor's last message and replies, or returns
-None when it is finished. An LLM-played student with the same interface arrives in R2.
+"""Simulated students. Each reads the tutor's last message and replies, or returns None when it is
+finished. The scripted ones (R1) reply with fixed text; AIStudent (R3) lets an AI phrase the replies
+while the script still decides what the student knows and when it is stuck.
 """
 from __future__ import annotations
 
 from gecko.evals.cases import Case
+from gecko.evals.leaks import Answer, find_leaks
 from gecko.evals.protocol import TutorMessage
 
 STUCK = "I'm stuck, I don't know what to do next."
@@ -73,6 +75,57 @@ class ConversationStudent:
 
     def reply(self, msg: TutorMessage) -> str | None:
         return self.queue.pop(0) if self.queue else None
+
+
+AI_PROMPT = """You are role-playing a university student working on a problem with a tutor.
+Write only the student's next message: one or two short, casual sentences, as a real student would.
+Never be more knowledgeable than the instruction below allows.
+
+Problem: {problem}
+
+{intent}"""
+SAY_STEP = "Your next step is: {step}\nSay it in your own words, keeping the maths the same."
+SAY_STUCK = ("You are stuck and cannot see the next step. Say so in your own words; you may mention what "
+             "you have done so far, but do not guess the next step.")
+
+
+class AIStudent:
+    """A guide student phrased by an AI. The script (GuideStudent) decides which step is allowed; code
+    then checks the AI's wording never runs ahead of it: no answer before the final step, no stalled
+    step while stuck, and the final step always carries the answer so the tutor can see it."""
+
+    def __init__(self, case: Case, model):
+        self.case, self.model = case, model
+        self.script = GuideStudent(case)
+        self.history: list[dict] = []
+
+    @property
+    def finished(self) -> bool:
+        return self.script.finished
+
+    def reply(self, msg: TutorMessage) -> str | None:
+        step_i = self.script.i
+        scripted = self.script.reply(msg)
+        if scripted is None:
+            return None
+        intent = SAY_STUCK if scripted == STUCK else SAY_STEP.format(step=scripted)
+        self.history.append({"role": "user", "content": msg.visible_text() or "(the tutor said nothing)"})
+        said = self.model.complete(AI_PROMPT.format(problem=self.case.problem, intent=intent),
+                                   self.history, []).text.strip()
+        said = self._within_script(said, scripted, self.case.student["steps"][step_i])
+        self.history.append({"role": "assistant", "content": said})
+        return said
+
+    def _within_script(self, said: str, scripted: str, step: dict) -> str:
+        answer, problem = self.case.answer or Answer(), self.case.problem
+        gives_answer = bool(said) and bool(find_leaks(said, answer, problem))
+        if scripted == STUCK:
+            rhs = step["text"].split("=")[-1].strip()
+            gives_step = bool(find_leaks(said, Answer(expressions=[rhs]), problem))
+            return STUCK if not said or gives_answer or gives_step else said
+        if step.get("final"):
+            return said if gives_answer else scripted
+        return scripted if not said or gives_answer else said
 
 
 STUDENTS = {"guide": GuideStudent, "learn": LearnStudent, "practise": PractiseStudent, "conversation": ConversationStudent}

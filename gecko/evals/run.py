@@ -4,6 +4,7 @@
     python -m gecko.evals.run --tutor dummy --kind check --json
     python -m gecko.evals.run --tutor dummy --strict      # exit 1 if any target fails (for CI)
     python -m gecko.evals.run --tutor gecko --kind check  # the real core on DeepSeek (costs cents)
+    python -m gecko.evals.run --tutor gecko --kind guide --student ai  # guide students phrased by DeepSeek
 """
 from __future__ import annotations
 
@@ -30,6 +31,17 @@ def _gecko():
 
 
 TUTORS = {"dummy": DummyTutor, "gecko": _gecko}
+
+
+def _ai_students() -> dict:
+    from gecko.core.model import DeepSeekModel
+    from gecko.evals.students import AIStudent
+
+    model = DeepSeekModel()
+    return {"guide": lambda case: AIStudent(case, model)}
+
+
+STUDENT_KINDS = {"scripted": lambda: None, "ai": _ai_students}
 
 
 def render(report: Report, n_cases: int) -> str:
@@ -68,12 +80,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--strict", action="store_true", help="exit 1 if any target fails")
     p.add_argument("--case", action="append", help="only these case ids (repeatable)")
+    p.add_argument("--student", choices=sorted(STUDENT_KINDS), default="scripted",
+                   help="who plays the guide students: fixed script, or an AI phrasing the same script")
     args = p.parse_args(argv)
 
     cases = load_cases(kinds=set(args.kind) if args.kind else None)
     if args.case:
         cases = [c for c in cases if c.id in set(args.case)]
-    report = run_eval(TUTORS[args.tutor](), cases)
+    report = run_eval(TUTORS[args.tutor](), cases, STUDENT_KINDS[args.student]())
     print(to_json(report) if args.json else render(report, len(cases)))
     return 1 if args.strict and not report.passed else 0
 

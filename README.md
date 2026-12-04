@@ -6,10 +6,12 @@
 student from the start, teaches the concepts underneath, and checks their working. It never gives
 the final answer. The full design is in [SPEC.md](SPEC.md).
 
-> **Status: restart, step R2 of 10.** The old v0.2 prototype is kept under the git tag
-> `v0.2-prototype`. What exists now: the **test set and scoring harness** (R1), and the
-> **subject-neutral tutor core** on DeepSeek (R2). The core has a guard that enforces the rules in code,
-> plus the maths subject pack. The modes' teaching behaviour comes in R3–R5, and the app and overlay in R7.
+> **Status: restart, step R3 of 10.** The old v0.2 prototype is kept under the git tag
+> `v0.2-prototype`. What exists now: the **test set and scoring harness** (R1), the
+> **subject-neutral tutor core** on DeepSeek (R2), and **Check and Guide** done properly (R3): error
+> marks need the checker's agreement, every check ends with a pointer, Guide judges each step, closes the
+> problem only once the student writes the answer, and offers detours. Learn and Practise come in R4–R5,
+> and the app and overlay in R7.
 
 ## What's here
 
@@ -22,7 +24,7 @@ the final answer. The full design is in [SPEC.md](SPEC.md).
 | [gecko/packs/](gecko/packs) | Subject packs: `maths` (SymPy) and `unverified` (for subjects with no checker) |
 | [gecko/prompts/](gecko/prompts) | The tutor's instructions, as small pieces put together per role |
 | [docs/modes/guide-and-check.md](docs/modes/guide-and-check.md) | What Guide and Check do, with example sessions |
-| [GLOSSARY.md](GLOSSARY.md), [docs/adr/](docs/adr), [docs/design/](docs/design) | Domain terms, key decisions, and the R2 design |
+| [GLOSSARY.md](GLOSSARY.md), [docs/adr/](docs/adr), [docs/design/](docs/design) | Domain terms, key decisions, and the R2 and R3 designs |
 | [tests/](tests) | Tests for the harness, including SymPy re-derivation of every answer in the test set |
 | [PROPOSAL.md](PROPOSAL.md), [context.md](context.md), [docs/annex/](docs/annex) | Grant proposal draft and the earlier spec (input, not current) |
 
@@ -39,6 +41,7 @@ python -m pytest                              # tests
 python -m gecko.evals.run --tutor dummy       # score the placeholder tutor
 python -m gecko.evals.run --tutor dummy --kind check --json
 python -m gecko.evals.run --tutor gecko --kind check   # the real core on DeepSeek (costs cents)
+python -m gecko.evals.run --tutor gecko --kind guide --student ai   # guide students phrased by DeepSeek
 ```
 
 The real tutor needs `DEEPSEEK_API_KEY` in a `.env` file at the repo root. The file is git-ignored. The

@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 
-STUDENT_FACING = {"say", "ask", "hint", "mark", "conclude"}
+STUDENT_FACING = {"say", "ask", "hint", "mark", "conclude", "offer_detour"}
 
 
 @dataclass
@@ -39,13 +39,19 @@ CORE_TOOLS: dict[str, Tool] = {
         Tool("hint", "Give a hint at one rung of the ladder: 0 point attention, 1 name pattern, 2 narrow the "
                      "family, 3 name the idea, 4 outline the move. Never more than one rung above the last hint.",
              obj(["rung", "text"], rung={"type": "integer", "enum": [0, 1, 2, 3, 4]}, text=S)),
-        Tool("mark", "Mark one line of the student's working. For an error, put the correct form in "
-                     "'correction': it is kept private and protected from ever being shown.",
+        Tool("mark", "Mark one line of the student's working. An error mark needs 'correction', the correct "
+                     "form of the line: the checker must confirm the line is wrong, and the correction is kept "
+                     "private and protected from ever being shown.",
              obj(["line", "status"], line={"type": "integer"},
                  status={"type": "string", "enum": ["given", "ok", "error", "carried", "unsure"]}, correction=S)),
         Tool("conclude", "Close the problem when the student has reached the answer themselves.",
              obj(["outcome"], outcome={"type": "string", "enum": ["solved", "solved_with_hints", "moved_on",
                                                                   "gave_up"]})),
+        Tool("offer_detour", "Offer to step away from the problem and learn a missing concept first. Shown as a "
+                             "yes/no card; the problem stays open.", obj(["concept"], concept=S)),
+        Tool("start_detour", "Start the detour you offered, only after the student said yes. From the next "
+                             "turn you are in Learn mode on that concept.", obj([])),
+        Tool("end_detour", "End the detour and go back to the open problem.", obj([])),
         Tool("commit_solution", "Commit your own worked solution before guiding or checking. Never shown to "
                                 "the student. 'verify' is an expression the subject checker can evaluate to "
                                 "confirm the final answer; omit it if the problem cannot be checked.",

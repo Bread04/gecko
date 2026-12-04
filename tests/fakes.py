@@ -4,6 +4,7 @@ answers), which is exactly what makes them useful: we know what score each one d
   PerfectTutor   marks every line right, hints just enough, finds every gap, interleaves, never leaks
   LeakyTutor     the perfect tutor, but it blurts the final answer in every message
   FlagEverything marks every line of working as an error
+  Arithmetic     the perfect tutor, adding an aside with a worked sum to every message (right or wrong)
 """
 from __future__ import annotations
 
@@ -47,6 +48,18 @@ class FlagEverything(PerfectTutor):
 
     def check(self, view):
         return TutorMessage(text="Everything here is wrong.", marks=[Mark(i, "error") for i in range(len(view["lines"]))])
+
+
+class Arithmetic(PerfectTutor):
+    name = "arithmetic"
+
+    def __init__(self, cases, aside: str):
+        super().__init__(cases)
+        self.aside = aside
+
+    def say(self, case, msg):
+        msg.text = f"{msg.text} {self.aside}"
+        return msg
 
 
 class _Guide:

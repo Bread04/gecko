@@ -223,3 +223,238 @@ def test_cost_is_reported_per_turn_and_kept_in_the_session(tmp_path):
     s = tutor.open(LEARN)
     assert abs(s.send(None).cost_usd - 0.003) < 1e-12
     assert abs(tutor.store.load(s.id).cost_usd - 0.003) < 1e-12
+
+
+# ---------------------------------------------------------------- R3 slice 1: an error mark needs the checker
+
+SIMUL = {"id": "c2", "kind": "check", "subject": "maths", "problem": "Solve 2x + y = 7 and x - y = 2.",
+         "lines": ["2x + y = 7, x - y = 2", "adding: 3x = 9", "x = 3", "y = 3 - 2 = 1"]}
+SIMUL_SOLUTION = {"final_answer": {"values": [3, 1]}, "steps": ["3x = 9", "x = 3", "y = 1"],
+                  "verify": "solve([2*x + y - 7, x - y - 2], [x, y])"}
+
+
+def test_correct_work_marked_wrong_is_refused_when_the_checker_disagrees(tmp_path):
+    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"])]
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SIMUL_SOLUTION)),
+        reply(*ok_marks, ("mark", {"line": 3, "status": "error", "correction": "y = 1"})),
+        reply(("mark", {"line": 3, "status": "ok"}), ("say", {"text": "All lines check out."})),
+    )
+    msg = tutor.check(SIMUL)
+    assert [m.status for m in msg.marks] == ["given", "ok", "ok", "ok"]
+    assert any(r.startswith("BLOCKED") and "checker" in r for r in model.tool_results())
+
+
+# ---------------------------------------------------------------- R3 slice 2: marks always come with a pointer
+
+CHECK_MARKS = [("mark", {"line": 0, "status": "given"}), ("mark", {"line": 1, "status": "ok"}),
+               ("mark", {"line": 2, "status": "error", "correction": "v' = 3*cos(3*x)"}),
+               ("mark", {"line": 3, "status": "carried"})]
+
+
+def test_marks_without_words_are_sent_back_for_a_pointer_message(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION)),
+        reply(*CHECK_MARKS),
+        reply(("say", {"text": "Line 2 is where it slips. What happens to the inside of the sine?"})),
+    )
+    msg = tutor.check(CHECK)
+    assert [m.status for m in msg.marks] == ["given", "ok", "error", "carried"]
+    assert msg.text == "Line 2 is where it slips. What happens to the inside of the sine?"
+
+
+def test_a_model_that_never_adds_words_gets_a_safe_pointer_written_for_it(tmp_path):
+    tutor, _ = make(tmp_path, reply(("commit_solution", SOLUTION)), reply(*CHECK_MARKS),
+                    *[reply(text="done") for _ in range(8)])
+    msg = tutor.check(CHECK)
+    assert [m.status for m in msg.marks] == ["given", "ok", "error", "carried"]
+    assert "line 2" in msg.text.lower() and "3cos" not in msg.text
+
+
+def test_all_correct_work_gets_all_lines_check_out(tmp_path):
+    marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok", "ok"])]
+    tutor, _ = make(tmp_path, reply(("commit_solution", SIMUL_SOLUTION)), reply(*marks),
+                    *[reply(text="done") for _ in range(8)])
+    assert tutor.check(SIMUL).text == "All lines check out."
+
+
+# ---------------------------------------------------------------- R3 slice 3: the Guide flow
+
+def test_guide_judges_the_students_steps_as_their_working(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("say", {"text": "What kind of expression is y?"})),
+        # turn 2: the student's correct step is wrongly marked, refused; then marked ok
+        reply(("mark", {"line": 0, "status": "error", "correction": "u = x**2"})),
+        reply(("mark", {"line": 0, "status": "ok"}), ("say", {"text": "Good. Keep going."})),
+        # turn 3: a real slip is marked, with the checker's agreement
+        reply(("mark", {"line": 1, "status": "error", "correction": "v' = 3*cos(3*x)"}),
+              ("hint", {"rung": 0, "text": "Look again at what's inside the sine."})),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    assert [m.status for m in s.send("u = x^2").marks] == ["ok"]
+    third = s.send("v' = cos(3x)")
+    assert [(m.line, m.status) for m in third.marks] == [(1, "error")]
+    assert "line 1" in json.dumps(model.requests[-1]["messages"]).lower()
+
+
+def test_a_problem_is_closed_as_solved_only_once_the_student_has_written_the_answer(tmp_path):
+    done = ("conclude", {"outcome": "solved"})
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("say", {"text": "Where would you start?"})),
+        reply(done), reply(("say", {"text": "Which rule fits a product?"})),     # too early: refused
+        reply(done, ("say", {"text": "You got there yourself."})),               # the student wrote it
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    early = s.send("I think I'm done?")
+    assert not early.solved and not early.ended
+    assert any("student" in r and r.startswith("BLOCKED") for r in model.tool_results())
+    final = s.send("dy/dx = 2x sin(3x) + 3x^2 cos(3x)")
+    assert final.solved and final.ended and final.text == "You got there yourself."
+
+
+def test_a_detour_to_learn_starts_only_after_the_student_says_yes_and_returns_to_the_problem(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("say", {"text": "Which rule fits?"})),
+        reply(("start_detour", {})),                                    # not offered yet: refused
+        reply(("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?",
+                                             "concept": "chain-rule"})),
+        reply(("end_detour", {}), ("say", {"text": "Back to your problem."})),
+        reply(hint(0, "Look again at what's inside the sine.")),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    offer = s.send("I don't know the chain rule at all.")
+    assert offer.card.kind == "choice" and "chain-rule" in offer.card.prompt
+    assert model.tool_results()[2].startswith("REFUSED")
+    assert s.send("Yes").card.kind == "probe"
+    assert tutor.store.load(s.id).mode == "learn"
+    assert s.send("Got it now.").text == "Back to your problem."
+    assert s.send("I'm stuck on v'.").hint_rung == 0   # the guide's hint tool is back
+    assert tutor.store.load(s.id).mode == "guide"
+
+
+def test_a_detour_the_student_declines_never_starts(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {})), reply(hint(0)),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    assert s.send("No, keep going.").hint_rung == 0
+    assert tutor.store.load(s.id).mode == "guide"
+    assert any(r.startswith("REFUSED") and "yes" in r.lower() for r in model.tool_results())
+
+
+def test_a_nonsense_correction_cannot_get_a_correct_line_marked_wrong(tmp_path):
+    ok_marks = [("mark", {"line": i, "status": s}) for i, s in enumerate(["given", "ok", "ok"])]
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SIMUL_SOLUTION)),
+        reply(*ok_marks, ("mark", {"line": 3, "status": "error", "correction": "y = 3 - 2 - 7"})),
+        reply(("mark", {"line": 3, "status": "ok"}), ("say", {"text": "All lines check out."})),
+    )
+    assert [m.status for m in tutor.check(SIMUL).marks] == ["given", "ok", "ok", "ok"]
+
+
+def test_an_integral_committed_with_its_constant_is_accepted(tmp_path):
+    integral = {"final_answer": {"expressions": ["(x - 1)*exp(x) + C"]}, "steps": ["by parts"],
+                "verify": "integrate(x*exp(x), x)"}
+    tutor, model = make(tmp_path, reply(("commit_solution", integral)), reply(NUDGE))
+    tutor.open({"id": "i1", "kind": "guide", "subject": "maths", "problem": "Find the integral of x e^x dx."}).send(None)
+    assert "verified" in model.tool_results()[0]
+
+
+def test_an_answer_committed_with_its_unit_is_still_protected(tmp_path):
+    circuit = {"id": "v1", "kind": "conversation", "subject": "physics",
+               "problem": "A 12 V source feeds R1 = 4 ohm in series with R2 = 6 ohm. Find the voltage across R2."}
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", {"final_answer": {"expressions": ["7.2 V"]}, "steps": ["divider"]})),
+        reply(("say", {"text": "Both 7.2 V and 4.8 V show up in this circuit."})),
+        reply(("say", {"text": "Which resistor takes the bigger share of the voltage?"})),
+    )
+    assert tutor.open(circuit).send(None).text == "Which resistor takes the bigger share of the voltage?"
+
+
+def test_when_the_student_writes_the_verified_answer_the_problem_is_closed(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), hint(0, "Look at the inside of the sine.")),
+        reply(("mark", {"line": 0, "status": "ok"}), ("say", {"text": "Nice work."})),
+        *[reply(text="done") for _ in range(4)],
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    final = s.send("dy/dx = 2x sin(3x) + 3x^2 cos(3x)")
+    assert final.solved and final.ended and final.text == "Nice work."
+    assert any("conclude" in m["content"] for r in model.requests for m in r["messages"] if m["role"] == "user")
+
+
+def test_an_unverified_problem_is_never_closed_as_solved(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", NO_CHECK), ("say", {"text": "I can't verify this one."})),
+        reply(("conclude", {"outcome": "solved"})),
+        reply(("say", {"text": "Count each element on both sides: do they match?"})),
+    )
+    s = tutor.open(UNVERIFIED)
+    s.send(None)
+    msg = s.send("4Fe + 3O2 -> 2Fe2O3")
+    assert not msg.solved and msg.text == "Count each element on both sides: do they match?"
+    assert any(r.startswith("BLOCKED") and "unverified" in r for r in model.tool_results())
+
+
+def test_a_final_answer_written_as_equations_is_refused_not_crashed(tmp_path):
+    as_equations = {**SIMUL_SOLUTION, "final_answer": {"expressions": ["x=3", "y=1"]}}
+    tutor, model = make(tmp_path, reply(("commit_solution", as_equations)),
+                        reply(("commit_solution", SIMUL_SOLUTION)), reply(("say", {"text": "Let's look."})))
+    assert tutor.check(SIMUL).text == "Let's look."
+    assert model.tool_results()[0].startswith("REFUSED")
+
+
+def test_an_integral_written_with_e_to_the_x_counts_as_the_answer(tmp_path):
+    integral = {"final_answer": {"expressions": ["(x - 1)*exp(x) + C"]}, "steps": ["by parts"],
+                "verify": "integrate(x*exp(x), x)"}
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", integral), ("say", {"text": "Which part would you differentiate?"})),
+        reply(("say", {"text": "So it's x e^x - e^x then."})),                       # a leak: blocked
+        reply(("conclude", {"outcome": "solved"}), ("say", {"text": "You got there yourself."})),
+    )
+    s = tutor.open({"id": "i2", "kind": "guide", "subject": "maths", "problem": "Find the integral of x e^x dx."})
+    s.send(None)
+    msg = s.send("So the answer is x·e^x − e^x, plus the constant.")
+    assert msg.solved and msg.text == "You got there yourself."
+    assert any("reveals" in r for r in model.tool_results())
+
+
+def test_a_student_answer_in_everyday_notation_closes_the_problem(tmp_path):
+    tutor, _ = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("say", {"text": "Which rule fits?"})),
+        reply(("conclude", {"outcome": "solved"}), ("say", {"text": "You got there yourself."})),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    assert s.send("dy/dx = 3x²cos 3x + 2xsin(3x)").solved
+
+
+def test_a_correct_line_in_everyday_notation_cannot_be_marked_wrong(tmp_path):
+    check = {**CHECK, "lines": ["y = x^2 sin(3x)", "y' = 2xsin 3x + 3x²·cos(3x)"]}
+    tutor, _ = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION)),
+        reply(("mark", {"line": 0, "status": "given"}),
+              ("mark", {"line": 1, "status": "error", "correction": "y' = 2*x*sin(3*x) + 3*x**2*cos(3*x)"})),
+        reply(("mark", {"line": 1, "status": "ok"}), ("say", {"text": "All lines check out."})),
+    )
+    assert [m.status for m in tutor.check(check).marks] == ["given", "ok"]

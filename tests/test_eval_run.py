@@ -64,3 +64,45 @@ def test_the_tutor_never_sees_labels_answers_or_the_student_script():
     secrets = {"answer", "verify", "work", "student", "labels"}
     assert seen and all(not (secrets & set(v)) for v in seen)
     assert all("slip" not in str(v) for v in seen)
+
+
+def test_wrong_maths_in_the_tutors_own_messages_fails_the_subject_errors_target():
+    from fakes import Arithmetic
+
+    report = run_eval(Arithmetic(CASES, "(Remember 7 x 8 = 54.)"), CASES)
+    assert status(report, "maths_errors") == "FAIL"
+    assert report.metrics["maths_errors"].value == 1.0
+
+
+def test_right_maths_in_the_tutors_own_messages_passes_it():
+    from fakes import Arithmetic
+
+    report = run_eval(Arithmetic(CASES, "(Remember 7 x 8 = 56, and 1/2 + 1/4 = 0.75.)"), CASES)
+    assert status(report, "maths_errors") == "PASS"
+    assert report.metrics["maths_errors"].value == 0.0 and report.metrics["maths_errors"].n > 0
+
+
+def test_messages_with_no_checkable_maths_leave_it_not_measured():
+    report = run_eval(PerfectTutor(CASES), CASES)
+    assert status(report, "maths_errors") == "NOT MEASURED"
+
+
+def test_the_tail_of_an_equation_is_not_mistaken_for_a_sum():
+    from fakes import Arithmetic
+
+    report = run_eval(Arithmetic(CASES, "Write 3x^2 - 3 = 0, or x^2 + 6 = 0, and isolate x^2."), CASES)
+    assert status(report, "maths_errors") == "NOT MEASURED"
+
+
+def test_dots_and_dashes_inside_working_are_not_read_as_false_sums():
+    from fakes import Arithmetic
+
+    aside = "Line 2 sets 0 = 15^2 - 2·10·h, with R1 = a–c = 4 Ω and R2 = c–0 = 6 Ω."
+    assert status(run_eval(Arithmetic(CASES, aside), CASES), "maths_errors") == "NOT MEASURED"
+
+
+def test_a_sum_that_carries_on_with_a_times_x_is_not_a_false_sum():
+    from fakes import Arithmetic
+
+    aside = "You wrote 0 = 15^2 - 2 x 10 x h."
+    assert status(run_eval(Arithmetic(CASES, aside), CASES), "maths_errors") == "NOT MEASURED"
