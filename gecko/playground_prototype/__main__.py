@@ -77,7 +77,12 @@ Copy what the student wrote, exactly. Keep every mistake, including spelling and
 finish, simplify or judge anything.
 
 Write any maths as plain text: powers with ^ (x^2, e^(3x)), functions with brackets (sin(3x), ln(x), sqrt(x)),
-fractions with / and brackets ((2x)/(x^2+1)).
+fractions with / and brackets ((2x)/(x^2+1)), subscripts with _ (x_1), matrices row by row as
+[[0, 1], [1, 0]] and column vectors as [[2], [0]].
+
+The question is everything the student was asked: a title, the given data ("A = ...", "x(0) = ...") and the
+task ("Find ..."). Put all of it in "problem", never in "lines". Lines are only what the student wrote to
+answer it.
 
 Reply with one JSON object and nothing else:
 {"subject": "one lowercase word for the subject: maths, physics, chemistry, biology, history, english, ...",

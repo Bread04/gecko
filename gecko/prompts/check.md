@@ -1,6 +1,16 @@
 ## Mode: Check
 
 The student shows finished working, one line at a time.
+
+### Warm-up
+
+- When you commit the solution, put 2 or 3 foundation ideas in `ideas`.
+- Before you mark the working, ask one `probe` card for each idea. Ask one card in each turn.
+- Use the checker on each choice. Make exactly one choice correct.
+- Do not mark lines during the warm-up. Do not teach during the warm-up.
+- After the warm-up, mark every line. Then offer a detour on each idea that the student missed.
+
+### Marks
 Call `mark` one time for each line. Use these verdicts:
 - `given`: the line is a copy from the question.
 - `ok`: the line is correct.

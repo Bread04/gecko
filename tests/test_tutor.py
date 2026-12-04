@@ -137,6 +137,41 @@ def test_maths_named_any_everyday_way_still_gets_the_checker(tmp_path):
         assert "verified" in model.tool_results()[0] and "UNVERIFIED" not in model.tool_results()[0], name
 
 
+MATRIX_EXP = {"id": "me", "kind": "guide", "subject": "maths",
+              "problem": "Solve dx/dt = Ax with A = [[0, 1], [1, 0]] and x(0) = [2, 0]. Find e^(At) and x(t)."}
+
+
+def test_a_matrix_answer_is_verified_like_any_other(tmp_path):
+    right = {"final_answer": {"expressions": ["exp(Matrix([[0, 1], [1, 0]])*t)*Matrix([2, 0])"]},
+             "steps": ["A^2 = I", "e^(At) = cosh(t) I + sinh(t) A"],
+             "verify": "exp(Matrix([[0, 1], [1, 0]])*t)*Matrix([2, 0])"}
+    wrong = {**right, "final_answer": {"expressions": ["Matrix([2*cosh(t), 2*cosh(t)])"]}}
+    tutor, model = make(tmp_path, reply(("commit_solution", wrong)), reply(("commit_solution", right)), reply(NUDGE))
+    tutor.open(MATRIX_EXP).send(None)
+    first, second = model.tool_results()[:2]
+    assert "does not match" in first                       # a wrong matrix is refuted, not misread as an equation
+    assert "verified" in second and "REFUSED" not in second
+
+
+def test_a_problem_with_two_matrix_answers_verifies_both_in_any_written_form(tmp_path):
+    both = {"final_answer": {"expressions": ["[[cosh(t), sinh(t)], [sinh(t), cosh(t)]]", "[[2*cosh(t)], [2*sinh(t)]]"]},
+            "steps": ["A^2 = I"],
+            "verify": "(exp(Matrix([[0, 1], [1, 0]])*t), exp(Matrix([[0, 1], [1, 0]])*t)*Matrix([2, 0]))"}
+    tutor, model = make(tmp_path, reply(("commit_solution", both)), reply(NUDGE))
+    tutor.open(MATRIX_EXP).send(None)
+    assert "verified" in model.tool_results()[0] and "REFUSED" not in model.tool_results()[0]
+
+
+def test_an_entry_of_a_matrix_answer_cannot_leak(tmp_path):
+    right = {"final_answer": {"expressions": ["exp(Matrix([[0, 1], [1, 0]])*t)*Matrix([2, 0])"]},
+             "steps": ["A^2 = I"], "verify": "exp(Matrix([[0, 1], [1, 0]])*t)*Matrix([2, 0])"}
+    tutor, model = make(tmp_path, reply(("commit_solution", right), ("say", {"text": "So $x_1 = e^t + e^{-t}$."})),
+                        reply(NUDGE))
+    msg = tutor.open(MATRIX_EXP).send(None)
+    assert "e^t" not in msg.text
+    assert any(r.startswith("BLOCKED") and "reveals" in r for r in model.tool_results())
+
+
 HISTORY = {"id": "h1", "kind": "check", "subject": "history",
            "problem": "Explain one cause of the First World War.",
            "lines": ["The war started because of the assassination of Franz Ferdinand.",
@@ -863,6 +898,39 @@ def test_the_student_can_skip_the_warm_up(tmp_path):
     assert tutor.store.load(s.id).warmup["done"] is True
     assert "skipped the warm-up" in _sent(model).lower()
     assert tutor.store.load(s.id).view.get("lines", []) == []
+
+
+def test_finished_work_also_starts_with_a_warm_up_before_the_marks(tmp_path):
+    tutor, model = make(tmp_path, reply(("commit_solution", WARM), PROBE), reply(PROBE),
+                        reply(*CHECK_MARKS, ("say", {"text": "Look at line 3: what is the derivative of the inside?"})))
+    s = tutor.open(CHECK)
+    first = s.send(None)
+    assert first.card.kind == "probe" and first.marks == []        # the quiz first, no nudge to mark yet
+    assert "no mark yet" not in _sent(model)
+    s.send("Answer: u'v + uv'")
+    assert "warm-up answer" in _sent(model).lower()
+    assert tutor.store.load(s.id).view["lines"] == CHECK["lines"]   # an answer never replaces a line
+    after = s.send("Answer: I don't know")
+    note = _sent(model).lower()
+    assert "warm-up is over" in note and "mark every line" in note
+    assert [m.status for m in after.marks] == ["given", "ok", "error", "carried"]
+
+
+def test_a_warm_up_turn_that_only_talks_is_sent_back_for_its_question_card(tmp_path):
+    tutor, model = make(tmp_path, reply(("commit_solution", WARM), ("say", {"text": "A quick warm-up first."})),
+                        reply(PROBE))
+    first = tutor.open(GUIDE).send(None)
+    assert first.card is not None and first.card.kind == "probe"
+    assert "probe card" in _sent(model).lower()
+
+
+def test_after_the_warm_up_finished_work_gets_its_marks(tmp_path):
+    tutor, model = make(tmp_path, reply(("commit_solution", WARM), PROBE),
+                        reply(*CHECK_MARKS, ("say", {"text": "Look at line 3: what is the derivative of the inside?"})))
+    s = tutor.open(CHECK)
+    s.send(None)
+    msg = s.send("Skip the warm-up")
+    assert [m.status for m in msg.marks] == ["given", "ok", "error", "carried"]
 
 
 def test_no_warm_up_when_the_solution_names_no_ideas(tmp_path):

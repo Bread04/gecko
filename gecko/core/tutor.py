@@ -120,7 +120,7 @@ class GeckoTutor:
         shown: list[tuple[str, dict]] = []
         cost = 0.0
         self._blocks = 0
-        asked_for_words = asked_to_close = asked_for_marks = False
+        asked_for_words = asked_to_close = asked_for_marks = asked_for_probe = False
         answered = (state.role == "guide" and state.verified is True and student_text is not None
                     and reaches_answer(working(state), state, pack))  # the whole answer, across all their lines
 
@@ -151,7 +151,11 @@ class GeckoTutor:
                     asked_for_words = True
                     state.history.append({"role": "user", "content": NEED_POINTER})
                     continue
-                unmarked = _unmarked(shown, state) if state.role == "checker" else []
+                if _warming_up(state) and not any(n == "ask" for n, _ in shown) and not asked_for_probe:
+                    asked_for_probe = True
+                    state.history.append({"role": "user", "content": NEED_PROBE})
+                    continue
+                unmarked = _unmarked(shown, state) if state.role == "checker" and not _warming_up(state) else []
                 if unmarked and not asked_for_marks:
                     asked_for_marks = True
                     state.history.append({"role": "user", "content": NEED_MARKS.format(
@@ -223,9 +227,10 @@ class GeckoTutor:
         state.verified = check.status == VERIFIED
         warmup = ""
         ideas = [i for i in args.get("ideas", []) if i.strip()][:MAX_WARMUP]
-        if ideas and state.role == "guide" and state.warmup is None:
+        if ideas and state.role in ("guide", "checker") and state.warmup is None:
             state.warmup = {"ideas": ideas, "answers": 0, "done": False}
-            warmup = (" Before the problem, run a short warm-up: ask one probe card per turn on each of these ideas, "
+            before = "Before you mark their working" if state.role == "checker" else "Before the problem"
+            warmup = (f" {before}, run a short warm-up: ask one probe card per turn on each of these ideas, "
                       f"in order: {'; '.join(ideas)}. Teach nothing and give no hints yet. Say in one line that it's "
                       "a quick check before the problem and that they can skip it.")
         if state.verified:
@@ -301,6 +306,10 @@ def _end_detour(state: SessionState) -> str:
 
 SKIP_WARMUP = re.compile(r"\bskip\b|\bI know (this|it|these|them)\b", re.IGNORECASE)
 WARMUP_SKIPPED = "(Gecko's own note: the student skipped the warm-up. Start the problem now.)"
+NEED_PROBE = ("The warm-up is running, but this turn has no question. Ask the next warm-up idea now as one probe "
+              "card with ask (kind 'probe', 2-4 checked choices).")
+MARK_NOW = (" (Gecko's own note: this is finished work. Now mark every line of their working, as in Check. "
+            "The warm-up answers are not lines.)")
 WARMUP_OVER = ("(Gecko's own note: the warm-up is over. If any answer showed a missing idea (a miss, a shaky reason, "
                "or I don't know), offer_detour on that idea before the problem. Otherwise start the problem now.)")
 
@@ -309,15 +318,20 @@ def _warmup_answer(state: SessionState, student_text: str) -> str:
     """Before a guided problem, a few probes check the ideas its solution uses (SPEC §3.2: measure first).
     Answers are evidence about the student, never lines of working. The student can skip at any time."""
     w = state.warmup
+    next_step = MARK_NOW if state.role == "checker" else ""
     if SKIP_WARMUP.search(student_text):
         w["done"] = True
-        return f"{student_text}\n\n{WARMUP_SKIPPED}"
+        return f"{student_text}\n\n{WARMUP_SKIPPED}{next_step}"
     w["answers"] += 1
     text = f"Warm-up answer: {student_text}"
     if w["answers"] >= len(w["ideas"]):
         w["done"] = True
-        text += "\n\n" + WARMUP_OVER
+        text += "\n\n" + WARMUP_OVER + next_step
     return text
+
+
+def _warming_up(state: SessionState) -> bool:
+    return bool(state.warmup and not state.warmup["done"])
 
 
 def _incoming(state: SessionState, student_text: str | None) -> str:
@@ -325,12 +339,12 @@ def _incoming(state: SessionState, student_text: str | None) -> str:
     line, so steps can be marked (and checked) like the lines of finished work."""
     if student_text is None:
         return _opening(state)
+    if state.role in ("guide", "checker") and _warming_up(state):
+        return _warmup_answer(state, student_text)
     if state.role == "checker":
         return _revision(state, student_text)
     if state.role != "guide":
         return student_text
-    if state.warmup and not state.warmup["done"]:
-        return _warmup_answer(state, student_text)
     lines = state.view.setdefault("lines", [])
     lines.append(student_text)
     return f"line {len(lines)}: {student_text}"

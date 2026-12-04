@@ -82,6 +82,17 @@ def _flatten(result) -> list:
     return [sympy.sympify(result)]
 
 
+def _same_matrix(result, target) -> bool:
+    """The derived result (or one of its parts) is the target matrix: same shape, every entry equal."""
+    options = [result] + (list(result) if isinstance(result, (list, tuple)) else [])
+    for got in options:
+        if isinstance(got, sympy.MatrixBase) and got.shape == target.shape:
+            if all(sympy.simplify(sympy.expand(a.rewrite(sympy.exp) - b.rewrite(sympy.exp))) == 0
+                   for a, b in zip(got, target)):
+                return True
+    return False
+
+
 def matches_answer(result, answer: Answer) -> bool:
     """Every expected value/expression appears among the derived results."""
     got = _flatten(result)
@@ -91,6 +102,12 @@ def matches_answer(result, answer: Answer) -> bool:
             return False
     for e in answer.expressions:
         target = sympy.sympify(e, locals={"x": Symbol("x"), "y": Symbol("y"), "t": Symbol("t")})
-        if not any(sympy.simplify(g - target) == 0 for g in got):
+        if isinstance(target, list) and target and all(isinstance(r, list) for r in target):
+            target = sympy.Matrix(target)  # "[[a, b], [c, d]]" written as plain nested lists
+        if isinstance(target, sympy.MatrixBase):  # a matrix or vector answer: same shape, every entry equal
+            if not _same_matrix(result, target):
+                return False
+            continue
+        if not any(sympy.simplify(g - target) == 0 for g in got if not isinstance(g, sympy.MatrixBase)):
             return False
     return True

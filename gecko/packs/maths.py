@@ -22,7 +22,11 @@ When you mark a line as an error, put the correct form of that line in `correcti
 (e.g. `v' = 3*cos(3*x)`). The checker compares it with the student's line and refuses the mark if the
 line actually holds.
 When committing a solution, `verify` is one SymPy expression that evaluates to the final answer, e.g.
-`diff(x**2*sin(3*x), x)`. The checker re-derives it independently and refuses a wrong final answer."""
+`diff(x**2*sin(3*x), x)`. The checker re-derives it independently and refuses a wrong final answer.
+Write a matrix or a vector as `Matrix([[0, 1], [1, 0]])` or `Matrix([2, 0])`.
+If the problem asks for more than one answer, make `verify` a tuple with one item for each answer,
+for example `(exp(Matrix([[0, 1], [1, 0]])*t), exp(Matrix([[0, 1], [1, 0]])*t)*Matrix([2, 0]))`.
+Put each answer in `expressions` in the same order."""
 
 
 def _math_eval(args: dict) -> str:

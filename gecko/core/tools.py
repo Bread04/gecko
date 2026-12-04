@@ -63,7 +63,7 @@ CORE_TOOLS: dict[str, Tool] = {
         Tool("end_detour", "End the detour and go back to the open problem.", obj([])),
         Tool("commit_solution", "Commit your own worked solution before guiding or checking. Never shown to "
                                 "the student. 'verify' is an expression the subject checker can evaluate to "
-                                "confirm the final answer; omit it if the problem cannot be checked. 'ideas' (Guide): the 2-3 "
+                                "confirm the final answer; omit it if the problem cannot be checked. 'ideas' (Guide and Check): the 2-3 "
                                 "foundation ideas your solution relies on, in plain words, for the warm-up.",
              obj(["final_answer", "steps"],
                  final_answer=obj([], values={"type": "array", "items": {"type": "number"}},

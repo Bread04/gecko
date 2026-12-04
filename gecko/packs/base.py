@@ -63,4 +63,19 @@ def protected_answer(solution: Solution, protected: list[str]) -> Answer:
         m = QUANTITY.match(e)
         if m:
             values.append(float(m.group(1)))
-    return Answer(values=values, expressions=expressions)
+    return Answer(values=values, expressions=expressions + _matrix_entries(expressions))
+
+
+def _matrix_entries(expressions: list[str]) -> list[str]:
+    """Each non-constant entry of a matrix or vector answer, so "x_1 = e^t + e^{-t}" is caught on its own."""
+    from gecko.evals.verify import derive  # SymPy work only when an answer is a matrix
+    out = []
+    for e in expressions:
+        if "Matrix" not in e:
+            continue
+        try:
+            entries = list(derive(e))
+        except Exception:
+            continue
+        out += [str(x) for x in entries if getattr(x, "free_symbols", None)]
+    return out

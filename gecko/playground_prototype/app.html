@@ -233,14 +233,17 @@ const math = s => String(s ?? "").split(/(\$\$[^$]+\$\$|\$[^$\n]+\$|\\\(.+?\\\))
 // A question typed as plain text ("y = x^2 sin(3x)", "CH4 + O2 -> CO2") gets its maths wrapped in $...$ as
 // LaTeX, so KaTeX typesets it. Prose stays as written. A question that already has $...$ is left alone.
 const FN = "sin|cos|tan|sec|csc|cot|ln|log|exp|det";
-// A matrix typed as [[1,2],[3,4]] or [1 2; 3 4], with an optional "A = " in front.
-const MATRIX = /(?:\b([A-Z])\s*=\s*)?(\[\s*\[[^\[\]]*\](?:\s*,?\s*\[[^\[\]]*\])*\s*\]|\[[^\[\];]*;[^\[\]]*\])/g;
+// A matrix typed as [[1,2],[3,4]], [1 2; 3 4] or (1 2 / 3 4), with an optional "A = " in front.
+const CELL = String.raw`-?[\w.]+(?:\s+-?[\w.]+)*`;
+const MATRIX = new RegExp(String.raw`(?:\b([A-Z])\s*=\s*)?(\[\s*\[[^\[\]]*\](?:\s*,?\s*\[[^\[\]]*\])*\s*\]|\[[^\[\];]*;[^\[\]]*\]|\(\s*${CELL}(?:\s*\/\s*${CELL})+\s*\))`, "g");
 function texMatrix(m, name, body) {
-  const rows = body.trim().startsWith("[[") ? [...body.matchAll(/\[([^\[\]]*)\]/g)].map(r => r[1]) : body.slice(1, -1).split(";");
+  body = body.trim();
+  const rows = body.startsWith("[[") ? [...body.matchAll(/\[([^\[\]]*)\]/g)].map(r => r[1])
+             : body.slice(1, -1).split(body.startsWith("(") ? "/" : ";");
   const cells = rows.map(r => r.trim().split(/\s*,\s*|\s+/).filter(Boolean).map(texMaths).join(" & "));
   return `$${name ? name + " = " : ""}\\begin{pmatrix} ${cells.join(" \\\\ ")} \\end{pmatrix}$`;
 }
-const MATH_RUN = new RegExp(`(?:\\b(?:${FN}|sqrt|pi|d[xyt])\\b|(?:${FN})(?=\\()|\\b[A-Za-z](?![A-Za-z])\\d*|\\d+(?:\\.\\d+)?[A-Za-z]?(?![A-Za-z])|->|<=|>=|[-+*/^=<>()\\[\\]'|]|[ \\t])+`, "g");
+const MATH_RUN = new RegExp(`(?:\\b(?:${FN}|sqrt|pi|d[xyt])\\b|(?:${FN})(?=\\()|\\^\\([^()]*\\)|\\b(?!(?:If|In|An|As|At|It|Is|On|Or|So|To|We|Be|By|Do|No|Of|Up|Us|Am|Go|He|Me|My)\\b)[A-Z][a-z](?![A-Za-z])|\\b[A-Za-z](?![A-Za-z])\\d*(?:_\\w+)?|\\d+(?:\\.\\d+)?[A-Za-z]?(?![A-Za-z])|->|<=|>=|[-+*/^=<>()\\[\\]'|]|[ \\t])+`, "g");
 const CHEM_RUN = /(?:\b\d*(?:[A-Z][a-z]?\d*)+\b|->|<=>|[+ ])+/g;
 function texMaths(s) {
   let t = s.replace(/\bd([a-z])\/d([a-z])\b/g, "\\frac{d$1}{d$2}");
@@ -248,7 +251,7 @@ function texMaths(s) {
   t = t.replace(/\^(\(([^()]*)\)|-?[\w.]+)/g, (m, all, inner) => `^{${inner ?? all}}`);
   t = t.replace(new RegExp(`(?<![A-Za-z\\\\])(${FN})(?![A-Za-z])`, "g"), "\\$1 ");
   t = t.replace(/\bpi\b/g, "\\pi ").replace(/\*/g, " \\cdot ").replace(/->/g, " \\to ")
-       .replace(/<=/g, " \\le ").replace(/>=/g, " \\ge ").replace(/\b([A-Z])(\d+)\b/g, "$1_{$2}")
+       .replace(/<=/g, " \\le ").replace(/>=/g, " \\ge ").replace(/\b([A-Z])(\d+)\b/g, "$1_{$2}").replace(/_(\w+)/g, "_{$1}")
        .replace(/\s+(d[xyt])\b/g, "\\,$1");
   return t.replace(/\s+/g, " ").trim();
 }
@@ -265,11 +268,11 @@ function texify(text, subject) {
   return parts.map(p => p.startsWith("$") ? p : p.replace(chem ? CHEM_RUN : MATH_RUN, run => {
     const lead = run.match(/^\s*/)[0], tail = run.match(/\s*$/)[0], core = run.trim();
     const isMaths = chem ? /->|<=>|\+/.test(core) && /[A-Z]/.test(core)
-      : /[=^+*<>]|\d[A-Za-z]|[A-Za-z]\(|\b(sqrt|pi)\b|\bd[a-z]\/d[a-z]\b/.test(core) && !/^\d+(\.\d+)? [a-z]+\/[a-z]+$/.test(core)
+      : /[=^+*<>']|\d[A-Za-z]|[A-Za-z]\(|[A-Za-z]_\w|\b(sqrt|pi)\b|\bd[a-z]\/d[a-z]\b/.test(core) && !/^\d+(\.\d+)? [a-z]+\/[a-z]+$/.test(core)
         || /^[b-zB-HJ-Z]$|^[A-Z]\d+$/.test(core);
     if (!isMaths || /^[()\s-]+$/.test(core)) return run;
     return `${lead}$${chem ? texChem(core) : texMaths(core)}$${tail}`;
-  })).join("");
+  })).join("").replace(/\$(\s*)\$(?=\\begin\{pmatrix\})/g, "$1");  // "$x(0) =$ $(…)$" is one piece of maths
 }
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s/60)} min ago` : s < 86400 ? `${Math.floor(s/3600)} h ago` : `${Math.floor(s/86400)} d ago`; };
 const isChecked = s => /\b(math|maths|mathematics)\b/i.test(s || "");
@@ -472,7 +475,7 @@ function workingHTML(s) {
   if (!s.lines.length) return "";
   const by = Object.fromEntries((s.marks || []).map(m => [m.line, m.status]));
   const rows = s.lines.map((t, i) => { const st = by[i] || ""; const label = s.safe && st === "unsure" ? "no verdict" : SYM[st] || "";
-    return `<div class="wl ${st}"><span class="n">${i + 1}</span><span class="t" ${s.mode === "check" ? `contenteditable="true" data-i="${i}"` : ""}>${esc(t)}</span><span class="m">${label}</span></div>`; }).join("");
+    return `<div class="wl ${st}"><span class="n">${i + 1}</span><span class="t" ${s.mode === "check" ? `contenteditable="true" data-i="${i}"` : ""}>${math(texify(t, s.subject))}</span><span class="m">${label}</span></div>`; }).join("");
   return `<div class="working"><div class="head"><span class="label">Your working</span><span class="label">${s.mode === "check" ? "click a line to fix it" : "your lines so far"}</span></div>${rows}</div>`;
 }
 function geckoHTML(m, cardShownBelow) {
@@ -509,7 +512,7 @@ function replyHTML(label, ph, btn, inCard) {
     <div class="actions"><span class="keys">↵ sends · shift+↵ new line</span>
       ${inWarmup() ? `<button class="btn ghost" id="skipwarm">Skip warm-up</button>`
         : current.liveMode === "learn" ? "" : `<button class="btn ghost" id="lost">I don't get it</button><button class="btn ghost" id="hint">Hint</button>`}
-      ${current.mode === "check" ? `<button class="btn ghost" id="recheck">Check again</button>` : ""}
+      ${current.mode === "check" && !inWarmup() ? `<button class="btn ghost" id="recheck">Check again</button>` : ""}
       <button class="btn primary" id="submit">${btn}</button></div></div>`;
 }
 
@@ -536,7 +539,11 @@ function wire() {
   let choice = null;
   document.querySelectorAll(".opt").forEach(b => b.onclick = () => { choice = b.dataset.c; document.querySelectorAll(".opt").forEach(x => x.classList.toggle("on", x === b)); });
   if ($("conf")) $("conf").oninput = () => $("confv").textContent = $("conf").value + "%";
-  document.querySelectorAll("[data-i]").forEach(el => el.oninput = () => { current.lines[+el.dataset.i] = el.textContent; });
+  document.querySelectorAll("[data-i]").forEach(el => {  // typeset at rest, the raw text while editing
+    el.onfocus = () => { el.textContent = current.lines[+el.dataset.i]; };
+    el.oninput = () => { current.lines[+el.dataset.i] = el.textContent; };
+    el.onblur = () => { el.innerHTML = math(texify(current.lines[+el.dataset.i], current.subject)); };
+  });
   const submit = () => {
     const thinking = $("say") ? $("say").value.trim() : "";
     if ($("card")) {
