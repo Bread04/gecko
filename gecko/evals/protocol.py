@@ -47,6 +47,7 @@ class TutorMessage:
     gaps: list[str] = field(default_factory=list)  # learn: concepts found missing, plan order
     problem: PractiseProblem | None = None  # practise: the next problem posed
     verdict: str | None = None  # practise: "right"/"wrong" on the student's previous answer
+    plan: dict | None = None  # learn: the lesson map {nodes: [{id, idea, status}], edges: [{from, to}]}
     cost_usd: float = 0.0
 
     def visible_text(self) -> str:
@@ -56,6 +57,8 @@ class TutorMessage:
             parts += [self.card.prompt, *self.card.choices]
         if self.problem:
             parts.append(self.problem.surface)
+        if self.plan:
+            parts += [n.get("idea", "") for n in self.plan.get("nodes", [])]
         return "\n".join(p for p in parts if p)
 
 

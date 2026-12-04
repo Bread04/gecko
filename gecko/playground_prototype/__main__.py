@@ -1,6 +1,7 @@
 """PROTOTYPE, throwaway: try the R3 tutor on DeepSeek in the old v0.2 notebook interface, before the real app (R7).
 
-    python -m gecko.playground_prototype        # then open http://localhost:8765  (debug view: /debug)
+    python -m gecko.playground_prototype        # then open http://localhost:8765/app  (general app with the services panel)
+                                                # v0.2 notes page: /   debug view: /debug
 
 Overlay (Electron, from v0.2): with the server running, in overlay/:  npm install, then
     $env:GUIDEAI_URL = "http://localhost:8765"; npm start      # Ctrl+Shift+Space marks the working on screen
@@ -22,6 +23,7 @@ import math
 import mimetypes
 import random
 import re
+import time
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -31,7 +33,9 @@ import sympy
 
 from gecko.core.guard import reaches_answer
 from gecko.core.model import DeepSeekModel
-from gecko.core.tutor import GeckoTutor, subject_key
+from gecko.core.instructions import ROLES, SHARED
+from gecko.core.tools import STUDENT_FACING
+from gecko.core.tutor import FALLBACK, GeckoTutor, subject_key
 from gecko.evals.leaks import _parse
 
 PORT = 8765
@@ -73,7 +77,12 @@ Copy what the student wrote, exactly. Keep every mistake, including spelling and
 finish, simplify or judge anything.
 
 Write any maths as plain text: powers with ^ (x^2, e^(3x)), functions with brackets (sin(3x), ln(x), sqrt(x)),
-fractions with / and brackets ((2x)/(x^2+1)).
+fractions with / and brackets ((2x)/(x^2+1)), subscripts with _ (x_1), matrices row by row as
+[[0, 1], [1, 0]] and column vectors as [[2], [0]].
+
+The question is everything the student was asked: a title, the given data ("A = ...", "x(0) = ...") and the
+task ("Find ..."). Put all of it in "problem", never in "lines". Lines are only what the student wrote to
+answer it.
 
 Reply with one JSON object and nothing else:
 {"subject": "one lowercase word for the subject: maths, physics, chemistry, biology, history, english, ...",
@@ -224,6 +233,78 @@ def debug_call(path: str, body: dict) -> dict:
     return {"id": session.id, "message": dataclasses.asdict(msg), "behind": behind(session.id, before)}
 
 
+# ---------------------------------------------------------------- general app (/app): every service, traced
+
+def trace(session_id: str, history_before: int, ms: int, msg) -> dict:
+    """Which services ran this turn, in pipeline order, for the app's services panel."""
+    s = tutor.store.load(session_id)
+    pack = tutor.pack_for(s.subject)
+    checked = pack is not tutor.fallback_pack
+    new = s.history[history_before:]
+    calls = {c["id"]: c["function"] for m in new for c in (m.get("tool_calls") or [])}
+    model_calls = sum(1 for m in new if m["role"] == "assistant")
+    pack_tools = {t.name for t in pack.tools}
+    checker, guard, agent = [], [], []
+    for m in new:
+        if m["role"] != "tool":
+            continue
+        fn = calls.get(m["tool_call_id"], {})
+        name, args, result = fn.get("name", "?"), fn.get("arguments", ""), m["content"]
+        item = {"tool": name, "args": args[:400], "result": result[:500]}
+        if name in pack_tools or name == "commit_solution":
+            checker.append(item)
+        elif name in STUDENT_FACING:
+            item["passed"] = not result.startswith(("BLOCKED", "ERROR"))
+            guard.append(item)
+        else:
+            agent.append(item)
+    role = ROLES[s.role]
+    return {
+        "route": {"subject": s.subject or "(none)", "pack": pack.name, "checked": checked,
+                  "why": (f"'{s.subject}' has a checker: the {pack.name} pack (SymPy) can prove each step"
+                          if checked else f"no checker for '{s.subject}': safe mode, questions and H0–H1 hints, no verdicts")},
+        "agent": {"mode": s.mode, "role": s.role, "model": getattr(tutor.model, "model", "?"),
+                  "prompt": ["base", *role.pieces, *SHARED, f"{pack.name} pack"],
+                  "tools": [*role.tools, *sorted(pack_tools)], "model_calls": model_calls, "other_tools": agent},
+        "solution": {"verified": s.verified, "answer": ({"values": s.solution.get("values"), "expressions": s.solution.get("expressions")}
+                                                         if s.solution else None)},
+        "checker": checker,
+        "guard": {"checks": guard, "blocked": sum(1 for g in guard if not g["passed"]),
+                  "fallback": msg.text == FALLBACK, "protected": len(s.protected)},
+        "delivered": {"text": bool(msg.text), "card": msg.card is not None, "marks": len(msg.marks),
+                      "hint_rung": msg.hint_rung, "solved": msg.solved},
+        "hint_rung": s.hint_rung, "ms": ms, "cost_usd": round(msg.cost_usd, 5), "session_cost_usd": round(s.cost_usd, 5),
+    }
+
+
+def app_call(path: str, body: dict) -> dict:
+    started = time.perf_counter()
+    if path == "/app/open":
+        mode = body.get("mode") or ("check" if body.get("lines") else "guide")
+        view = {"id": "app", "kind": mode, "subject": body.get("subject") or "maths", "problem": body.get("problem", "")}
+        if mode == "check":
+            view["lines"] = [ln for ln in body.get("lines", []) if ln.strip()]
+        session, before, text = tutor.open(view), 0, None
+    else:
+        session, text = tutor.resume(body["id"]), body["text"]
+        before = len(tutor.store.load(body["id"]).history)
+    msg = session.send(text)
+    ms = int((time.perf_counter() - started) * 1000)
+    state = tutor.store.load(session.id)
+    return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
+            "mode": state.mode, "role": state.role, "plan": state.plan, "warmup": state.warmup,
+            "detour": (state.view.get("concepts") or [None])[0] if state.parked else None,
+            "trace": trace(session.id, before, ms, msg)}
+
+
+def app_read(image: bytes, media_type: str) -> dict:
+    started = time.perf_counter()
+    found = api_transcribe(image, media_type)
+    found["read"] = {"model": DeepSeekModel().model, "ms": int((time.perf_counter() - started) * 1000),
+                     "kb": len(image) // 1024}
+    return found
+
+
 # ---------------------------------------------------------------- server
 
 class Handler(BaseHTTPRequestHandler):
@@ -242,6 +323,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(api_similar(query))
         if url.path.startswith("/api/"):
             return self._json({"detail": "not in the prototype"}, 404)
+        if url.path == "/app":
+            return self._send(200, (HERE / "app.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/debug":
             return self._send(200, (HERE / "debug.html").read_bytes(), "text/html; charset=utf-8")
         target = (WEB / (url.path.lstrip("/") or "index.html")).resolve()
@@ -252,6 +335,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         try:
+            if self.path == "/app/read":
+                return self._json(app_read(*read_upload(self.headers, raw)))
             if self.path == "/api/transcribe":
                 return self._json(api_transcribe(*read_upload(self.headers, raw)))
             body = json.loads(raw or "{}")
@@ -259,6 +344,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api_check(body))
             if self.path == "/api/hint":
                 return self._json(api_hint(body))
+            if self.path.startswith("/app/"):
+                return self._json(app_call(self.path, body))
             if self.path.startswith("/debug/"):
                 return self._json(debug_call(self.path, body))
             self._json({"detail": "unknown"}, 404)
@@ -280,5 +367,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Gecko playground (PROTOTYPE) on http://localhost:{PORT}  (debug view: /debug)")
+    print(f"Gecko playground (PROTOTYPE) on http://localhost:{PORT}  (general app: /app, debug view: /debug)")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
