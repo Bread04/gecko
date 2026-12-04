@@ -285,8 +285,10 @@ def app_call(path: str, body: dict) -> dict:
         before = len(tutor.store.load(body["id"]).history)
     msg = session.send(text)
     ms = int((time.perf_counter() - started) * 1000)
-    lines = tutor.store.load(session.id).view.get("lines", [])
-    return {"id": session.id, "message": dataclasses.asdict(msg), "lines": lines,
+    state = tutor.store.load(session.id)
+    return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
+            "mode": state.mode, "role": state.role, "plan": state.plan,
+            "detour": (state.view.get("concepts") or [None])[0] if state.parked else None,
             "trace": trace(session.id, before, ms, msg)}
 
 

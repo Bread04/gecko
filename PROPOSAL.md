@@ -18,6 +18,10 @@ final answer. In a circuits course, for example, a student may put a resistor in
 on line 2 and still do correct maths on every line after it. They get the wrong answer and can't
 see why, because every later line looks right.
 
+Sometimes the gap is deeper: the student is missing a **foundation** the step depends on. Then even a
+good hint doesn't help, because it points at an idea they were never taught. We saw this when testing
+our own prototype: a hint named integration by parts, which the student hadn't learned yet.
+
 When this happens outside class, students today have three options, and each one fails them:
 
 1. **Ask an AI chatbot or a solver app.** These give the full worked answer. The student copies
@@ -36,14 +40,14 @@ late to fix.
 they use AI chatbots for tutorial questions; __ said they copy the answer without fully understanding
 it; the most common place they got stuck was __." Use real counts and one or two real quotes.]
 
-The problem we solve: **students need help at the exact step where they are stuck, on their own
-page, without being handed the answer, and lecturers need to see where their notes lose students.**
+The problem we solve: **students need help at the exact step where they are stuck, and with the
+foundation behind it when that is missing, on their own page, without being handed the answer, and lecturers need to see where their notes lose students.**
 
 ## 2. A detailed description of your team's proposed solution
 
 **GUIDEAi** is an AI study buddy that sits on top of whatever the student is already using: a
 lecture PDF, their handwritten working on a tablet, or our notes page. It is a small blue dot and
-a dark speech bubble, not a separate chat app. It works in three ways.
+a dark speech bubble, not a separate chat app. It works in four ways.
 
 **1. It checks the student's working, line by line, on their own page.** When the student asks,
 GUIDEAi reads every line. It ticks each correct step, puts a **"!"** on the first slip and rings the
@@ -58,7 +62,14 @@ at a time: a **Question**, the **Principle**, **Show the slip**, a **Visual hint
 example**. Before any hint is shown, it is checked against the final answer and the corrected step.
 If it would give either away, it is replaced.
 
-**3. It steps back one idea while the student reads a lecture.** The student holds a key and asks
+**3. It steps back to the missing foundation.** When a student says a hint makes no sense, or hints stop
+helping, GUIDEAi offers to step back. A few short questions find where their understanding ends. It then
+shows a small **lesson map** from what they already know up to the idea they need, and teaches one step
+at a time: the student predicts the next move, GUIDEAi explains it, then checks it with a fresh question.
+It never builds on a step the student hasn't shown they understand. Then it returns them to the original
+problem, which stays open.
+
+**4. It steps back one idea while the student reads a lecture.** The student holds a key and asks
 out loud ("walk me through this bit, slowly"). GUIDEAi rings the part of the figure that matters and
 asks one easier question with multiple-choice answers, for example "Nothing's connected at A. So
 what's the current through R2?" Further features follow the same idea:
@@ -133,8 +144,8 @@ the subject of the designs.
 GUIDEAi is an AI study buddy that helps students at the exact step where they are stuck, without
 giving them the answer. It sits on top of the student's own lecture notes or handwritten working.
 It ticks correct lines, rings the first slip and asks one small question that leads the student to
-fix it themselves. Hints come one step at a time, and the final answer is never shown. As students
-master a topic, GUIDEAi fades into the background. For lecturers, an anonymous class map shows which
+fix it themselves. Hints come one step at a time, and the final answer is never shown. When hints
+aren't enough, it teaches the missing foundation first. For lecturers, an anonymous class map shows which
 pages of their notes lose students. We are starting with circuits and calculus at NTU.
 
 ## 6. A description of team members' roles and responsibilities
@@ -155,7 +166,7 @@ pages of their notes lose students. We are starting with circuits and calculus a
 |---|---|---|
 | 0 (done) | **Prototype v0.2** | Calculus checker, hint ladder, notes view, desktop overlay |
 | 1–2 | **M1: Circuits checker** | Checks circuits working line by line (e.g. Thévenin, bridge circuits); circuits hint ladder; tests built from real student mistakes |
-| 3–4 | **M2: Lecture-reading mode** | Step-back questions on 1–2 lecture PDFs; hold-to-ask voice; welcome back; explanation depth; save as confusing |
+| 3–4 | **M2: Stepping back + lecture-reading mode** | Teaching missing foundations (lesson map, predict, teach, check, back to the problem); step-back questions on 1–2 lecture PDFs; hold-to-ask voice; welcome back; explanation depth; save as confusing |
 | 5–6 | **M3: Pilot 1 + lecturer view** | Pilot with [TBD: 20–40] students; anonymous class gap map and lecturer report; first real results |
 | 7–8 | **M4: Learning features** | Buddy that fades; analogies from interests; question decoder; redraw-and-predict figures |
 | 9–10 | **M5: Exam features** | Explainer mode; exam triage planner; final visual style chosen with pilot students |

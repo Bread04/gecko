@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 
-STUDENT_FACING = {"say", "ask", "hint", "mark", "conclude", "offer_detour"}
+STUDENT_FACING = {"say", "ask", "hint", "mark", "conclude", "offer_detour", "plan"}
 
 
 @dataclass
@@ -49,8 +49,16 @@ CORE_TOOLS: dict[str, Tool] = {
                                                                   "gave_up"]})),
         Tool("offer_detour", "Offer to step away from the problem and learn a missing concept first. Shown as a "
                              "yes/no card; the problem stays open.", obj(["concept"], concept=S)),
-        Tool("start_detour", "Start the detour you offered, only after the student said yes. From the next "
-                             "turn you are in Learn mode on that concept.", obj([])),
+        Tool("plan", "Show the student the lesson map: the smallest path of ideas from what they already hold up "
+                     "to the goal. Each node is one idea in plain words; status is known (they hold it), gap (to "
+                     "teach), now (being taught) or goal. Each edge means 'understand from before to'. Send the "
+                     "whole map every time you update it.",
+             obj(["nodes", "edges"],
+                 nodes={"type": "array", "items": obj(["id", "idea", "status"], id=S, idea=S,
+                        status={"type": "string", "enum": ["known", "gap", "now", "goal"]})},
+                 edges={"type": "array", "items": obj(["from", "to"], **{"from": S, "to": S})})),
+        Tool("start_detour", "Start the detour you offered, only after the student said yes. Call it on its own: "
+                             "Learn mode on that concept takes over at once and speaks next.", obj([])),
         Tool("end_detour", "End the detour and go back to the open problem.", obj([])),
         Tool("commit_solution", "Commit your own worked solution before guiding or checking. Never shown to "
                                 "the student. 'verify' is an expression the subject checker can evaluate to "

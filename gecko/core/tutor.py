@@ -41,14 +41,26 @@ SPEAK_THROUGH_TOOLS = ("Nothing was shown to the student: plain text never reach
                        "hint or mark tools for anything the student should see.")
 NEED_POINTER = ("The marks were shown, but with no words. Add one short message with say: which line to look at "
                 "first and a question that points at the idea, never the fix. If every line holds, say so.")
-YES = re.compile(r"^\s*(yes|yeah|yep|sure|ok(ay)?|y)\b", re.IGNORECASE)
+YES = re.compile(r"^\s*(answer:\s*)?(yes|yeah|yep|sure|ok(ay)?|y)\b", re.IGNORECASE)  # "Answer: Yes, ..." from a card
 HEDGE = re.compile(r"\b(no|not|nah|don'?t|rather|later|but|keep going)\b", re.IGNORECASE)  # "ok, but no"
 NEED_CLOSE = ("The student's last line reaches the verified final answer. Confirm it without restating it, "
               "then call conclude with outcome 'solved' (no hints given) or 'solved_with_hints'.")
 NEED_MARKS = ("Some lines of the working have no mark yet: {lines}. Mark every line (use the checker first if "
               "you need it), then make sure your message still fits all the marks.")
+# Signs the student lacks the idea underneath, not just the next step (SPEC §3.2: never build on missing ground)
+CONFUSED = re.compile(r"\b(don'?t|do not|didn'?t|can'?t) (understand|get|follow)\b|\bwhat (does|do|is) .{0,40}\bmean"
+                      r"|\bnever (learnt|learned|done|seen|heard|been taught)\b|\bno idea what\b|\bconfus|\blost\b",
+                      re.IGNORECASE)
+STUCK = re.compile(r"\b(stuck|hint|help)\b", re.IGNORECASE)
+NEED_FOUNDATION = ("(Gecko's own note, not from the student: {why}. They may be missing a foundation, not just a "
+                   "step. If it is only the wording, explain what the hint or the question means: that is free and "
+                   "never a leak. If the idea underneath is new to them, stop climbing the hint ladder: offer a "
+                   "detour with offer_detour, naming the one concept they lack.)")
 MAX_STEPS = 8
 MAX_BLOCKS = 3  # guard blocks per turn before the fallback line is sent instead
+MAX_PROBES = 4  # probe answers before the map must be shown: measuring is short, teaching is the point
+NEED_PLAN = ("(Gecko's own note: the student has answered {n} probes. Stop probing and show the lesson map with "
+             "plan now, from what they hold to the goal, using what you have learned so far.)")
 
 
 class _Session:
@@ -91,10 +103,18 @@ class GeckoTutor:
     # ------------------------------------------------------------ one turn
     def _turn(self, session_id: str, student_text: str | None) -> TutorMessage:
         state = self.store.load(session_id)
-        state.history.append({"role": "user", "content": _incoming(state, student_text)})
+        incoming = _incoming(state, student_text)
+        why = _missing_foundation(state, student_text)
+        if why:
+            incoming += "\n\n" + NEED_FOUNDATION.format(why=why)
+        if state.role == "prober" and student_text is not None:
+            answered = state.student_model["probe_answers"] = state.student_model.get("probe_answers", 0) + 1
+            if answered >= MAX_PROBES:
+                incoming += "\n\n" + NEED_PLAN.format(n=answered)
+        state.history.append({"role": "user", "content": incoming})
         pack = self.pack_for(state.subject)
-        toolbox = Toolbox([CORE_TOOLS[n] for n in ROLES[state.role].tools] + list(pack.tools))
-        system = instructions(state.role, pack.prompt)
+        role = state.role
+        toolbox, system = _role_setup(role, pack)
         shown: list[tuple[str, dict]] = []
         cost = 0.0
         self._blocks = 0
@@ -103,6 +123,9 @@ class GeckoTutor:
                     and reaches_answer(working(state), state, pack))  # the whole answer, across all their lines
 
         for _ in range(MAX_STEPS):
+            if state.role != role:  # an accepted handoff (detour start or end): the new role speaks next
+                role = state.role
+                toolbox, system = _role_setup(role, pack)
             reply = self.model.complete(system, state.history, toolbox.specs())
             cost += reply.cost_usd
             if not reply.tool_calls:
@@ -162,12 +185,20 @@ class GeckoTutor:
             return f"ERROR: {exc}. Fix the arguments and call {call.name} again."
         if call.name == "mark":
             args["line"] -= 1  # Gecko and the student count lines from 1; the line index counts from 0
+        if call.name == "plan":
+            broken = _broken_plan(args)
+            if broken:
+                return f"ERROR: {broken}. Fix the map and call plan again."
         if call.name in STUDENT_FACING:
             blocked = review(call.name, args, state, pack)
             if blocked:
                 self._blocks += 1
                 return blocked
             shown.append((call.name, args))
+            if call.name == "plan":
+                state.plan = {"nodes": args["nodes"], "edges": args["edges"]}
+                if state.role == "prober":
+                    state.role = "teacher"  # the map is shown: from the next turn, teach along it
             if call.name == "mark" and args.get("correction"):
                 state.protected.append(args["correction"])  # private; the guard protects it from now on
             if call.name == "offer_detour":
@@ -205,10 +236,39 @@ def _start_detour(state: SessionState) -> str:
     concept = state.detour["concept"]
     state.parked = {"mode": state.mode, "role": state.role,
                     "view": {k: state.view[k] for k in ("goal", "concepts") if k in state.view}}
-    state.mode, state.role = "learn", "prober"
+    state.mode, state.role, state.plan = "learn", "prober", None
+    state.student_model["probe_answers"] = 0
     state.view.update(goal=f"Understand {concept}", concepts=[concept])
     return (f"Detour started: from the next turn you are in Learn mode on {concept}. The problem stays open; "
             "call end_detour when the student is ready to go back to it.")
+
+
+def _role_setup(role: str, pack) -> tuple[Toolbox, str]:
+    return Toolbox([CORE_TOOLS[n] for n in ROLES[role].tools] + list(pack.tools)), instructions(role, pack.prompt)
+
+
+def _missing_foundation(state: SessionState, student_text: str | None) -> str | None:
+    """Why Gecko should consider stepping back, or None. Only while guiding a problem, not inside a detour."""
+    if state.role != "guide" or state.parked or not student_text:
+        return None
+    if CONFUSED.search(student_text):
+        return "the student says they don't understand"
+    if state.hint_rung is not None and state.hint_rung >= 2 and STUCK.search(student_text):
+        return f"hints have climbed to H{state.hint_rung} and the student is still stuck"
+    return None
+
+
+def _broken_plan(args: dict) -> str | None:
+    ids = [n["id"] for n in args["nodes"]]
+    if not ids:
+        return "the map has no ideas"
+    if len(set(ids)) != len(ids):
+        return "two ideas share an id"
+    for e in args["edges"]:
+        for end in (e["from"], e["to"]):
+            if end not in ids:
+                return f"an edge points to '{end}', which is not an idea on the map"
+    return None
 
 
 def _end_detour(state: SessionState) -> str:
@@ -343,6 +403,8 @@ def _assemble(shown: list[tuple[str, dict]]) -> TutorMessage:
         elif name == "offer_detour":
             msg.card = Card(kind="choice", concept=a["concept"], choices=["Yes, learn it first", "No, keep going"],
                             prompt=f"Want to learn {a['concept']} first, then come back to this problem?")
+        elif name == "plan":
+            msg.plan = {"nodes": a["nodes"], "edges": a["edges"]}
         elif name == "conclude":
             msg.solved = a["outcome"] in ("solved", "solved_with_hints")
             msg.ended = True

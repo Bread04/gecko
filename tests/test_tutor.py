@@ -661,3 +661,154 @@ def test_a_fix_to_line_three_replaces_the_students_third_line(tmp_path):
     revision = next(m["content"] for m in model.requests[-1]["messages"] if "revised" in str(m.get("content")))
     assert "line 3: v' = 3cos(3x)" in revision and "line 4: y' = 2x sin(3x)" in revision
     assert "v' = cos(3x)" not in revision
+
+
+# ---------------------------------------------------------------- stepping back: missing foundations
+
+def _sent(model) -> str:
+    """What the model read as the student's latest message."""
+    return model.requests[-1]["messages"][-1]["content"]
+
+
+def test_a_student_who_doesnt_understand_a_hint_makes_gecko_consider_a_missing_foundation(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("say", {"text": "What do you see?"})),
+        reply(hint(0, "Look at the two factors.")),
+        reply(("say", {"text": "Let's look at that together."})),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    s.send("I'm stuck.")
+    assert "foundation" not in _sent(model).lower()
+    s.send("I don't understand what that hint means.")
+    note = _sent(model)
+    assert "foundation" in note.lower() and "offer_detour" in note
+
+
+def test_hints_that_keep_climbing_make_gecko_check_the_foundations(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("say", {"text": "What do you see?"})),
+        reply(hint(0)), reply(hint(1)), reply(hint(2)), reply(("say", {"text": "Let's step back."})),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    for _ in range(3):
+        s.send("I'm stuck, can I have a hint?")
+        assert "foundation" not in _sent(model).lower()
+    s.send("Still stuck, another hint please.")
+    assert "foundation" in _sent(model).lower()
+
+
+def test_a_detour_card_answered_by_its_button_starts_the_detour(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?",
+                                             "concept": "chain-rule"})),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    s.send("Answer: Yes, learn it first")
+    assert tutor.store.load(s.id).mode == "learn"
+
+
+PLAN = {"nodes": [{"id": "f", "idea": "A function takes an input to an output", "status": "known"},
+                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "gap"},
+                  {"id": "g", "idea": "The chain rule", "status": "goal"}],
+        "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}]}
+
+
+def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("ask", {"kind": "probe", "prompt": "What is a composite function?", "concept": "chain-rule",
+                       "choices": ["A function of a function", "Two functions added"]})),
+        reply(("plan", PLAN), ("say", {"text": "Here's the path from what you know."})),
+        reply(("ask", {"kind": "predict", "prompt": "If g(x) = 3x and f(u) = sin u, what is f(g(x))?",
+                       "choices": ["sin 3x", "3 sin x"]})),
+    )
+    s = tutor.open(LEARN)
+    assert s.send(None).card.kind == "probe"
+    assert tutor.store.load(s.id).role == "prober"
+    shown = s.send("I don't know")
+    assert [n["id"] for n in shown.plan["nodes"]] == ["f", "c", "g"]
+    assert tutor.store.load(s.id).role == "teacher"   # showing the plan hands over to teaching
+    assert s.send("ok").card.kind == "predict"
+    names = {t["function"]["name"] for t in model.requests[-1]["tools"]}
+    assert {"plan", "ask", "say", "end_detour"} <= names and "hint" not in names
+
+
+def test_a_lesson_map_whose_edges_point_nowhere_is_sent_back(tmp_path):
+    broken = {"nodes": PLAN["nodes"], "edges": [{"from": "f", "to": "missing"}]}
+    tutor, model = make(tmp_path, reply(("plan", broken)), reply(("plan", PLAN)))
+    msg = tutor.open(LEARN).send(None)
+    assert msg.plan == PLAN
+    assert model.tool_results()[0].startswith("ERROR") and "missing" in model.tool_results()[0]
+
+
+def test_a_lesson_map_in_a_detour_cannot_carry_the_answer(tmp_path):
+    leaky = {"nodes": [{"id": "a", "idea": "y' = 2x sin(3x) + 3x^2 cos(3x)", "status": "goal"}], "edges": []}
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?"})),
+        *[reply(("plan", leaky)) for _ in range(4)],
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    s.send("Yes")
+    msg = s.send("I don't know")
+    assert msg.plan is None and "3x^2" not in msg.visible_text()
+    assert any(r.startswith("BLOCKED") for r in model.tool_results())
+
+
+def test_the_teacher_returns_to_the_open_problem_when_the_detour_ends(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?"})),
+        reply(("plan", PLAN), ("say", {"text": "Here's the path."})),
+        reply(("end_detour", {}), ("say", {"text": "Back to your problem: what's inside the sine?"})),
+        reply(hint(0)),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    s.send("Yes")
+    s.send("I don't know")
+    assert tutor.store.load(s.id).role == "teacher"
+    s.send("That makes sense now.")
+    state = tutor.store.load(s.id)
+    assert state.mode == "guide" and state.role == "guide"
+    assert s.send("I'm stuck on v'.").hint_rung == 0
+
+
+def test_saying_yes_to_a_detour_hands_over_to_learn_within_the_same_turn(tmp_path):
+    tutor, model = make(
+        tmp_path,
+        reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
+        reply(("start_detour", {})),
+        reply(("ask", {"kind": "probe", "prompt": "What is a composite function?", "concept": "chain-rule",
+                       "choices": ["A function of a function", "Two functions added"]})),
+    )
+    s = tutor.open(GUIDE)
+    s.send(None)
+    msg = s.send("Yes")
+    assert msg.card.kind == "probe"
+    after = model.requests[-1]
+    names = {t["function"]["name"] for t in after["tools"]}
+    assert "plan" in names and "hint" not in names            # the prober's tools, not the guide's
+    assert "Learn (finding the edge)" in after["system"]       # and the prober's instructions
+
+
+def test_after_four_probe_answers_gecko_is_told_to_show_the_map(tmp_path):
+    probe = ("ask", {"kind": "probe", "prompt": "What is a function?", "choices": ["a", "b"]})
+    tutor, model = make(tmp_path, *[reply(probe) for _ in range(5)])
+    s = tutor.open(LEARN)
+    s.send(None)
+    for _ in range(3):
+        s.send("I don't know")
+        assert "show the lesson map" not in _sent(model).lower()
+    s.send("I don't know")
+    assert "show the lesson map" in _sent(model).lower()

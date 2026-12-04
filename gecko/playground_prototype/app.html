@@ -131,6 +131,21 @@
   #detail .it { background:#181818; border:1px solid #2a2a2a; border-radius:5px; padding:5px 6px; margin-top:5px; white-space:pre-wrap; word-break:break-word; }
   #detail .it.blocked { border-color:#7a3b2e; } #detail .it.passed { border-left:2px solid var(--ok); }
 
+  /* right column tabs + lesson map */
+  .rtabs { display:flex; gap:4px; margin-bottom:12px; }
+  .rtabs button { flex:1; padding:3px 0; border:1px solid var(--line); border-radius:5px; font:500 10px var(--g-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .rtabs button.on { background:var(--raise); color:var(--ink); }
+  .ln { border:1px solid var(--line); border-radius:6px; padding:5px 7px; background:#1a1a1a; font:11px/1.35 var(--g-sans); color:var(--soft); }
+  .ln .st { display:block; font:500 9.5px var(--g-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin-bottom:2px; }
+  .ln.known { border-color:#2f4a2f; } .ln.known .st { color:var(--ok); }
+  .ln.gap { border-style:dashed; border-color:var(--line2); }
+  .ln.now { border-color:var(--accent); background:var(--accent-soft); color:var(--ink); box-shadow:0 0 12px rgba(226,176,7,.25); } .ln.now .st { color:var(--accent); }
+  .ln.goal { border-color:var(--ink); color:var(--ink); }
+  .mapnote { font:11px var(--g-mono); color:var(--faint); margin-top:8px; }
+  .pill.learn { color:var(--accent); border-color:#6b5a1a; max-width:320px; overflow:hidden; text-overflow:ellipsis; display:inline-block; }
+  .past { display:flex; flex-wrap:wrap; gap:6px; margin:-8px 0 16px; }
+  .past > span { border:1px solid var(--line); border-radius:6px; padding:2px 8px; font-size:13px; color:var(--muted); }
+
   /* status bar */
   .bar { display:flex; align-items:center; gap:12px; padding:7px 16px; border-top:1px solid #262626; font:11px var(--g-mono); color:var(--muted); }
   .bar .spark { flex:1; display:flex; align-items:flex-end; gap:2px; height:14px; overflow:hidden; }
@@ -167,9 +182,9 @@
     <div class="body">
       <div class="doc"><div class="doc-inner" id="doc"></div></div>
       <div class="map">
-        <span class="label">Services</span>
-        <div id="graph"></div>
-        <div id="detail"></div>
+        <div class="rtabs"><button data-r="map">Lesson map</button><button data-r="svc" class="on">Services</button></div>
+        <div id="lessonwrap" hidden><div id="lesson"></div><div class="mapnote" id="mapnote"></div></div>
+        <div id="svcwrap"><div id="graph"></div><div id="detail"></div></div>
       </div>
     </div>
     <div class="bar">
@@ -192,6 +207,7 @@ const math = s => String(s ?? "").split(/(\$\$[^$]+\$\$|\$[^$\n]+\$|\\\(.+?\\\))
   else if (p.length > 2 && p.startsWith("$") && p.endsWith("$")) tex = p.slice(1, -1);
   else if (p.startsWith("\\(") && p.endsWith("\\)")) tex = p.slice(2, -2);
   if (tex === null || !window.katex) return esc(p);
+  tex = tex.replace(/\\\\(?=[a-zA-Z])/g, "\\");  // a model that over-escapes writes \\cdot for \cdot
   try { return katex.renderToString(tex, {throwOnError:false, displayMode:display}); } catch { return esc(p); }
 }).join("");
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s/60)} min ago` : s < 86400 ? `${Math.floor(s/3600)} h ago` : `${Math.floor(s/86400)} d ago`; };
@@ -269,6 +285,43 @@ function renderServices() {
   $("spark").innerHTML = traces.map((x, i) => `<i class="${i === traces.length - 1 ? "last" : ""}" style="height:${Math.max(2, 14 * x.ms / max)}px" title="${x.ms} ms"></i>`).join("");
 }
 
+// ---------- lesson map (learn): known ideas at the bottom, the goal at the top
+let rtab = "svc";
+document.querySelectorAll(".rtabs button").forEach(b => b.onclick = () => { rtab = b.dataset.r; renderRight(); });
+function renderRight() {
+  document.querySelectorAll(".rtabs button").forEach(b => b.classList.toggle("on", b.dataset.r === rtab));
+  $("lessonwrap").hidden = rtab !== "map"; $("svcwrap").hidden = rtab !== "svc";
+  if (rtab === "map") renderLesson();
+}
+const STATUS_LABEL = {known:"you hold this", gap:"to learn", now:"learning now", goal:"goal"};
+function renderLesson() {
+  const plan = current && current.plan;
+  if (!plan || !plan.nodes.length) {
+    $("lesson").innerHTML = ""; $("lesson").style.height = "0";
+    $("mapnote").textContent = "No lesson map yet. When Gecko steps back to teach a missing idea, the path from what you know to the goal appears here.";
+    return;
+  }
+  const ids = plan.nodes.map(n => n.id), preds = Object.fromEntries(ids.map(i => [i, []]));
+  plan.edges.forEach(e => preds[e.to] && preds[e.to].push(e.from));
+  const depth = {}, seen = new Set();
+  const d = id => { if (id in depth) return depth[id]; if (seen.has(id)) return 0; seen.add(id);
+    return depth[id] = preds[id].length ? 1 + Math.max(...preds[id].map(d)) : 0; };
+  ids.forEach(d);
+  // the column is narrow: one idea per row, goal at the top, foundations at the bottom. Rows flow, so long
+  // ideas never overlap; each row says which ideas it builds on, by number from the bottom.
+  const order = ids.slice().sort((x, y) => depth[y] - depth[x]);
+  const num = Object.fromEntries(order.slice().reverse().map((id, i) => [id, i + 1]));
+  const byId = Object.fromEntries(plan.nodes.map(n => [n.id, n]));
+  $("lesson").style.height = "auto";
+  $("lesson").innerHTML = order.map((id, r) => {
+    const n = byId[id], needs = preds[id].map(p => num[p]).sort((x, y) => x - y);
+    const lit = n.status !== "gap" && order[r + 1] && byId[order[r + 1]].status !== "gap";
+    return `<div class="ln ${n.status}"><span class="st">${num[id]} · ${STATUS_LABEL[n.status] || n.status}${needs.length ? ` · needs ${needs.join(", ")}` : ""}</span>${math(n.idea)}</div>` +
+           (r < order.length - 1 ? `<div class="edge ${lit ? "ran" : ""}"></div>` : "");
+  }).join("");
+  $("mapnote").textContent = current.detour ? `Stepping back to learn ${current.detour}. Your problem stays open: Gecko brings you back to it after.` : "From what you know (bottom) up to the goal (top).";
+}
+
 // ---------- header
 function renderTop() {
   const s = current, subject = s ? s.subject : draft.subject;
@@ -276,7 +329,11 @@ function renderTop() {
   const p = $("pack");
   if (subject) { p.hidden = false; p.className = "pill " + (isChecked(subject) ? "" : "safe"); p.textContent = isChecked(subject) ? `✓ ${subject} · checked` : `${subject} · safe mode`; }
   else p.hidden = true;
-  $("modepill").hidden = !s; if (s) $("modepill").textContent = s.mode === "check" ? "✓ Check" : "◇ Guide";
+  $("modepill").hidden = !s;
+  if (s) { const learning = s.liveMode === "learn";
+    $("modepill").className = "pill" + (learning ? " learn" : "");
+    $("modepill").textContent = learning ? (s.detour ? `↓ Stepping back · ${s.detour}` : "◆ Learn") : s.mode === "check" ? "✓ Check" : "◇ Guide";
+    $("modepill").title = $("modepill").textContent; }
   $("ring").classList.toggle("spin", busy);
   $("state").textContent = busy ? "Thinking" : !s ? "Ready" : s.status === "solved" ? "Solved" : "Your turn";
   $("busy").hidden = !busy;
@@ -298,7 +355,7 @@ const EXAMPLES = [
 function newSession(mode) {
   if (busy) return;
   current = null; selected = null; draft = {mode, subject:"maths", problem:"", lines:"", read:null};
-  renderForm(); renderSessions(); renderTop(); renderServices();
+  rtab = "svc"; renderForm(); renderSessions(); renderTop(); renderServices(); renderRight();
 }
 function renderForm() {
   $("doc").innerHTML = `<div class="form">
@@ -360,9 +417,10 @@ function geckoHTML(m, cardShownBelow) {
   if (m.hint_rung !== null) tag += `<span class="label hint">Hint · H${m.hint_rung}</span>`;
   if (m.solved) tag += `<span class="label" style="color:var(--ok)">Solved by you</span>`;
   let h = (tag ? `<div class="tagline">${tag}</div>` : "") + (m.text ? `<p class="prose">${math(m.text)}</p>` : "");
+  if (m.plan) h += `<div class="tagline"><span class="label hint">Lesson map updated → see the right</span></div>`;
   if (m.card && !cardShownBelow) {  // a question with no choices (or an old card) reads as part of the text
     h += `<div class="tagline"><span class="label">${CARD_LABEL[m.card.kind] || "Question"}</span></div><p class="prose">${math(m.card.prompt)}</p>` +
-         (m.card.choices.length ? `<p class="prose" style="color:var(--muted)">${m.card.choices.map(math).join(" · ")}</p>` : "");
+         (m.card.choices.length ? `<div class="past">${m.card.choices.map(c => `<span>${math(c)}</span>`).join("")}</div>` : "");
   }
   return h;
 }
@@ -372,7 +430,7 @@ function cardHTML(card) {
     <div class="q"><span class="label">${CARD_LABEL[card.kind] || "Question"}</span><div class="p">${math(card.prompt)}</div></div>
     <div class="opts">${card.choices.map((c, i) => `<button class="opt" data-c="${i}"><span class="r"></span><span>${math(c)}</span></button>`).join("")}
       <button class="opt idk" data-c="idk"><span class="r"></span><span>I don't know</span></button></div>
-    <div class="conf"><span class="label">Confidence</span><input type="range" id="conf" min="0" max="100" value="50"><span class="v" id="confv">50%</span></div>
+    ${card.kind === "choice" ? "" : `<div class="conf"><span class="label">Confidence</span><input type="range" id="conf" min="0" max="100" value="50"><span class="v" id="confv">50%</span></div>`}
     ${replyHTML("Your thinking", "Why this answer? Whatever comes to mind.", "Submit answer", true)}
   </div>`;
 }
@@ -380,7 +438,7 @@ function replyHTML(label, ph, btn, inCard) {
   return `<div class="${inCard ? "thinking" : "card thinking"}"><span class="label">${label}</span>
     <textarea id="say" placeholder="${ph}"></textarea>
     <div class="actions"><span class="keys">↵ sends · shift+↵ new line</span>
-      <button class="btn ghost" id="hint">Hint</button>
+      ${current.liveMode === "learn" ? "" : `<button class="btn ghost" id="lost">I don't get it</button><button class="btn ghost" id="hint">Hint</button>`}
       ${current.mode === "check" ? `<button class="btn ghost" id="recheck">Check again</button>` : ""}
       <button class="btn primary" id="submit">${btn}</button></div></div>`;
 }
@@ -414,12 +472,14 @@ function wire() {
       const card = current.transcript[current.transcript.length - 1].message.card;
       if (choice === null && !thinking) return;
       const pick = choice === null ? "" : choice === "idk" ? "I don't know" : card.choices[+choice];
+      if (card.kind === "choice" && pick) { send(pick + (thinking ? ` ${thinking}` : "")); return; }
       send([pick && `Answer: ${pick}`, pick && pick !== "I don't know" && `(confidence ${$("conf").value}%)`, thinking && `My thinking: ${thinking}`].filter(Boolean).join(" "));
     } else if (thinking) send(thinking);
   };
   if ($("submit")) $("submit").onclick = submit;
   if ($("say")) $("say").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } };
   if ($("hint")) $("hint").onclick = () => send("I'm stuck. Can I have a hint?");
+  if ($("lost")) $("lost").onclick = () => send("I don't understand what that means.");
   if ($("recheck")) $("recheck").onclick = () => {
     const edits = current.lines.map((t, i) => t !== current.sent[i] ? `line ${i + 1}: ${t.trim()}` : null).filter(Boolean);
     if (!edits.length) { alert("Change a line in your working first, then check again."); return; }
@@ -427,7 +487,7 @@ function wire() {
   };
 }
 
-function open(s) { current = s; selected = null; renderSessions(); renderTop(); renderDoc(); renderServices(); }
+function open(s) { current = s; selected = null; rtab = s.plan ? "map" : "svc"; renderSessions(); renderTop(); renderDoc(); renderServices(); renderRight(); }
 
 async function call(path, body) {
   const s = current;
@@ -438,12 +498,15 @@ async function call(path, body) {
     if (data.error) throw new Error(data.error);
     s.id = data.id; s.lines = data.lines || s.lines; s.sent = s.lines.slice(); s.marks = data.message.marks;
     s.safe = !data.trace.route.checked; s.traces.push(data.trace);
+    const newMap = data.plan && JSON.stringify(data.plan) !== JSON.stringify(s.plan);
+    s.liveMode = data.mode; s.role = data.role; s.detour = data.detour; s.plan = data.plan;
+    if (newMap) rtab = "map";
     s.transcript.push({who:"gecko", message:data.message});
     s.status = data.message.solved ? "solved" : "waiting"; s.updated = Date.now();
   } catch (e) { s.transcript.push({who:"error", text:String(e.message || e)}); }
   busy = false;
   save();
-  if (current === s) { renderTop(); renderDoc(); renderServices(); }
+  if (current === s) { renderTop(); renderDoc(); renderServices(); renderRight(); }
   renderSessions();
 }
 
