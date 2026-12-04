@@ -55,9 +55,11 @@ TABS = ["Look here", "Pattern", "Narrow it", "The idea", "Outline"]
 hint_sessions: dict[tuple, str] = {}
 
 
-def statement(text: str, subject: str = "maths") -> str:
-    """The notes page sends a bare 'y = ...' to differentiate; the overlay sends the question as written."""
-    if subject_key(subject) == "maths" and re.fullmatch(r"\s*y\s*=[^=]*", text) and not re.search(r"[A-Za-z]{4,}\s+[A-Za-z]{4,}", text):
+def statement(body: dict, subject: str = "maths") -> str:
+    """The notes page is a differentiation drill and sends a bare 'y = ...'. The overlay sends the student's
+    own question, which is used exactly as written: it can be any maths, or any subject."""
+    text = body["problem"]
+    if not body.get("as_written") and subject_key(subject) == "maths" and re.fullmatch(r"\s*y\s*=[^=]*", text) and not re.search(r"[A-Za-z]{4,}\s+[A-Za-z]{4,}", text):
         return f"Differentiate {text} with respect to x."
     return text
 
@@ -125,7 +127,7 @@ def api_check(body: dict) -> dict:
     # Gecko and the page both count the working from line 1; a gap the student left stays a line
     subject = body.get("subject") or "maths"
     checked = tutor.pack_for(subject) is not tutor.fallback_pack
-    view = {"id": "notes", "kind": "check", "subject": subject, "problem": statement(body["problem"], subject),
+    view = {"id": "notes", "kind": "check", "subject": subject, "problem": statement(body, subject),
             "lines": [t if t.strip() else "(blank line)" for t in raw]}
     session = tutor.open(view)
     msg = session.send(None)
@@ -158,7 +160,7 @@ def api_hint(body: dict) -> dict:
     ask = f"My working so far:\n{working}\nI'm stuck. Can I have a hint?"
     if key not in hint_sessions:
         session = tutor.open({"id": "hint", "kind": "guide", "subject": subject,
-                              "problem": statement(body["problem"], subject)})
+                              "problem": statement(body, subject)})
         session.send(None)  # Gecko solves it privately and opens; the student's hint request comes next
         hint_sessions[key] = session.id
     session = tutor.resume(hint_sessions[key])

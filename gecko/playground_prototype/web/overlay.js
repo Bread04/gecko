@@ -86,7 +86,7 @@
 
   async function check() {
     try {
-      const r = await api("/api/check", { subject: state.subject, problem: state.problem, lines: state.lines, session: state.session });
+      const r = await api("/api/check", { as_written: true, subject: state.subject, problem: state.problem, lines: state.lines, session: state.session });
       state.result = r;
       if (r.status === "error") state.hadError = true;
       drawMarks(r);
@@ -129,7 +129,7 @@
 
   async function hint(level) {
     const r = state.result; if (!r) return;
-    const h = await api("/api/hint", { subject: state.subject, problem: state.problem, lines: state.lines, level: Math.min(5, level), session: state.session });
+    const h = await api("/api/hint", { as_written: true, subject: state.subject, problem: state.problem, lines: state.lines, level: Math.min(5, level), session: state.session });
     state.hintLevel = h.level; state.maxHint = Math.max(state.maxHint, h.level);
     bubble?.remove(); bubble = null;
     if (!hintBox) { hintBox = el("div", "g-hint"); hintBox.setAttribute("role", "dialog"); layer.appendChild(hintBox); }
@@ -145,9 +145,9 @@
   }
 
   function askForQuestion() {
-    showBubble(0, { text: "I can see your working, but not the question. What are you differentiating?", buttons: [] });
+    showBubble(0, { text: "I can see your working, but not the question. What question are you answering?", buttons: [] });
     const row = el("form", "ask");
-    const input = el("input"); input.placeholder = "y = x^2 sin(3x)";
+    const input = el("input"); input.placeholder = "e.g. Solve x^2 - 5x + 6 = 0";
     const go = el("button", "g-btn primary", "Check");
     row.append(input, go);
     row.onsubmit = (e) => { e.preventDefault(); if (input.value.trim()) { state.problem = input.value.trim(); check(); } };
