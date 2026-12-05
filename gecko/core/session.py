@@ -24,6 +24,12 @@ class SessionState:
     parked: dict | None = None  # the problem's mode and role, kept while a detour runs
     warmup: dict | None = None  # guide: {ideas, answers, done}, the check on foundations before the problem
     plan: dict | None = None  # the lesson map last shown to the student (learn)
+    card: dict | None = None  # the card waiting for an answer, with its private right answer (never shown)
+    evidence: list[dict] = field(default_factory=list)  # every card answer, marked by code (SPEC §8.1)
+    awaiting_grade: bool = False  # a recall / explain answer the model must judge before replying
+    probe: dict | None = None  # the Prober's assessment from probe_done: strands and where each stops
+    cycle: dict | None = None  # the open reasoning step: {node, stage: predicted / checking / repair}
+    progress: dict = field(default_factory=dict)  # per map idea: {passed, open, last_transfer}
     cost_usd: float = 0.0
 
 

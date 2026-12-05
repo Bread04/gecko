@@ -78,6 +78,25 @@ class MathsPack:
         answer = protected_answer(solution, protected)
         return find_leaks(text, answer, problem)
 
+    def check_card(self, right: str, wrong: list[str], verify: str) -> Verification:
+        """A card's right choice must equal `verify`, and no wrong choice may (two right answers)."""
+        try:
+            target = derive(verify)
+        except Exception as exc:
+            return Verification(UNVERIFIABLE, f"the verify expression could not be evaluated ({exc})")
+
+        def equal(choice: str) -> bool | None:
+            try:
+                return bool(matches_answer(target, Answer(expressions=[_choice_expr(choice)])))
+            except Exception:
+                return None
+
+        if equal(right) is False:
+            return Verification(REFUTED, f"the right choice is not equal to {target}")
+        if any(equal(w) for w in wrong):
+            return Verification(REFUTED, f"a wrong choice is also equal to {target}, so two choices are right")
+        return Verification(VERIFIED) if equal(right) else Verification(UNVERIFIABLE, "the choice is not maths")
+
     def judge_error(self, line: str, correction: str, solution: Solution) -> Verification:
         student, fixed = _clauses(line), _clauses(correction)
         for segments in student:  # the line contradicts itself: "3 - 2 = 5"
@@ -102,6 +121,12 @@ class MathsPack:
 
 
 CONSTANT = re.compile(r"\s*\+\s*C(?![A-Za-z0-9_])")
+
+
+def _choice_expr(choice: str) -> str:
+    """A choice as the checker reads it: no $ signs, and only the right side of "y' = ..."."""
+    text = choice.replace("$", "").strip()
+    return text.split("=")[-1].strip() if "=" in text else text
 
 
 def _known_values(solution: Solution) -> dict:

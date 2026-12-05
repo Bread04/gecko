@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
-CARD_KINDS = {"predict", "check", "probe", "choice"}
+CARD_KINDS = {"predict", "check", "probe", "choice", "recall", "explain"}
 MARK_STATUSES = {"given", "ok", "error", "carried", "unsure"}
 
 
@@ -22,6 +22,7 @@ class Card:
     prompt: str
     choices: list[str] = field(default_factory=list)
     concept: str = ""  # which concept a probe or check is about
+    node: str = ""  # learn: the map idea a teaching card belongs to, so the app can give each idea its own page
 
 
 @dataclass
@@ -48,6 +49,7 @@ class TutorMessage:
     problem: PractiseProblem | None = None  # practise: the next problem posed
     verdict: str | None = None  # practise: "right"/"wrong" on the student's previous answer
     plan: dict | None = None  # learn: the lesson map {nodes: [{id, idea, status}], edges: [{from, to}]}
+    graded: dict | None = None  # code's mark on the student's last card answer: {kind, correct, picked, ...}
     cost_usd: float = 0.0
 
     def visible_text(self) -> str:

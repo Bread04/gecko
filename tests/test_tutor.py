@@ -16,6 +16,16 @@ def make(tmp_path, *replies):
     return GeckoTutor(model, data_dir=tmp_path), model
 
 
+def probe(prompt="What is a composite function?", choices=("A function of a function", "Two functions added"),
+          answer=None, concept="chain-rule"):
+    """A graded probe card: the right choice rides along privately in 'answer'."""
+    return ("ask", {"kind": "probe", "prompt": prompt, "choices": list(choices), "answer": answer or choices[0],
+                    "concept": concept})
+
+
+DONE = ("probe_done", {"strands": [{"strand": "chain rule", "edge": "composite functions"}]})
+
+
 # ---------------------------------------------------------------- slice 1: only tools reach the student
 
 def test_the_student_sees_what_the_tutor_says_through_tools(tmp_path):
@@ -254,7 +264,8 @@ def test_sloppy_model_arguments_are_repaired(tmp_path):
     tutor, _ = make(
         tmp_path,
         reply(("say", double_encoded),
-              ("ask", {"kind": "choice", "prompt": "Which rule?", "choices": '["product", "chain"]'})),
+              ("ask", {"kind": "probe", "prompt": "Which rule?", "choices": '["product", "chain"]', "answer": "chain",
+                       "concept": "chain-rule"})),
     )
     msg = tutor.open(LEARN).send(None)
     assert msg.text == "Hello."
@@ -264,8 +275,9 @@ def test_sloppy_model_arguments_are_repaired(tmp_path):
 def test_invalid_arguments_come_back_as_errors_the_model_can_fix(tmp_path):
     tutor, model = make(
         tmp_path,
-        reply(("ask", {"kind": "quiz", "prompt": "What is a derivative?"})),
-        reply(("ask", {"kind": "probe", "prompt": "What is a derivative?", "concept": "power-rule"})),
+        reply(("ask", {"kind": "quiz", "prompt": "What is a derivative?", "choices": ["a", "b"], "answer": "a",
+                       "concept": "power-rule"})),
+        reply(probe("What is a derivative?", ("a rate of change", "an area"), concept="power-rule")),
     )
     s = tutor.open(LEARN)
     assert s.send(None).card.kind == "probe"
@@ -420,8 +432,7 @@ def test_a_detour_to_learn_starts_only_after_the_student_says_yes_and_returns_to
         reply(("commit_solution", SOLUTION), ("say", {"text": "Which rule fits?"})),
         reply(("start_detour", {})),                                    # not offered yet: refused
         reply(("offer_detour", {"concept": "chain-rule"})),
-        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?",
-                                             "concept": "chain-rule"})),
+        reply(("start_detour", {}), probe()),
         reply(("end_detour", {}), ("say", {"text": "Back to your problem."})),
         reply(hint(0, "Look again at what's inside the sine.")),
     )
@@ -633,8 +644,7 @@ def test_a_detour_resumed_in_a_fresh_tutor_returns_to_the_same_problem(tmp_path)
     first, _ = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
-        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?",
-                                             "concept": "chain-rule"})),
+        reply(("start_detour", {}), probe()),
     )
     s = first.open(GUIDE)
     s.send(None)
@@ -740,8 +750,7 @@ def test_a_detour_card_answered_by_its_button_starts_the_detour(tmp_path):
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
-        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?",
-                                             "concept": "chain-rule"})),
+        reply(("start_detour", {}), probe()),
     )
     s = tutor.open(GUIDE)
     s.send(None)
@@ -750,7 +759,7 @@ def test_a_detour_card_answered_by_its_button_starts_the_detour(tmp_path):
 
 
 PLAN = {"nodes": [{"id": "f", "idea": "A function takes an input to an output", "status": "known"},
-                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "gap"},
+                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "now"},
                   {"id": "g", "idea": "The chain rule", "status": "goal"}],
         "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}]}
 
@@ -758,18 +767,18 @@ PLAN = {"nodes": [{"id": "f", "idea": "A function takes an input to an output", 
 def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
     tutor, model = make(
         tmp_path,
-        reply(("ask", {"kind": "probe", "prompt": "What is a composite function?", "concept": "chain-rule",
-                       "choices": ["A function of a function", "Two functions added"]})),
+        reply(probe()),
+        reply(DONE),
         reply(("plan", PLAN), ("say", {"text": "Here's the path from what you know."})),
         reply(("ask", {"kind": "predict", "prompt": "If g(x) = 3x and f(u) = sin u, what is f(g(x))?",
-                       "choices": ["sin 3x", "3 sin x"]})),
+                       "choices": ["sin 3x", "3 sin x"], "answer": "sin 3x", "node": "c"})),
     )
     s = tutor.open(LEARN)
     assert s.send(None).card.kind == "probe"
     assert tutor.store.load(s.id).role == "prober"
     shown = s.send("I don't know")
     assert [n["id"] for n in shown.plan["nodes"]] == ["f", "c", "g"]
-    assert tutor.store.load(s.id).role == "teacher"   # showing the plan hands over to teaching
+    assert tutor.store.load(s.id).role == "teacher"   # probe_done hands over to the Teacher, who plans
     assert s.send("ok").card.kind == "predict"
     names = {t["function"]["name"] for t in model.requests[-1]["tools"]}
     assert {"plan", "ask", "say", "end_detour"} <= names and "hint" not in names
@@ -777,10 +786,10 @@ def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
 
 def test_a_lesson_map_whose_edges_point_nowhere_is_sent_back(tmp_path):
     broken = {"nodes": PLAN["nodes"], "edges": [{"from": "f", "to": "missing"}]}
-    tutor, model = make(tmp_path, reply(("plan", broken)), reply(("plan", PLAN)))
+    tutor, model = make(tmp_path, reply(DONE), reply(("plan", broken)), reply(("plan", PLAN)))
     msg = tutor.open(LEARN).send(None)
     assert msg.plan == PLAN
-    assert model.tool_results()[0].startswith("ERROR") and "missing" in model.tool_results()[0]
+    assert model.tool_results()[1].startswith("ERROR") and "missing" in model.tool_results()[1]
 
 
 def test_a_lesson_map_in_a_detour_cannot_carry_the_answer(tmp_path):
@@ -788,8 +797,8 @@ def test_a_lesson_map_in_a_detour_cannot_carry_the_answer(tmp_path):
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
-        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?"})),
-        *[reply(("plan", leaky)) for _ in range(4)],
+        reply(("start_detour", {}), probe()),
+        reply(DONE), *[reply(("plan", leaky)) for _ in range(4)],
     )
     s = tutor.open(GUIDE)
     s.send(None)
@@ -803,8 +812,8 @@ def test_the_teacher_returns_to_the_open_problem_when_the_detour_ends(tmp_path):
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
-        reply(("start_detour", {}), ("ask", {"kind": "probe", "prompt": "What is a composite function?"})),
-        reply(("plan", PLAN), ("say", {"text": "Here's the path."})),
+        reply(("start_detour", {}), probe()),
+        reply(DONE), reply(("plan", PLAN), ("say", {"text": "Here's the path."})),
         reply(("end_detour", {}), ("say", {"text": "Back to your problem: what's inside the sine?"})),
         reply(hint(0)),
     )
@@ -824,8 +833,7 @@ def test_saying_yes_to_a_detour_hands_over_to_learn_within_the_same_turn(tmp_pat
         tmp_path,
         reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
         reply(("start_detour", {})),
-        reply(("ask", {"kind": "probe", "prompt": "What is a composite function?", "concept": "chain-rule",
-                       "choices": ["A function of a function", "Two functions added"]})),
+        reply(probe()),
     )
     s = tutor.open(GUIDE)
     s.send(None)
@@ -833,27 +841,28 @@ def test_saying_yes_to_a_detour_hands_over_to_learn_within_the_same_turn(tmp_pat
     assert msg.card.kind == "probe"
     after = model.requests[-1]
     names = {t["function"]["name"] for t in after["tools"]}
-    assert "plan" in names and "hint" not in names            # the prober's tools, not the guide's
+    assert "probe_done" in names and "plan" not in names and "hint" not in names   # the Prober's own tools
     assert "Learn (find the edge)" in after["system"]       # and the prober's instructions
 
 
 def test_after_four_probe_answers_gecko_is_told_to_show_the_map(tmp_path):
-    probe = ("ask", {"kind": "probe", "prompt": "What is a function?", "choices": ["a", "b"]})
-    tutor, model = make(tmp_path, *[reply(probe) for _ in range(5)])
+    card = probe("What is a function?", ("a", "b"))
+    tutor, model = make(tmp_path, *[reply(card) for _ in range(5)])
     s = tutor.open(LEARN)
     s.send(None)
     for _ in range(3):
         s.send("I don't know")
-        assert "show the lesson map" not in _sent(model).lower()
+        assert "probe_done" not in _sent(model)
     s.send("I don't know")
-    assert "show the lesson map" in _sent(model).lower()
+    assert "probe_done" in _sent(model)
 
 
 # ---------------------------------------------------------------- warm-up: check the foundations before the problem
 
 IDEAS = ["the product rule", "the derivative of sin(kx)"]
 WARM = dict(SOLUTION, ideas=IDEAS)
-PROBE = ("ask", {"kind": "probe", "prompt": "What does the product rule say?", "choices": ["u'v + uv'", "u'v'"]})
+PROBE = ("ask", {"kind": "probe", "prompt": "What does the product rule say?", "choices": ["u'v + uv'", "u'v'"],
+                 "answer": "u'v + uv'"})
 
 
 def test_a_guided_problem_starts_with_a_warm_up_on_the_ideas_its_solution_uses(tmp_path):
@@ -948,7 +957,7 @@ def test_a_student_who_asks_to_learn_the_idea_starts_the_detour_without_a_card(t
         tmp_path,
         reply(("commit_solution", SOLUTION), ("say", {"text": "Want to step back and learn the chain rule first?"})),
         reply(("start_detour", {"concept": "chain-rule"})),
-        reply(("ask", {"kind": "probe", "prompt": "What is a composite function?", "choices": ["a", "b"]})),
+        reply(probe(choices=("a", "b"))),
     )
     s = tutor.open(GUIDE)
     s.send(None)
@@ -976,15 +985,15 @@ NOTES = {"id": "n1", "kind": "learn", "subject": "maths",
          "notes": "Integration by parts. Since (uv)' = u'v + uv', integrating both sides gives\n"
                   "int u dv = uv - int v du.\nExample: int x e^x dx = x e^x - e^x + C.",
          "focus": "why integrating both sides gives the formula"}
-NOTES_MAP = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known", "skipped": False},
-                       {"id": "b", "idea": "integrating undoes differentiating", "status": "gap", "skipped": True},
-                       {"id": "c", "idea": "the integration by parts formula", "status": "goal", "skipped": False}],
+NOTES_MAP = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known", "skipped": False, "line": 1},
+                       {"id": "b", "idea": "integrating undoes differentiating", "status": "now", "skipped": True, "line": 1},
+                       {"id": "c", "idea": "the integration by parts formula", "status": "goal", "skipped": False, "line": 2}],
              "edges": [{"from": "a", "to": "c"}, {"from": "b", "to": "c"}]}
 
 
 def test_a_learn_session_can_start_from_a_page_of_lecture_notes(tmp_path):
-    tutor, model = make(tmp_path, reply(("ask", {"kind": "probe", "prompt": "What is the derivative of uv?",
-                                                  "choices": ["u'v + uv'", "u'v'"], "concept": "the product rule"})))
+    tutor, model = make(tmp_path, reply(probe("What is the derivative of uv?", ("u'v + uv'", "u'v'"),
+                                              concept="the product rule")))
     s = tutor.open(NOTES)
     msg = s.send(None)
     assert msg.card.kind == "probe"                         # no solution to commit: Learn teaches, it doesn't solve
@@ -1001,7 +1010,8 @@ def test_without_a_chosen_part_gecko_is_told_to_ask_which_part(tmp_path):
 
 
 def test_the_lesson_map_flags_a_step_the_notes_skip(tmp_path):
-    tutor, model = make(tmp_path, reply(("plan", NOTES_MAP), ("say", {"text": "We'll start from the product rule."})))
+    tutor, model = make(tmp_path, reply(DONE), reply(("plan", NOTES_MAP),
+                                                     ("say", {"text": "We'll start from the product rule."})))
     s = tutor.open(NOTES)
     msg = s.send(None)
     skipped = [n["idea"] for n in msg.plan["nodes"] if n.get("skipped")]
@@ -1011,8 +1021,8 @@ def test_the_lesson_map_flags_a_step_the_notes_skip(tmp_path):
 
 def test_a_probe_turn_that_only_talks_is_sent_back_for_its_question(tmp_path):
     tutor, model = make(tmp_path, reply(("say", {"text": "Let me first find where your understanding begins."})),
-                        reply(("ask", {"kind": "probe", "prompt": "What is the derivative of uv?",
-                                       "choices": ["u'v + uv'", "u'v'"], "concept": "the product rule"})))
+                        reply(probe("What is the derivative of uv?", ("u'v + uv'", "u'v'"),
+                                    concept="the product rule")))
     msg = tutor.open(NOTES).send(None)
     assert msg.card is not None and msg.card.kind == "probe"
     assert "probe" in _sent(model).lower()
@@ -1022,7 +1032,28 @@ def test_a_map_of_notes_must_say_for_every_idea_whether_the_notes_skip_it(tmp_pa
     undecided = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known"},
                            {"id": "c", "idea": "the integration by parts formula", "status": "goal"}],
                  "edges": [{"from": "a", "to": "c"}]}
-    tutor, model = make(tmp_path, reply(("plan", undecided)), reply(("plan", NOTES_MAP), ("say", {"text": "Here's the path."})))
+    tutor, model = make(tmp_path, reply(DONE), reply(("plan", undecided)),
+                        reply(("plan", NOTES_MAP), ("say", {"text": "Here's the path."})))
     msg = tutor.open(NOTES).send(None)
-    assert model.tool_results()[0].startswith("ERROR") and "skipped" in model.tool_results()[0]
+    assert model.tool_results()[1].startswith("ERROR") and "skipped" in model.tool_results()[1]
     assert [n["idea"] for n in msg.plan["nodes"] if n.get("skipped")] == ["integrating undoes differentiating"]
+
+
+def test_gecko_reads_the_notes_with_numbered_lines(tmp_path):
+    tutor, model = make(tmp_path, reply(probe("What is the derivative of uv?", ("u'v + uv'", "u'v'"),
+                                              concept="the product rule")))
+    tutor.open(NOTES).send(None)
+    prompt = str(model.requests[0]["messages"])
+    assert "1| Integration by parts." in prompt and "2| int u dv = uv - int v du." in prompt
+
+
+def test_each_idea_on_a_notes_map_names_the_notes_line_it_explains(tmp_path):
+    no_lines = {"nodes": [{k: v for k, v in n.items() if k != "line"} for n in NOTES_MAP["nodes"]],
+                "edges": NOTES_MAP["edges"]}
+    past_end = {"nodes": [dict(n, line=9) for n in NOTES_MAP["nodes"]], "edges": NOTES_MAP["edges"]}
+    tutor, model = make(tmp_path, reply(DONE), reply(("plan", no_lines), ("plan", past_end), ("plan", NOTES_MAP),
+                                                     ("say", {"text": "Here's the path."})))
+    msg = tutor.open(NOTES).send(None)
+    errors = [r for r in model.tool_results() if r.startswith("ERROR")]
+    assert len(errors) == 2 and all("line" in r for r in errors)
+    assert [n["line"] for n in msg.plan["nodes"]] == [1, 1, 2]

@@ -6,6 +6,7 @@ The student shows finished working, one line at a time.
 
 - When you commit the solution, put 2 or 3 foundation ideas in `ideas`.
 - Before you mark the working, ask one `probe` card for each idea. Ask one card in each turn.
+- Put the correct choice in `answer`. The student does not see it. Code marks their answer.
 - Use the checker on each choice. Make exactly one choice correct.
 - Do not mark lines during the warm-up. Do not teach during the warm-up.
 - After the warm-up, mark every line. Then offer a detour on each idea that the student missed.

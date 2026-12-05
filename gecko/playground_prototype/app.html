@@ -56,7 +56,7 @@
   .status { display:inline-flex; align-items:center; gap:7px; font:500 10.5px var(--g-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--soft); white-space:nowrap; }
   .ring { width:13px; height:13px; border-radius:50%; border:2px solid var(--line2); border-top-color:var(--ink); }
   .ring.spin { animation:spin .9s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
-  .body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 210px; }
+  .body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 280px; }
   .doc { overflow:auto; padding:22px 34px 40px; }
   .doc-inner { max-width:760px; margin:0 auto; }
   .prose { font:15px/1.7 var(--g-sans); color:var(--ink); white-space:pre-wrap; margin:0 0 16px; }
@@ -161,6 +161,20 @@
   .ln.now { border-color:var(--accent); background:var(--accent-soft); color:var(--ink); box-shadow:0 0 12px rgba(226,176,7,.25); } .ln.now .st { color:var(--accent); }
   .ln.goal { border-color:var(--ink); color:var(--ink); }
   .mapnote { font:11px var(--g-mono); color:var(--faint); margin-top:8px; }
+  .ln.taught { border-color:#2f4a2f; background:#17211a; color:var(--ink); } .ln.taught .st { color:var(--ok); }
+  .graph { position:relative; display:flex; flex-direction:column; gap:26px; }
+  .graph .row { display:flex; gap:8px; justify-content:center; }
+  .graph .ln { flex:1 1 0; min-width:0; position:relative; z-index:1; }
+  .graph svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+  .graph path { fill:none; stroke:var(--line2); stroke-width:1.2; }
+  .graph path.ran { stroke:var(--accent); }
+  .trail { margin-bottom:14px; font:11px/1.45 var(--g-sans); color:var(--soft); }
+  .trail .label { display:block; margin-bottom:4px; }
+  .trail .t { display:grid; grid-template-columns:14px 1fr; gap:4px; }
+  .trail .ok { color:var(--ok); } .trail .no { color:var(--accent); } .trail .mc { color:var(--accent); font-style:italic; }
+  .trail .edgeline { margin-top:6px; padding:5px 7px; border:1px dashed var(--line2); border-radius:6px; }
+  .trail .edgeline .strand { color:var(--ink); margin-bottom:2px; }
+  .you .mk { margin-left:8px; } .you .mk.ok { color:var(--ok); } .you .mk.no { color:var(--accent); }
   .pill.learn { color:var(--accent); border-color:#6b5a1a; max-width:320px; overflow:hidden; text-overflow:ellipsis; display:inline-block; }
   .past { display:flex; flex-wrap:wrap; gap:6px; margin:-8px 0 16px; }
   .past > span { border:1px solid var(--line); border-radius:6px; padding:2px 8px; font-size:13px; color:var(--muted); }
@@ -172,6 +186,94 @@
   .bar .chip { border:1px solid var(--line); border-radius:5px; padding:1px 7px; color:var(--soft); }
   .bar .busy { color:var(--accent); }
   .disclaimer { padding:0 16px 8px; font:10.5px var(--g-mono); color:var(--faint); }
+  /* Learn reads as a page of a textbook: prose, centred equations, one definition box, cards inline */
+  .body { position:relative; }
+  .body.reading { grid-template-columns:minmax(0,1fr) 0; }
+  .body.reading > .map { display:none; }
+  .body.reading.side { grid-template-columns:minmax(0,1fr) 280px; } .body.reading.side > .map { display:block; }
+  .reading .doc-inner { max-width:720px; }
+  .reading .gk { border:0; background:none; padding:0; margin:0 0 20px; box-shadow:none; }
+  .reading .gk-head { display:none; }
+  .reading .gk-text { white-space:normal; font:15.5px/1.75 var(--g-sans); }
+  .page p { margin:0 0 14px; }
+  .page .eq { text-align:center; margin:4px 0 16px; overflow-x:auto; overflow-y:hidden; }
+  .page .defbox { border:1px solid var(--line2); background:#222; border-radius:4px; padding:9px 14px; margin:2px 0 16px; }
+  .reading .gk .gk-card { max-width:560px; margin:14px auto 0; border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:10px 14px; }
+  .reading .gk-card .gk-text { font-size:14.5px; }
+  .reading .gk-foot { border:0; margin:6px 0 0; padding:0; text-align:center; }
+  .reading .card { max-width:560px; margin-left:auto; margin-right:auto; }
+  .reading .card.thinking { max-width:none; }
+  .reading .you { max-width:560px; margin:8px auto 24px; font-size:13.5px; }
+  .minimap { position:absolute; right:14px; bottom:12px; width:168px; padding:6px; border:1px solid var(--line); border-radius:8px;
+    background:rgba(24,24,24,.92); cursor:pointer; z-index:5; }
+  .minimap:hover { border-color:var(--line2); }
+  .minimap svg { display:block; width:100%; height:auto; }
+  .minimap rect { fill:#1d1d1d; stroke:var(--line2); stroke-width:1; }
+  .minimap rect.gap { stroke-dasharray:3 2; } .minimap rect.known, .minimap rect.taught { stroke:var(--ok); fill:#17211a; }
+  .minimap rect.goal { stroke:var(--ink); } .minimap rect.now { stroke:var(--accent); fill:rgba(226,176,7,.35); }
+  .minimap line { stroke:var(--line2); stroke-width:1; } .minimap line.ran { stroke:var(--accent); }
+  .body.side .minimap { display:none; }
+  .pill[hidden], .minimap[hidden] { display:none; }
+  .pill.btnpill { cursor:pointer; } .pill.btnpill.on { color:var(--ink); border-color:var(--line2); background:var(--raise); }
+  /* the lesson map as a mindmap: foundations at the top, the goal at the bottom, the idea being learned lit */
+  .body.reading.side { grid-template-columns:minmax(0,1fr) 340px; }
+  .mm { position:relative; display:flex; flex-direction:column; gap:34px; padding:6px 0 10px; }
+  .mm .row { display:flex; gap:10px; justify-content:center; }
+  .mm .nd { flex:0 1 136px; min-width:0; position:relative; z-index:1; border:1px solid #9a9a9a; border-radius:3px; background:#141414;
+    padding:7px 8px; font:11px/1.35 var(--g-sans); color:var(--ink); text-align:center; }
+  .mm .nd .tx { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+  .mm .nd .katex { font-size:1em; }
+  .mm .nd.has { cursor:pointer; } .mm .nd.has:hover { border-color:#fff; }
+  .mm .nd.gap { border-color:#4a4a4a; color:#8a8a8a; }
+  .mm .nd.goal { border-color:#5a5a5a; border-style:dashed; color:#a8a8a8; }
+  .mm .nd.known, .mm .nd.taught { border-color:#d8d8d8; }
+  .mm .nd .ck { color:var(--ok); }
+  .mm .nd.now { border-color:var(--accent); background:#3b300a; color:#fff2c0; box-shadow:0 0 0 1px var(--accent), 0 0 20px rgba(226,176,7,.35); }
+  .mm .nd.viewing:not(.now) { outline:1px dashed var(--soft); outline-offset:3px; }
+  .mm .nd .sk { position:absolute; top:-8px; right:6px; padding:0 4px; background:var(--bg); font:500 8.5px var(--g-mono); letter-spacing:.06em; text-transform:uppercase; color:var(--accent); }
+  .mm svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+  .mm path { fill:none; stroke:#5c5c5c; stroke-width:1.2; } .mm path.held { stroke:#c8c8c8; } .mm path.into { stroke:var(--accent); }
+  .mm-legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin:6px 0 10px; font:10px var(--g-mono); color:var(--faint); }
+  .mm-legend i { display:inline-block; width:9px; height:9px; margin-right:5px; vertical-align:-1px; border:1px solid; border-radius:2px; }
+  .mm-legend .now { border-color:var(--accent); background:#3b300a; } .mm-legend .held { border-color:#d8d8d8; }
+  .mm-legend .gap { border-color:#4a4a4a; } .mm-legend .goal { border-color:#5a5a5a; border-style:dashed; }
+  details.trailbox { border-top:1px solid #262626; padding-top:8px; }
+  details.trailbox summary { cursor:pointer; list-style:none; margin-bottom:6px; } details.trailbox summary::before { content:"▸ "; } details.trailbox[open] summary::before { content:"▾ "; }
+  /* one page per idea */
+  .pagehead { margin:0 0 18px; padding-bottom:14px; border-bottom:1px solid #262626; }
+  .pagehead .label { color:var(--accent); }
+  .pagehead h2 { margin:6px 0 0; font:600 24px/1.3 var(--g-serif); color:var(--ink); }
+  .pagehead .sub { margin:6px 0 0; color:var(--muted); font-size:13.5px; }
+  .pager { display:flex; justify-content:space-between; gap:10px; margin-top:12px; }
+  .pager button { font:11px var(--g-mono); color:var(--muted); padding:2px 0; } .pager button:hover { color:var(--ink); }
+  .pager button[disabled] { visibility:hidden; }
+  details.notesbox { border:1px solid var(--line); border-radius:8px; margin:0 0 24px; background:#1b1b1b; }
+  details.notesbox summary { cursor:pointer; list-style:none; padding:8px 14px; font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  details.notesbox summary .label { margin-right:8px; } details.notesbox summary::before { content:"▸ "; color:var(--faint); } details.notesbox[open] summary::before { content:"▾ "; }
+  details.notesbox[open] summary { border-bottom:1px solid var(--line); }
+  details.notesbox .q { padding:10px 16px 12px; font:15px/1.65 var(--g-serif); }
+  details.notesbox.pinned { border-color:#6b5a1a; } details.notesbox.pinned summary .label { color:var(--accent); }
+  details.notesbox summary .katex { color:var(--ink); }
+  details.notesbox .nl { color:var(--muted); padding:1px 8px; margin:0 -8px; border-left:2px solid transparent; }
+  details.notesbox .nl.here { color:var(--ink); background:var(--accent-soft); border-left-color:var(--accent); }
+  details.notesbox .focus { padding:8px 16px 10px; border-top:1px solid var(--line); font-size:14px; }
+  details.notesbox .focus .label { display:block; color:var(--accent); margin-bottom:2px; }
+  .lookback { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 20px; padding:8px 12px; border:1px dashed var(--line2); border-radius:8px; font-size:13px; color:var(--soft); }
+  .stepdiv { display:flex; align-items:center; gap:12px; margin:30px 0 16px; }
+  .stepdiv::after { content:""; flex:1; height:1px; background:#2a2a2a; }
+  .stepdiv:first-of-type { margin-top:4px; }
+  .pastcard { max-width:560px; margin:8px auto 24px; border:1px solid var(--line); border-radius:8px; padding:10px 14px 12px; background:#1a1a1a; }
+  .pc-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px; }
+  .pc-head .mk { font:500 10.5px var(--g-mono); letter-spacing:.06em; text-transform:uppercase; } .pc-head .mk.ok { color:var(--ok); } .pc-head .mk.no { color:var(--accent); }
+  .pc-q { font-size:14px; line-height:1.6; color:var(--ink); margin-bottom:8px; }
+  .pc-opts { display:flex; flex-direction:column; gap:3px; }
+  .pc-opts div { font-size:13px; color:#7a7a7a; padding:3px 9px; border-radius:5px; }
+  .pc-opts div.pick { color:var(--ink); background:#252525; } .pc-opts div.pick.ok { color:var(--ok); background:rgba(127,191,127,.09); } .pc-opts div.pick.no { color:var(--accent); background:var(--accent-soft); }
+  .pc-why { margin-top:8px; font-size:12.5px; color:var(--muted); }
+  .bubble { display:flex; justify-content:flex-end; margin:4px 0 22px; }
+  .bubble span { max-width:70%; padding:6px 12px; border-radius:12px 12px 3px 12px; background:var(--raise); font-size:13.5px; color:var(--soft); white-space:pre-wrap; }
+  .donebar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:28px 0 8px; padding:10px 14px; border:1px solid #2f4a2f; background:#17211a; border-radius:8px; color:var(--ink); font-size:14px; }
+  .donebar .ok { color:var(--ok); }
 </style>
 </head>
 <body>
@@ -197,15 +299,17 @@
       <h1 id="title">New session</h1>
       <span class="pill" id="pack"></span>
       <span class="pill" id="modepill" hidden></span>
+      <button class="pill btnpill" id="planbtn" hidden>◫ Plan</button>
       <span class="status"><span class="ring" id="ring"></span><span id="state">Ready</span></span>
     </div>
-    <div class="body">
+    <div class="body" id="body">
       <div class="doc"><div class="doc-inner" id="doc"></div></div>
       <div class="map">
         <div class="rtabs"><button data-r="map">Lesson map</button><button data-r="svc" class="on">Services</button></div>
         <div id="lessonwrap" hidden><div id="lesson"></div><div class="mapnote" id="mapnote"></div></div>
         <div id="svcwrap"><div id="graph"></div><div id="detail"></div></div>
       </div>
+      <div class="minimap" id="minimap" hidden title="Open the lesson map"></div>
     </div>
     <div class="bar">
       <span id="turns">0 turns</span><span id="cost">$0.0000</span>
@@ -363,33 +467,79 @@ function renderRight() {
   $("lessonwrap").hidden = rtab !== "map"; $("svcwrap").hidden = rtab !== "svc";
   if (rtab === "map") renderLesson();
 }
-const STATUS_LABEL = {known:"you hold this", gap:"to learn", now:"learning now", goal:"goal"};
-function renderLesson() {
-  const plan = current && current.plan;
-  if (!plan || !plan.nodes.length) {
-    $("lesson").innerHTML = ""; $("lesson").style.height = "0";
-    $("mapnote").textContent = "No lesson map yet. When Gecko steps back to teach a missing idea, the path from what you know to the goal appears here.";
-    return;
-  }
+const STATUS_LABEL = {known:"you hold this", gap:"to learn", now:"learning now", taught:"learned", goal:"goal"};
+function trailHTML() {  // what the probes found, marked by code, and where understanding stops
+  const trail = (current && current.trail) || [], probe = current && current.probe;
+  if (!trail.length && !probe) return "";
+  const rows = trail.map(t => {
+    const mark = t.correct === true ? `<span class="ok">✓</span>` : t.correct === false ? `<span class="no">✗</span>` : `<span>·</span>`;
+    const what = t.dont_know ? " · I don't know" : t.skipped ? " · not answered" : t.misconception ? ` · <span class="mc">sure, but wrong</span>` : "";
+    return `<div class="t">${mark}<span>${math(texify(t.concept || t.prompt, current.subject))}${what}</span></div>`; }).join("");
+  const edges = probe ? probe.strands.map(x => `<div class="edgeline"><span class="label">Where you stop</span><div class="strand">${math(texify(x.strand, current.subject))}</div>${math(texify(x.edge, current.subject))}</div>`).join("") : "";
+  return `<div class="trail"><span class="label">What Gecko checked</span>${rows}${edges}</div>`;
+}
+function layers(plan) {  // rows from the foundations (top) to the goal (bottom), ordered to keep arrows from crossing
   const ids = plan.nodes.map(n => n.id), preds = Object.fromEntries(ids.map(i => [i, []]));
-  plan.edges.forEach(e => preds[e.to] && preds[e.to].push(e.from));
+  plan.edges.forEach(e => preds[e.to] && preds[e.from] && preds[e.to].push(e.from));
   const depth = {}, seen = new Set();
   const d = id => { if (id in depth) return depth[id]; if (seen.has(id)) return 0; seen.add(id);
     return depth[id] = preds[id].length ? 1 + Math.max(...preds[id].map(d)) : 0; };
   ids.forEach(d);
-  // the column is narrow: one idea per row, goal at the top, foundations at the bottom. Rows flow, so long
-  // ideas never overlap; each row says which ideas it builds on, by number from the bottom.
-  const order = ids.slice().sort((x, y) => depth[y] - depth[x]);
-  const num = Object.fromEntries(order.slice().reverse().map((id, i) => [id, i + 1]));
-  const byId = Object.fromEntries(plan.nodes.map(n => [n.id, n]));
+  const rows = [];
+  for (let k = 0; k <= Math.max(...ids.map(i => depth[i])); k++) rows.push(ids.filter(i => depth[i] === k));
+  const x = {};
+  rows.forEach(r => {
+    r.forEach((id, j) => { const ps = preds[id].filter(p => p in x); x[id] = ps.length ? ps.reduce((a, p) => a + x[p], 0) / ps.length : (j + .5) / r.length; });
+    r.sort((a, b) => x[a] - x[b]); r.forEach((id, j) => { x[id] = (j + .5) / r.length * .5 + x[id] * .5; });
+  });
+  return {rows, preds};
+}
+const nowOf = plan => ((plan.nodes.find(n => n.status === "now") || plan.nodes.find(n => n.status === "goal")) || {}).id;
+function pages(s) {  // each idea on the map gets its own page; the questions before the map are the first page
+  const out = [], byKey = {}; let key = "probe";
+  s.transcript.forEach(e => {
+    if (e.who === "gecko") { const m = e.message;
+      if (m.card && m.card.node) key = m.card.node;
+      else if (m.plan) key = nowOf(m.plan) || key; }
+    if (!byKey[key]) { byKey[key] = {key, entries: []}; out.push(byKey[key]); }
+    byKey[key].entries.push(e);
+  });
+  return out;
+}
+let viewPage = null;  // a finished page the student opened to look back at; null follows the live page
+const livePage = s => { const p = pages(s); return p.length ? p[p.length - 1].key : "probe"; };
+function renderLesson() {
+  const plan = current && current.plan, trail = trailHTML();
+  if (!plan || !plan.nodes.length) {
+    $("lesson").innerHTML = trail; $("lesson").style.height = "auto";
+    $("mapnote").textContent = trail ? "Gecko is finding where your understanding stops. The map comes next."
+      : "No lesson map yet. When Gecko steps back to teach a missing idea, the path from what you know to the goal appears here.";
+    return;
+  }
+  const {rows} = layers(plan), byId = Object.fromEntries(plan.nodes.map(n => [n.id, n]));
+  const have = new Set(pages(current).map(p => p.key)), live = livePage(current), viewing = viewPage || live;
   $("lesson").style.height = "auto";
-  $("lesson").innerHTML = order.map((id, r) => {
-    const n = byId[id], needs = preds[id].map(p => num[p]).sort((x, y) => x - y);
-    const lit = n.status !== "gap" && order[r + 1] && byId[order[r + 1]].status !== "gap";
-    return `<div class="ln ${n.status}"><span class="st">${num[id]} · ${STATUS_LABEL[n.status] || n.status}${needs.length ? ` · needs ${needs.join(", ")}` : ""}${n.skipped ? ` · <span class="skip">your notes skip this</span>` : ""}</span>${math(n.idea)}</div>` +
-           (r < order.length - 1 ? `<div class="edge ${lit ? "ran" : ""}"></div>` : "");
-  }).join("");
-  $("mapnote").textContent = current.detour ? `Stepping back to learn ${current.detour}. Your problem stays open: Gecko brings you back to it after.` : "From what you know (bottom) up to the goal (top).";
+  $("lesson").innerHTML = `<div class="mm" id="graphbox"><svg id="graphsvg"></svg>` + rows.map(r => `<div class="row">${r.map(id => {
+      const n = byId[id], held = ["known", "taught"].includes(n.status);
+      const cls = [n.status, have.has(id) ? "has" : "", id === viewing ? "viewing" : ""].join(" ");
+      return `<div class="nd ${cls}" data-id="${esc(id)}" title="${esc(n.idea + (n.line ? ` · notes line ${n.line}` : ""))}">${n.skipped ? `<span class="sk">notes skip</span>` : ""}<span class="tx">${held ? `<span class="ck">✓</span> ` : ""}${math(texify(n.idea, current.subject))}</span></div>`;
+    }).join("")}</div>`).join("") + `</div>
+    <div class="mm-legend"><span><i class="now"></i>learning now</span><span><i class="held"></i>you hold it</span><span><i class="gap"></i>still to learn</span><span><i class="goal"></i>goal</span></div>` +
+    (trail ? `<details class="trailbox"><summary class="label">What Gecko checked · where you stop</summary>${trail.replace('<span class="label">What Gecko checked</span>', "")}</details>` : "");
+  requestAnimationFrame(() => {  // arrows drawn once the boxes have their size: from each idea down to what needs it
+    const box = $("graphbox"); if (!box) return;
+    const at = id => { const el = box.querySelector(`[data-id="${CSS.escape(id)}"]`), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+      return {x: r.left - b.left + r.width / 2, top: r.top - b.top, bottom: r.bottom - b.top}; };
+    $("graphsvg").innerHTML = `<defs><marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L6,3 L0,6 z" style="fill:#8a8a8a;stroke:none"/></marker></defs>` +
+      plan.edges.filter(e => byId[e.from] && byId[e.to]).map(e => { const a = at(e.from), b = at(e.to);
+        const cls = byId[e.to].status === "now" ? "into" : ["known", "taught"].includes(byId[e.from].status) ? "held" : "";
+        const y1 = a.bottom, y2 = b.top - 2, m = (y1 + y2) / 2;
+        return `<path class="${cls}" marker-end="url(#ah)" d="M${a.x},${y1} C${a.x},${m} ${b.x},${m} ${b.x},${y2}"/>`; }).join("");
+  });
+  document.querySelectorAll(".mm .nd.has").forEach(el => el.onclick = () => {  // open that idea's page
+    viewPage = el.dataset.id === live ? null : el.dataset.id; renderDoc(); });
+  $("mapnote").textContent = current.detour ? `Stepping back to learn ${current.detour}. Your problem stays open: Gecko brings you back to it after.`
+    : "Foundations at the top, the goal at the bottom. Each arrow: you need this first. Click an idea you have worked on to open its page.";
 }
 
 // ---------- header
@@ -429,7 +579,7 @@ const EXAMPLES = [
 function newSession(mode) {
   if (busy) return;
   current = null; selected = null; draft = {mode, subject:"maths", problem:"", lines:"", notes:"", focus:"", read:null};
-  rtab = "svc"; renderForm(); renderSessions(); renderTop(); renderServices(); renderRight();
+  rtab = "svc"; renderForm(); renderReading(); renderSessions(); renderTop(); renderServices(); renderRight();
 }
 function renderForm() {
   const learn = draft.mode === "learn";
@@ -505,22 +655,35 @@ function notesHTML(s) {  // the page being learned from: each line typeset, then
   return `<div class="question notes"><span class="label">Your notes</span><div class="q">${lines}</div>
     ${s.focus ? `<div class="focus"><span class="label">You want to understand</span>${math(texify(s.focus, s.subject))}</div>` : ""}</div>`;
 }
+const reading = () => !!(current && current.liveMode === "learn");
+function page(text) {  // paragraphs; a line in $$…$$ is a centred equation; a "> " line is the definition box
+  return `<div class="page">` + String(text).trim().split(/\n\s*\n/).map(par => {
+    const out = [], plain = [];
+    const flush = () => { if (plain.length) out.push(`<p>${plain.map(math).join("<br>")}</p>`); plain.length = 0; };
+    par.split("\n").forEach(l => { const t = l.trim();
+      const alone = t.match(/^\$\$?([^$]+)\$\$?[.,]?$/) || t.match(/^\\\[(.+)\\\][.,]?$/);  // an equation alone on its line
+      if (alone) { flush(); out.push(`<div class="eq">${math("$$" + alone[1] + "$$")}</div>`); }
+      else if (t.startsWith(">")) { flush(); out.push(`<div class="defbox">${math(t.replace(/^>\s?/, ""))}</div>`); }
+      else if (t) plain.push(t); });
+    flush(); return out.join("");
+  }).join("") + `</div>`;
+}
 function geckoHTML(m, cardShownBelow) {
   // Each Gecko turn sits in its own box: a header with who and what kind of turn, then the words.
   let tag = `<span class="label">Gecko</span>`;
   if (m.hint_rung !== null) tag += `<span class="label hint">Hint · H${m.hint_rung}</span>`;
   if (m.solved) tag += `<span class="label" style="color:var(--ok)">Solved by you</span>`;
-  let body = m.text ? `<div class="gk-text">${math(m.text)}</div>` : "";
+  let body = m.text ? `<div class="gk-text">${reading() ? page(m.text) : math(m.text)}</div>` : "";
   if (m.card && !cardShownBelow) {  // a question with no choices (or an old card) reads as part of the text
     body += `<div class="gk-card"><span class="label">${CARD_LABEL[m.card.kind] || "Question"}</span><div class="gk-text">${math(m.card.prompt)}</div>` +
             (m.card.choices.length ? `<div class="past">${m.card.choices.map(c => `<span>${math(c)}</span>`).join("")}</div>` : "") + `</div>`;
   }
-  if (m.plan) body += `<div class="gk-foot"><span class="label hint">Lesson map updated → see the right</span></div>`;
+  if (m.plan) body += `<div class="gk-foot"><span class="label hint">${reading() ? "Lesson map updated · bottom right" : "Lesson map updated → see the right"}</span></div>`;
   if (!body) return "";
   const kind = m.solved ? " solved" : m.hint_rung !== null ? " hint" : "";
   return `<div class="gk${kind}"><div class="gk-head">${tag}</div>${body}</div>`;
 }
-const CARD_LABEL = {predict:"Prediction", check:"Check", probe:"Probe", choice:"Question"};
+const CARD_LABEL = {predict:"Prediction", check:"Check", probe:"Probe", choice:"Question", recall:"Recall", explain:"Explain in your words"};
 const inWarmup = () => !!(current && current.warmup && !current.warmup.done && current.liveMode !== "learn");
 const cardLabel = card => inWarmup() && card.kind === "probe"
   ? `Warm-up · ${current.warmup.answers + 1} of ${current.warmup.ideas.length} · checking the basics first` : CARD_LABEL[card.kind] || "Question";
@@ -543,14 +706,100 @@ function replyHTML(label, ph, btn, inCard) {
       <button class="btn primary" id="submit">${btn}</button></div></div>`;
 }
 
+function gradedMark(g) {  // code's mark on a card answer, never the model's
+  if (!g) return "";
+  if (g.correct === true) return `<span class="mk ok">✓ right</span>`;
+  if (g.correct === false) return `<span class="mk no">${g.dont_know ? "✗ not yet" : "✗ not quite"}</span>`;
+  return g.skipped ? `<span class="mk">· not answered</span>` : "";
+}
+function shuffled(card) {  // the screen shuffles the choices: the right one is never always first
+  if (!card || card.kind === "choice" || card.choices.length < 2) return card;
+  const c = card.choices.slice();
+  for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
+  return {...card, choices: c};
+}
+function seeded(list, seed) {  // a fixed shuffle per card, so a finished card never shows its right choice first
+  let h = 0; for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const c = list.slice(); for (let i = c.length - 1; i > 0; i--) { h = (h * 1103515245 + 12345) >>> 0; const j = h % (i + 1); [c[i], c[j]] = [c[j], c[i]]; }
+  return c;
+}
+const flat = t => String(t || "").replace(/[\s$`*]+/g, "").toLowerCase();
+function parseAnswer(text) {
+  const m = String(text || "").match(/^Answer:\s*([\s\S]*?)(?:\s*\(confidence (\d+)%\))?(?:\s*My thinking:\s*([\s\S]*))?$/);
+  return m ? {pick: m[1], conf: m[2], why: m[3]} : {free: text};
+}
+function pastCard(card, ans) {  // a finished card and the student's answer, as one compact block
+  const g = ans && ans.graded, a = ans ? parseAnswer(ans.text) : {};
+  const picked = g && g.picked ? g.picked : a.pick, tone = g && g.correct === true ? "ok" : g && g.correct === false ? "no" : "";
+  const opts = card.choices.length ? `<div class="pc-opts">${seeded(card.choices, card.prompt).map(c => { const me = picked && flat(c) === flat(picked);
+      return `<div class="${me ? "pick " + tone : ""}">${me ? "● " : ""}${math(c)}</div>`; }).join("")}${g && g.dont_know ? `<div class="pick no">● I don't know</div>` : ""}</div>` : "";
+  const why = a.why ? `<div class="pc-why">Your thinking: “${math(a.why)}”${a.conf ? ` · ${a.conf}% sure` : ""}</div>`
+    : a.conf ? `<div class="pc-why">${a.conf}% sure</div>` : a.free ? `<div class="pc-why">${math(a.free)}</div>` : "";
+  return `<div class="pastcard"><div class="pc-head"><span class="label">${CARD_LABEL[card.kind] || "Question"}</span>${g ? gradedMark(g) : ans ? "" : `<span class="label">not answered</span>`}</div>
+    <div class="pc-q">${math(card.prompt)}</div>${opts}${why}</div>`;
+}
+function readingDoc(s) {
+  const pg = pages(s), live = pg.length ? pg[pg.length - 1].key : "probe";
+  if (viewPage && (viewPage === live || !pg.some(p => p.key === viewPage))) viewPage = null;
+  const key = viewPage || live, at = pg.findIndex(p => p.key === key), entries = at >= 0 ? pg[at].entries : [];
+  const plan = s.plan, byId = plan ? Object.fromEntries(plan.nodes.map(n => [n.id, n])) : {};
+  const order = plan ? layers(plan).rows.flat().filter(id => byId[id].status !== "known") : [];
+  let h;
+  if (key === "probe") h = `<div class="pagehead"><span class="label">Before the lesson</span><h2>Finding where you are</h2>
+      <p class="sub">A few quick questions. Your answers draw your lesson map.</p>`;
+  else { const n = byId[key], i = order.indexOf(key);
+    h = `<div class="pagehead"><span class="label">${i >= 0 ? `Idea ${i + 1} of ${order.length}` : "Idea"}${n ? " · " + (STATUS_LABEL[n.status] || n.status) : ""}</span>
+      <h2>${n ? math(texify(n.idea, s.subject)) : esc(key)}</h2>`; }
+  const prev = pg[at - 1], next = pg[at + 1];
+  h += `<div class="pager"><button data-page="${prev ? esc(prev.key) : ""}" ${prev ? "" : "disabled"}>‹ previous page</button>
+    <button data-page="${next ? esc(next.key) : ""}" ${next ? "" : "disabled"}>next page ›</button></div></div>`;
+  const lines = s.notes.split("\n").map(l => l.trim()).filter(Boolean), idea = byId[key];  // numbered as Gecko numbers them
+  const here = idea && Number.isInteger(idea.line) && idea.line >= 1 && idea.line <= lines.length ? idea.line : null;
+  const tag = here ? `Your notes · line ${here}${idea.skipped ? " · a step is missing here" : ""}` : "Your notes";
+  h += `<details class="notesbox${here ? " pinned" : ""}" ${key === "probe" && at <= 0 && entries.length < 3 ? "open" : ""}><summary><span class="label">${tag}</span>${math(texify(lines[(here || 1) - 1] || "", s.subject))}</summary>
+    <div class="q">${lines.map((l, i) => `<div class="nl${i + 1 === here ? " here" : ""}">${math(texify(l, s.subject))}</div>`).join("")}</div>
+    ${s.focus ? `<div class="focus"><span class="label">You want to understand</span>${math(texify(s.focus, s.subject))}</div>` : ""}</details>`;
+  if (key !== live) h += `<div class="lookback"><span>You are looking back at a page you finished.</span><button class="btn ghost" data-page="">Back to where you are →</button></div>`;
+  const T = s.transcript, last = T[T.length - 1];
+  const asking = key === live && !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
+  let step = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (e.who === "student") { h += `<div class="bubble"><span>${math(e.text)}</span></div>`; continue; }
+    if (e.who === "error") { h += `<div class="callout err">${esc(e.text)}</div>`; continue; }
+    const m = e.message;
+    if (m.card && m.card.kind === "predict") h += `<div class="stepdiv"><span class="label">Step ${++step}</span></div>`;
+    if (m.text) h += `<div class="gk"><div class="gk-text">${page(m.text)}</div></div>`;
+    if (m.card && !(asking && e === last)) {
+      const ans = entries[i + 1] && entries[i + 1].who === "student" ? entries[i + 1] : null;
+      h += pastCard(m.card, ans); if (ans) i++;
+    }
+  }
+  if (key === live) {
+    if (busy) h += `<p class="prose" style="color:var(--muted)">Gecko is thinking…</p>`;
+    else if (asking) h += cardHTML(last.message.card);
+    else h += replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false);
+  } else if (byId[key] && byId[key].status === "taught") {
+    h += `<div class="donebar"><span><span class="ok">✓ Learned.</span> You passed every check on this idea.</span>${next ? `<button class="btn ghost" data-page="${esc(next.key)}">Next page ›</button>` : ""}</div>`;
+  }
+  return {h, live: key === live};
+}
 function renderDoc() {
   const s = current;
+  if (reading()) {
+    const r = readingDoc(s);
+    $("doc").innerHTML = r.h; renderReading(); $("doc").onkeydown = null; wire();
+    document.querySelectorAll("[data-page]").forEach(b => b.onclick = () => { viewPage = b.dataset.page || null; renderDoc(); });
+    if (rtab === "map") renderLesson();
+    const d = document.querySelector(".doc"); d.scrollTop = r.live ? d.scrollHeight : 0;
+    return;
+  }
   let h = s.mode === "learn" ? notesHTML(s)
         : `<div class="question"><span class="label">Question</span><div class="q">${math(texify(s.problem, s.subject))}</div></div>` + workingHTML(s);
   const last = s.transcript[s.transcript.length - 1];
   const asking = !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
   s.transcript.forEach(e => {
-    if (e.who === "student") h += `<div class="you"><span class="label">You</span>${math(e.text)}</div>`;
+    if (e.who === "student") h += `<div class="you"><span class="label">You${gradedMark(e.graded)}</span>${math(e.text)}</div>`;
     else if (e.who === "error") h += `<div class="callout err">${esc(e.text)}</div>`;
     else h += geckoHTML(e.message, asking && e === last);
   });
@@ -559,10 +808,34 @@ function renderDoc() {
   else h += s.mode === "learn" ? replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false)
     : replyHTML(s.mode === "check" ? "Reply" : "Your next line or reply", s.mode === "check" ? "Ask about a mark, or explain a line…" : "Write your next step, answer Gecko's question, or say you're stuck…", "Send", false);
   $("doc").innerHTML = h;
+  renderReading();
   $("doc").onkeydown = null;
   wire();
   const d = document.querySelector(".doc"); d.scrollTop = d.scrollHeight;
 }
+let side = true;  // in Learn the mindmap sits beside the page; the Plan button hides it
+function renderReading() {
+  const on = reading();
+  $("body").classList.toggle("reading", on); $("body").classList.toggle("side", on && side);
+  $("planbtn").hidden = !on; $("planbtn").classList.toggle("on", side);
+  const plan = current && current.plan;
+  $("minimap").hidden = !on || !plan || !plan.nodes.length;
+  if (!$("minimap").hidden) $("minimap").innerHTML = minimapSVG(plan);
+}
+function minimapSVG(plan) {  // the lesson map in miniature: goal at the bottom, the idea being learned lit up
+  const {rows} = layers(plan), ids = plan.nodes.map(n => n.id), top = rows.length - 1, W = 156, RH = 30, BH = 14, pos = {};
+  rows.forEach((row, k) => { const bw = Math.min(56, (W - 6 * (row.length + 1)) / row.length);
+    row.forEach((id, j) => { const gap = (W - bw * row.length) / (row.length + 1);
+      pos[id] = {x: gap + j * (bw + gap), y: 4 + k * RH, w: bw}; }); });
+  const st = Object.fromEntries(plan.nodes.map(n => [n.id, n.status]));
+  const lines = plan.edges.filter(e => pos[e.from] && pos[e.to]).map(e => { const a = pos[e.from], b = pos[e.to];
+    return `<line class="${["known", "taught"].includes(st[e.from]) ? "ran" : ""}" x1="${a.x + a.w / 2}" y1="${a.y + BH}" x2="${b.x + b.w / 2}" y2="${b.y}"/>`; }).join("");
+  const boxes = ids.map(id => { const p = pos[id];
+    return `<rect class="${st[id]}" x="${p.x}" y="${p.y}" width="${p.w}" height="${BH}" rx="2"><title>${esc(plan.nodes.find(n => n.id === id).idea)}</title></rect>`; }).join("");
+  return `<svg viewBox="0 0 ${W} ${8 + top * RH + BH}">${lines}${boxes}</svg>`;
+}
+$("minimap").onclick = () => { side = true; rtab = "map"; renderReading(); renderRight(); };
+$("planbtn").onclick = () => { side = !side; if (side) rtab = "map"; renderReading(); renderRight(); };
 function wire() {
   let choice = null;
   document.querySelectorAll(".opt").forEach(b => b.onclick = () => { choice = b.dataset.c; document.querySelectorAll(".opt").forEach(x => x.classList.toggle("on", x === b)); });
@@ -594,7 +867,7 @@ function wire() {
   };
 }
 
-function open(s) { current = s; selected = null; rtab = s.plan ? "map" : "svc"; renderSessions(); renderTop(); renderDoc(); renderServices(); renderRight(); }
+function open(s) { current = s; selected = null; viewPage = null; rtab = s.plan ? "map" : "svc"; renderSessions(); renderTop(); renderDoc(); renderServices(); renderRight(); }
 
 async function call(path, body) {
   const s = current;
@@ -607,6 +880,11 @@ async function call(path, body) {
     s.safe = !data.trace.route.checked; s.traces.push(data.trace);
     const newMap = data.plan && JSON.stringify(data.plan) !== JSON.stringify(s.plan);
     s.liveMode = data.mode; s.role = data.role; s.detour = data.detour; s.plan = data.plan; s.warmup = data.warmup;
+    s.trail = data.trail || []; s.probe = data.probe;
+    const you = s.transcript.filter(e => e.who === "student").pop();
+    if (you && data.message.graded) you.graded = data.message.graded;
+    if (data.message.card) data.message.card = shuffled(data.message.card);
+    if (s.trail.length && !s.plan) rtab = "map";
     if (newMap) rtab = "map";
     s.transcript.push({who:"gecko", message:data.message});
     s.status = data.message.solved ? "solved" : "waiting"; s.updated = Date.now();

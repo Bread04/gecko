@@ -307,6 +307,9 @@ def app_call(path: str, body: dict) -> dict:
     state = tutor.store.load(session.id)
     return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
             "mode": state.mode, "role": state.role, "plan": state.plan, "warmup": state.warmup,
+            "probe": state.probe, "trail": [  # what the probes found, marked by code; never the right answers
+                {k: e[k] for k in ("concept", "prompt", "correct", "confidence", "dont_know", "skipped", "misconception")}
+                for e in state.evidence if e["kind"] == "probe" and e["role"] == "prober"],
             "detour": (state.view.get("concepts") or [None])[0] if state.parked else None,
             "trace": trace(session.id, before, ms, msg)}
 

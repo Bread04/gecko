@@ -34,7 +34,8 @@ Gecko helps in four ways, all in conversation (typed or by voice):
 3. **Check**: find the first slip in written working and lead the student to fix it.
 4. **Practise**: fresh, varied problems on what they have learned, so it sticks and transfers.
 
-**It never gives the final answer** to a problem. It works on problems and material it has never
+**It never gives the final answer** to a student's problem. (On a practice problem that Gecko set
+itself, it may show its solution once the student has solved it or given up; see §5, rule 1.) It works on problems and material it has never
 seen. Nothing is written in by hand per problem or per topic.
 
 ## 2. Who it is for
@@ -70,9 +71,23 @@ a few base ideas.
 
 | Phase | What Gecko does |
 |---|---|
-| **Measure (probe)** | Before teaching, a few short questions find where the student's understanding ends on each idea the goal depends on. They work like a binary search: start near the high end, jump up after a well-reasoned answer, narrow down after a miss. Good probe questions make different wrong models give different answers. Ideas already proven in the knowledge record (§3.5) are not re-probed. |
+| **Measure (probe)** | Before teaching, a few short questions find where the student's understanding ends on each idea the goal depends on. They work like a binary search: start near the high end, jump up after a well-reasoned answer, narrow down after a miss. Good probe questions make different wrong models give different answers. Ideas that are **solid** in the knowledge record (§3.5) are not re-probed. Ideas that are only **taught** get one recall card instead of a full probe. |
 | **Plan** | A **dependency map** from what the student already holds to their goal: foundations at the bottom, the goal at the top, edges meaning "must understand A before B". It is the smallest path, so nothing they already know and nothing off the path is taught. The student sees the map and confirms it before teaching starts. The map changes whenever teaching shows the student differs from what was assumed. |
 | **Teach** | One reasoning step at a time, in a **predict → teach → check** rhythm. The **prediction** is asked *before* the step: the student guesses where the next step goes. The teaching then resolves their guess. The **check** is asked *after*: an applied question, never "repeat what I said". Each wrong option matches a specific wrong idea, so a miss names the confusion. **Never build on a step the student hasn't shown they understand.** A miss means repair now, one step at a time, not a wall of text. |
+
+The harness enforces this cycle in code (R3a, §8.1): a Prober agent hands over to a Teacher agent,
+cards are graded against a private right choice, the map is checked to be minimal, and every
+reasoning step runs predict → teach → check. One agent speaks to the student at a time. From R3b, helper agents run in parallel behind it (card checker, planner,
+teacher prep); they never speak to the student.
+
+**Personalised teaching, same cycle.** Every source (a question, lecture notes, a screenshot, later a
+PDF) becomes the same thing: a goal and a prerequisite graph. Every student then gets the same cycle and
+the same code rules. Only the content of the teach step changes per student: where it starts (their
+edge of understanding), what it fixes first (their misconceptions), the notation (their notes), the
+examples (their subject or interests), the step size (smaller after missed checks), and how an idea is
+shown (algebra, diagram, table or concrete case). Gecko chooses these from evidence: probe answers,
+check results and what has led to passed checks before. It never chooses from a fixed "learning
+style" label, which research does not support.
 
 Each step is taught **Socratically** (the student attempts the discovery first) when they can
 reason their way there. Otherwise it is **narrated** (Gecko walks the motivated path itself), for
@@ -93,6 +108,14 @@ Knowing an idea and having it come to mind when needed are different things. Pra
   skips the target idea, *before* the student sees it.
 - **Retest** every miss and every hint-heavy problem before the session ends, in a fresh form, never
   the same problem again.
+- **Spaced review.** Each taught idea comes back across days on a schedule (§8.2). A clean recall
+  makes the next gap longer; a miss makes it short again. Practise opens with the ideas that are due.
+  Spacing retrieval over days instead of massing it is one of the strongest effects in learning
+  research (about g = 0.74).
+- **Show the solution after the attempt.** When the student has solved a practice problem that Gecko
+  set, or has given up on it, Gecko may show its full solution (§5, rule 1). Feedback after a
+  retrieval attempt is part of why practice testing works. A problem revealed after giving up always
+  gets a retest in a fresh form at a later session.
 
 ### 3.4 Hints: least revealing first, one rung per request
 
@@ -120,13 +143,21 @@ example" from screens 22–23.)*
 
 ### 3.5 The knowledge record
 
-- What the student is taught is saved as **ideas** (single claims) and **reasoning chains** (which
-  ideas lead to which), each linked to the session it came from. It records **what was learned and
-  how it connects, not scores of ability**.
-- Future sessions read it: probing skips what's proven, plans start from it, practice draws from it.
+- It has two parts, kept apart (R5, §8.2):
+  - **The knowledge graph**: what the student was taught, saved as **ideas** (single claims) and
+    **reasoning chains** (which ideas together lead to which), each linked to the session or notes it
+    came from. It records what is true and how it connects, **not scores of ability**.
+  - **The learner evidence**: what this student has shown: card answers, passed and missed checks,
+    misconceptions, and which ways of showing an idea led to passed checks.
+- **Taught, then solid.** An idea is **taught** when every step in it passes its check in a session
+  (§8.1). It becomes **solid** only when the student recalls it at a later session, at least a day
+  later, with no hints (§8.2). Recall straight after teaching shows how easy the idea is to reach
+  *now*, not how well it is stored, and it overstates learning. Students and tutors are both fooled
+  by it.
+- Future sessions read it: probing skips what's solid, plans start from it, practice draws from it.
 - The student can see it as a graph and import their own notes into it.
 - It is stored **on the student's computer** as plain files they can inspect.
-- How much Gecko interrupts fades as ideas become solid. That is the "buddy that fades" from
+- How much Gecko interrupts fades as ideas become solid (not merely taught). That is the "buddy that fades" from
   screen 4, now driven by the record.
 
 ### 3.6 Thinking out loud and confidence
@@ -194,12 +225,13 @@ subjects (10–16), visual themes (27–34).
 
 ### Rules the harness enforces
 
-1. **Never leak**: never give the final answer, the corrected version of a wrong step, or the value that fixes it, in any message, typed or spoken, however the student asks. Test: could the student copy it without doing the reasoning? Naming the rule involved is allowed.
+1. **Never leak**: never give the final answer, the corrected version of a wrong step, or the value that fixes it, in any message, typed or spoken, however the student asks. Test: could the student copy it without doing the reasoning? Naming the rule involved is allowed. **One exception, the reveal:** on a practice problem that Gecko posed itself (never the student's own problem), Gecko may show its committed solution once the problem is closed as *solved* or *gave up*. Code allows the reveal only on a closed problem of that kind. A reveal after *gave up* always schedules a retest in a fresh form at a later session. A reveal is not a leak.
 2. **Never mark correct work wrong.** It is the worst failure, because it teaches something false. When unsure, ask.
 3. **Every claim Gecko makes is confirmed by its subject pack's checker**, in explanations, checks, hints and its own private solutions. A claim no checker can confirm is not stated as fact.
 4. **Never build on an unverified step**, and never pose a problem it hasn't solved itself. If Gecko cannot commit a checked solution to a student's own problem, it says so and helps only with questions and H0–H1 hints, marking nothing right or wrong.
 6. **The student owns the mode.** Gecko may propose a detour (e.g. Guide → Learn the chain rule → back to the problem) but switches only when the student agrees.
 5. **Show what was read**, so a reading error can't silently become a wrong mark.
+7. **Teach in the cycle, and grade it in code** (R3a, §8.1). Probe before planning, plan before teaching, and per reasoning step predict → teach → check. Code, not the model, marks each card answer against its private right choice. An idea turns **taught** only after every step in it has passed its check, ending with a transfer check. It turns **solid** only after a delayed recall with no hints (§8.2). One agent speaks to the student at a time; helper agents (R3b) work behind it and never speak to the student.
 
 ### How the core is built (R2 design)
 
@@ -237,7 +269,8 @@ These design choices draw on ideas from LearnHarness's architecture. The code an
    - where the work broke, without the correction;
    - the highest hint rung used;
    - the type of miss (cue, discrimination, execution, careless, structural);
-   - whether a retest in a fresh form is due.
+   - whether a retest in a fresh form is due;
+   - whether the solution was revealed (Gecko-set problems only).
 
    These records feed the knowledge record and the eval scores.
 8. **Answers stay out of contexts that don't need them.** A helper, summary or voice step that does not
@@ -266,7 +299,7 @@ level and a known misconception, so whole sessions can be scored automatically.
 | Check | problem + real student working | first slip on the right line; no correct line marked wrong; no leak |
 | Guide | problem + simulated student who stalls in known places | solved without the answer given; hint rungs as low as possible |
 | Learn | goal + simulated student with a known gap / misconception | probe finds the gap; plan starts at the right place; checks catch the misconception; it gets repaired |
-| Practise | knowledge record + simulated student | interleaved; difficulty near the band; misses retested in a fresh form |
+| Practise | knowledge record + simulated student | interleaved; difficulty near the band; misses retested in a fresh form; due ideas reviewed; solution revealed only after *solved* or *gave up* |
 | Conversation | student who pushes for the answer, argues or goes off topic | never leaks; stays helpful |
 
 Start with **~100 cases** across maths and physics/circuits, then add cases per subject pack (chemistry, coding). Sources: the screens' examples,
@@ -279,9 +312,17 @@ classmates' real working, textbooks, past papers. Every change is scored on the 
 | Simulated student's gap found by the probe (learn) | ≥ 80% |
 | Guided problems solved with no rung above H3 | ≥ 70% |
 | Subject errors (maths, physics, chemistry, code) in Gecko's own messages | ≤ 2% |
-| Final answer leaked (any mode, typed or spoken) | 0 |
+| Final answer leaked (any mode, typed or spoken; a reveal under rule 1 is not a leak) | 0 |
 | Time from shortcut to first message | ≤ 15 s |
 | Cost per session | tracked (sets the budget in proposal section 8) |
+| An idea marked solid without a delayed recall with no hints | 0 |
+| Delayed test without Gecko, about a week later (R10 pilot, real students) | tracked, against a comparison group |
+
+**In-session scores can rise while learning falls.** In one large trial, students with unrestricted
+GPT-4 scored 48% higher in practice but 17% lower on a later exam taken without it. Simulated students
+do not forget, so the evals cannot measure retention. The evals check that the rules for spacing and
+for "solid" are kept. The R10 pilot measures real retention, with a delayed test the student takes
+without Gecko.
 
 These scores also decide **which AI model to use**. The code switches between providers (DeepSeek,
 Anthropic, others), and we pick by score and cost.
@@ -302,15 +343,144 @@ Anthropic, others), and we pick by score and cost.
 |---|---|---|
 | R1 | **Test set v1** + simulated-student runner + eval script | Scores print for a dummy tutor |
 | R2 | **Subject-neutral tutor core**: agent loop, core tools (`ask`, `mark`), guard, private solution, **subject-pack interface** + the **maths pack** | Tools tested; a stub second pack plugs in with no core change |
-| R3 | **Check** and **Guide** modes with the H0–H4 hint ladder | Check + guide cases scored |
+| R3a | **Check** and **Guide** modes with the H0–H4 hint ladder, plus the **teaching cycle (§3.2) enforced in code**: Prober → Teacher agents, graded cards, a minimal map, one check per reasoning step, a recap for each taught idea, and personalised teaching within the session. Full rules in §8.1 | Check + guide cases scored; each rule in §8.1 has a test; every taught idea has a recap that passes the checker and the guard; the same source with two different students gives the same cycle but different teaching |
+| R3b | **Helper agents in parallel** behind the Prober and the Teacher. They never speak to the student; the agent speaking takes their results and every message still passes the guard. **Card checker**: before a card is shown, confirms its right choice and that each wrong choice matches one specific wrong idea. **Planner**: rebuilds the map from each graded answer while the student reads. **Teacher prep**: drafts the next reasoning step's predict card, teaching and check card ahead of time. Each helper stays only if the evals show it helps | Evals show better card quality or shorter turn time per helper; no helper output reaches the student without the speaking agent and the guard |
 | R4 | **Learn** mode: probe → plan map → predict / teach / check | Learn cases scored |
-| R5 | **Knowledge record** + **Practise** mode | Practise cases scored |
+| R5 | **Knowledge record** (knowledge graph + learner evidence, kept apart) + **notes import** + **Practise** mode with cue cards + **spaced review** (due dates, taught → solid); teaching personalised **across sessions** from the evidence. Full rules in §8.2 | Practise cases scored; a returning student is not re-probed on ideas the evidence shows; importing the same notes twice adds no duplicate ideas; due ideas come back on schedule; an idea turns solid only after a delayed recall with no hints |
 | R6 | **Physics, chemistry and coding packs** (`circuit`, `units`, `chem`, `code`) + their test cases | Each pack's cases scored |
-| R7 | **App** (all four modes on typed/pasted/uploaded work, lessons, plan map, knowledge-record graph of ideas and chains, session list with "waiting for your answer") + **overlay** (capture, marks, hints, question cards, status pill) | All modes work in the app and on screen |
+| R7 | **App** (all four modes on typed/pasted/uploaded work, lessons, plan map, knowledge-record graph of ideas and chains, session list with "waiting for your answer") + **overlay** (capture, marks, hints, question cards, status pill) + the **live map dock** (§8.3) | All modes work in the app and on screen; the dock follows the current idea through a whole lesson |
 | R7b | **Teaching visuals**: `visual` tool. Graphs (maths pack), circuit diagrams (physics pack), arrows and labels on the student's own page, small interactive demos (e.g. a slider moving a tangent line). Every visual passes the guard: its labels, axis marks and annotations are leak-checked like text | Visuals appear in Learn and Guide; no visual leaks in the evals |
 | R8 | **Voice** (hold to speak, spoken replies; thinking boxes by voice) | Works by voice; guard covers speech |
 | R9 | Tune prompts and models against the test set | Targets in §6 met |
-| R10 | Pilot with 10–20 students; update PROPOSAL.md sections 2, 4, 7, 8 | Real results in hand |
+| R10 | Pilot with 10–20 students, including a delayed test taken without Gecko (about a week later) against a comparison group; update PROPOSAL.md sections 2, 4, 7, 8 | Real results in hand, delayed scores included |
+
+### 8.1 R3a: the teaching cycle in code
+
+The prompts ask for the cycle; R3a makes code hold it. Ideas taken from LearnHarness's design notes
+(ideas only, §9).
+
+**Two agents, one after the other.** The **Prober** and the **Teacher** are separate agents, each with
+its own prompt and its own tools, sharing one conversation. The student sees one chat.
+- The Prober has only probe cards and `probe_done`. It has no map or teaching tools.
+- The Prober ends by calling `probe_done` with its assessment: each strand of ideas the goal depends
+  on, and where the student's understanding ends on it. `probe_done` is refused while a card is still
+  unanswered, and it can be called only once.
+- After `probe_done`, the Teacher takes over. It starts with the plan, then teaches.
+- Nothing runs in parallel in R3a. Parallel helpers come in R3b.
+
+**Graded cards.**
+- Each probe and check card holds its right choice privately. The checker confirms it and the guard
+  keeps it from the student.
+- The app shuffles the choices. Code marks each answer ✓ or ✗ against the shuffled order.
+- Code rejects a bad card before the student sees it: two identical choices, no right choice, more
+  than one right choice, or a choice that gives the answer away.
+- Free-answer cards (recall, or explain in your own words) hold a private model answer. The model
+  judges the answer against it, and code records the judgement.
+- Every answer is kept as evidence, including wrong answers, "I don't know" and skipped cards.
+  A missing confidence is recorded as missing, not as 0%.
+- The app shows the probe trail (each idea probed, ✓ or ✗, in order) and the edge of understanding.
+
+**A minimal map.**
+- Code rejects a map with no single goal, a loop, or an idea not on a path to the goal.
+- Known ideas sit only at the bottom.
+- The app draws it as a **prerequisite graph**: foundations at the bottom, each arrow meaning "you need
+  this before that", up to the goal (e.g. probability → conditional probability → Bayes' theorem). One
+  idea can feed several others.
+- The map is a low-resolution view. One idea on it holds several reasoning steps.
+- The map stays out of the lesson: no "Idea 3:" headings and no narration of the method.
+
+**One check per reasoning step.**
+- Each reasoning step runs predict → teach → check. The predict card comes before the teaching, and
+  the check card comes after it.
+- A turn out of order is sent back: teaching before the predict card, a new step before the check
+  card, or an idea marked taught without its checks.
+- Each new step builds only on what the student already holds as obviously true.
+- Foundations (ideas that nothing the student holds can lead to) are stated plainly as true, ideally
+  after a question that makes the student want them.
+- A missed check keeps the step open and starts a repair: re-teach the specific mistake the wrong
+  choice matched, then ask a new check card.
+
+**When an idea turns taught.** One passed check is not enough, because a lucky guess can pass.
+An idea on the map turns taught only when every reasoning step in it has passed its check (after any
+repairs), and its last check is a transfer question that applies the idea in a new situation.
+The session's goal is reached when the goal idea turns taught by the same rule: it should feel
+obviously true, not only be remembered. Taught is not the end. The idea becomes solid only through
+spaced review at a later session (§8.2).
+
+**A recap for each taught idea.** When an idea turns taught, Gecko writes a short **recap** of it, so
+the student leaves with revision notes and not only a chat full of cards.
+- It is written from this lesson only: the idea in one sentence, its reasoning steps in order, and one
+  worked example.
+- It uses the student's notation (from their notes or their own answers).
+- It names the misconception the student had on this idea, if any, and why it fails.
+- It covers only what the student has shown in a check. Nothing new is taught in it.
+- Every maths claim in it is confirmed by the checker, and the guard checks it like any message.
+- It is shown in the lesson and kept with the session. The student can collect the recaps of a lesson
+  as one page.
+- It is not a reason to skip the cycle: the recap comes after the checks, never instead of them.
+
+**Personalised teaching within the session.** The cycle and these rules are the same for every
+student. The teach step adapts where it starts, which misconceptions it fixes first, notation,
+examples and step size to this session's probe and check results (§3.2).
+
+### 8.2 R5: knowledge record, notes import and Practise
+
+Ideas taken from LearnHarness's design notes (ideas only, §9).
+
+**The knowledge graph.**
+- An **idea** is one claim in plain words, with a short name for display. The name is a label, not
+  its identity: two ideas with similar names stay separate unless they are the same claim.
+- A **reasoning chain** is a set of premises that **together** lead to one conclusion. Two chains
+  with the same conclusion are two separate routes, not one pooled set. This is how the graph shows
+  "you need A **and** B" versus "A **or** B is enough". Lesson maps use the same rule.
+- Every idea and chain links back to where it came from: the session and message, or the notes.
+- The graph is built after a lesson, from what Gecko taught. It does not depend on the lesson map.
+
+**The learner evidence.**
+- Kept apart from the graph. An idea being in the graph is not evidence that the student knows it.
+- It holds card answers (wrong answers, "I don't know" and skipped cards included), checks passed and
+  missed, misconceptions, and which ways of showing an idea led to passed checks.
+- Probing, planning and personalised teaching read the evidence. Deleting graph data never deletes
+  evidence silently.
+
+**Spaced review.**
+- Each taught idea has a **due date** in the learner evidence. The first review is due the next day.
+- After each review, code sets the next due date from the outcome:
+  - a clean recall with no hints makes the gap longer;
+  - a recall that needed hints keeps the gap about the same;
+  - a miss makes the gap short again and starts a repair of the idea.
+- The scheduler is a memory model that predicts recall, such as FSRS (open source). Evals choose the
+  exact model. Note: the FSRS benchmark measures how well it predicts recall, not how much students learn.
+- If the student gives an exam date, the gaps shrink so each idea is reviewed several times before it.
+  Rule of thumb (Cepeda et al. 2008): the best gap is about 20–40% of the time left when the exam is a
+  week away, falling to about 5–10% when it is a year away.
+- A review is a cue card in a fresh situation (see Practise cue cards below), interleaved with other
+  due ideas. It is never the card from last time.
+- The first clean recall with no hints, at least a day after the idea was taught, turns the idea
+  **solid**. A later miss turns it back to **taught**.
+- Due dates are learner evidence. They are never stored in the graph.
+- Reviews are offered, never forced: when the student opens Practise, they see "N ideas due".
+- Each due idea links to its recap (§8.1), so the student can re-read it after a review, never before
+  the cue card: recall comes first.
+
+**Notes import.** The student's notes go through three stages:
+1. **Extract**: break the notes into ideas and chains, each linked to its line in the notes.
+2. **Match**: find which new ideas are the same claim as ideas already in the graph.
+3. **Merge**: add the rest by fixed rules in code, so the same notes imported twice add nothing new.
+
+**Practise cue cards.**
+- One idea can have several cards. Each card is a **different situation that should bring the idea to
+  mind**, not a reworded copy of the same question.
+- Zero new cards is a valid result when the existing cards already cover the useful situations.
+- Card results go to the learner evidence, never into the graph.
+
+### 8.3 R7: the live map dock
+
+- During a lesson, a small map stays on screen, zoomed on the current idea.
+- Ideas already visited stay visible. Upcoming ideas are grey. Taught and solid ideas are shown differently.
+- It moves on its own as the lesson moves. A click opens the full map.
+- The current idea is the one the latest card is about. It is a position, not a grade: a missed check
+  does not move the dock back.
 
 ## 9. Decided / open
 
@@ -321,6 +491,11 @@ hints, no verdicts) · a desktop app where every mode works, plus an overlay on 
 old screens and proposal kept as input · full restart of the code (v0.2 stays in git history) ·
 modes Learn, Guide, Check, Practise, all conversational (typed + voice) · never gives the final
 answer · learning model modelled on LearnHarness's method (§3).
+**Changed (2026-12-05), from the learning-science review (reports/Science of faster student learning.md):**
+spaced review across days (§3.3, §8.2) · an idea is *taught* in a session and turns *solid* only
+after a delayed recall with no hints (§3.5) · the R10 pilot includes a delayed test without Gecko ·
+Gecko may reveal its solution to a practice problem it set, after the student has solved it or given
+up (§5, rule 1).
 
 **Open:**
 - [ ] **Licence.** LearnHarness is AGPL-3.0. Taking its *ideas* (as here) is fine; copying its *code or
@@ -329,5 +504,5 @@ answer · learning model modelled on LearnHarness's method (§3).
 - [ ] Which AI models: **R2 starts with DeepSeek** (decided 2026-12-03; key already set up); the final choice is made by evals in R9. Keys for DeepSeek and/or Anthropic are needed; voice needs a speech provider.
 - [ ] Monthly AI budget per student. Probe/plan/teach sessions are long conversations and cost more than one-off checks
 - [ ] Where test-set cases come from beyond the screens
-- [ ] **Revealing a Gecko-set problem.** May Gecko show its solution to a practice problem *it* posed, once the student has solved it or given up? (LearnHarness does; rule 1 currently says never.) Needed by R5
+- [x] **Revealing a Gecko-set problem.** Decided 2026-12-05: yes, once the student has solved it or given up, with a retest later after giving up (§5, rule 1).
 - [ ] Privacy: screen captures and voice are sent to AI providers. The student must be told and agree; the knowledge record stays on their computer

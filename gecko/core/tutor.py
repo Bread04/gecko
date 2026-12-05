@@ -13,6 +13,7 @@ from pathlib import Path
 
 from dataclasses import asdict
 
+from gecko.core import cards, lesson
 from gecko.core.guard import leaks, reaches_answer, review, working
 from gecko.core.instructions import ROLE_FOR_MODE, ROLES, instructions
 from gecko.core.model import Model
@@ -52,6 +53,9 @@ NEED_MARKS = ("Some lines of the working have no mark yet: {lines}. Mark every l
 CONFUSED = re.compile(r"\b(don'?t|do not|didn'?t|can'?t) (understand|get|follow)\b|\bwhat (does|do|is) .{0,40}\bmean"
                       r"|\bnever (learnt|learned|done|seen|heard|been taught)\b|\bno idea what\b|\bconfus|\blost\b",
                       re.IGNORECASE)
+# A model's own tool-call markup written into its text ("<｜DSML｜ invoke ...>", "<|tool_call|>"): never the
+# student's to see, and it can carry a card's private answer, so the text is cut there.
+CALL_MARKUP = re.compile(r"<\s*[｜|]")
 STUCK = re.compile(r"\b(stuck|hint|help)\b", re.IGNORECASE)
 NEED_FOUNDATION = ("(Gecko's own note, not from the student: {why}. They may be missing a foundation, not just a "
                    "step. If it is only the wording, explain what the hint or the question means: that is free and "
@@ -61,8 +65,24 @@ MAX_STEPS = 8
 MAX_BLOCKS = 3  # guard blocks per turn before the fallback line is sent instead
 MAX_WARMUP = 3  # warm-up probes before a guided problem: a quick check, not a test
 MAX_PROBES = 4  # probe answers before the map must be shown: measuring is short, teaching is the point
-NEED_PLAN = ("(Gecko's own note: the student has answered {n} probes. Stop probing and show the lesson map with "
-             "plan now, from what they hold to the goal, using what you have learned so far.)")
+NEED_PLAN = ("(Gecko's own note: the student has answered {n} probes. Stop probing: call probe_done now with "
+             "each strand and where their understanding stops on it, using what you have learned so far.)")
+NEED_MAP = ("You are the Teacher now, and the student has no lesson map yet. Show it with plan first: the smallest "
+            "path from what they hold to the goal. Then say in one or two sentences where you will start and why.")
+NEED_MAP_WORDS = ("The map was shown with no words. Add one or two sentences with say: where you will start and why, "
+                  "and ask them to tell you if an idea on the map is already familiar.")
+NEED_CARD = ("While teaching, every turn ends with one card. If no step is open, ask a predict card on the next idea "
+             "(node = its id). If a step is open, teach it with say and then ask its check card.")
+GRADE_FIRST = ("REFUSED: the student answered your {kind} card in their own words. Judge it against your model answer "
+               "and call grade (correct true or false) before anything else.")
+ONE_CARD = "REFUSED: one card per turn. The student answers this card first."
+MAX_TEACH_WORDS = 150  # the prompt asks for 120 before each card; code sends back a wall of text
+MATHS = re.compile(r"\$\$.+?\$\$|\$[^$]+\$|\\\(.+?\\\)|\\\[.+?\\\]", re.S)
+
+
+def _words(text: str) -> int:
+    """Words a student reads: each piece of maths counts as one."""
+    return len(MATHS.sub(" M ", text or "").split())
 
 
 class _Session:
@@ -105,7 +125,17 @@ class GeckoTutor:
     # ------------------------------------------------------------ one turn
     def _turn(self, session_id: str, student_text: str | None) -> TutorMessage:
         state = self.store.load(session_id)
+        graded = None
+        if student_text is not None and state.card:  # code marks the answer, never the model (SPEC §8.1)
+            graded = cards.grade(state.card, student_text)
+            state.evidence.append(graded)
+            state.card = None
+            state.awaiting_grade = graded["kind"] in cards.FREE_KINDS and not graded["dont_know"]
+            if graded["role"] == "teacher":
+                state.cycle = lesson.after_answer(state.cycle, state.progress, graded)
         incoming = _incoming(state, student_text)
+        if graded:
+            incoming += "\n\n" + cards.note(graded)
         why = _missing_foundation(state, student_text)
         if why:
             incoming += "\n\n" + NEED_FOUNDATION.format(why=why)
@@ -120,6 +150,8 @@ class GeckoTutor:
         shown: list[tuple[str, dict]] = []
         cost = 0.0
         self._blocks = 0
+        self._handed_over = False
+        self._retry = False
         asked_for_words = asked_to_close = asked_for_marks = asked_for_probe = False
         answered = (state.role == "guide" and state.verified is True and student_text is not None
                     and reaches_answer(working(state), state, pack))  # the whole answer, across all their lines
@@ -146,6 +178,13 @@ class GeckoTutor:
             if self._blocks >= MAX_BLOCKS:
                 shown.clear()  # after repeated blocks, send the fallback, never a half-approved turn
                 break
+            if self._handed_over:
+                self._handed_over = False
+                continue  # probe_done: the Teacher speaks (the map) before the turn ends
+            if self._retry:
+                self._retry = False
+                if not any(name == "ask" for name, _ in shown):
+                    continue  # a card or map was sent back: the model fixes it before the turn ends
             if shown and self._blocks == blocks_before:
                 if _marks_without_words(shown) and not asked_for_words:
                     asked_for_words = True
@@ -154,6 +193,11 @@ class GeckoTutor:
                 if _owes_a_question(state, shown) and not asked_for_probe:
                     asked_for_probe = True
                     state.history.append({"role": "user", "content": NEED_PROBE if _warming_up(state) else NEED_LEARN_PROBE})
+                    continue
+                owed = _teacher_owes(state, shown)
+                if owed and not asked_for_probe:
+                    asked_for_probe = True
+                    state.history.append({"role": "user", "content": owed})
                     continue
                 unmarked = _unmarked(shown, state) if state.role == "checker" and not _warming_up(state) else []
                 if unmarked and not asked_for_marks:
@@ -182,19 +226,54 @@ class GeckoTutor:
         if shown and _reveals(msg, state, pack):  # last gate: the whole message, including text Gecko wrote itself
             msg = TutorMessage(text=FALLBACK)
         msg.cost_usd = cost
+        if graded:
+            msg.graded = {k: graded[k] for k in ("kind", "correct", "picked", "dont_know", "skipped")}
         return msg
 
     def _call(self, state: SessionState, toolbox: Toolbox, pack, call, shown: list) -> str:
+        result = self._run(state, toolbox, pack, call, shown)
+        if call.name in ("ask", "plan") and result.startswith(("ERROR", "REFUSED")) and result != ONE_CARD:
+            self._retry = True
+        return result
+
+    def _run(self, state: SessionState, toolbox: Toolbox, pack, call, shown: list) -> str:
         try:
             args = toolbox.prepare(call.name, call.raw_args)
         except ToolError as exc:
             return f"ERROR: {exc}. Fix the arguments and call {call.name} again."
         if call.name == "mark":
             args["line"] -= 1  # Gecko and the student count lines from 1; the line index counts from 0
+        for key in ("text", "prompt"):
+            if isinstance(args.get(key), str) and CALL_MARKUP.search(args[key]):
+                args[key] = args[key][:CALL_MARKUP.search(args[key]).start()].rstrip()
+        if call.name in ("say", "hint") and not args.get("text"):
+            return "ERROR: the message is empty. Write it with say, and call tools as tools, never inside text."
+        if call.name == "say" and state.role == "teacher" and _words(args["text"]) > MAX_TEACH_WORDS:
+            return (f"REFUSED: this teaching is {_words(args['text'])} words. Keep each turn under 120 words before "
+                    "its card: one point, its equation, one small example. Teach the rest in the next steps.")
+        if state.awaiting_grade and call.name in STUDENT_FACING:
+            return GRADE_FIRST.format(kind=state.evidence[-1]["kind"])
         if call.name == "plan":
-            broken = _broken_plan(args, state)
+            broken = lesson.broken_map(args, state.plan, state.progress, state.view.get("notes") or "")
             if broken:
                 return f"ERROR: {broken}. Fix the map and call plan again."
+        if call.name == "ask":
+            bad = cards.bad_card(args, pack)
+            if bad:
+                return f"ERROR: {bad}. Fix the card and call ask again."
+            if any(name == "ask" for name, _ in shown):
+                return ONE_CARD
+            if state.role == "teacher":
+                why = lesson.card_out_of_order(args, state.cycle, state.plan, shown, state.progress)
+                if why:
+                    return f"REFUSED: {why}."
+                if cards.repeats(args, state.evidence):
+                    return ("REFUSED: this check repeats a card the student already answered. A check makes them "
+                            "use the step on a new example: change the numbers, the functions or the situation.")
+                if cards.echoes(args, " ".join(a.get("text", "") for n, a in shown if n == "say")):
+                    return ("REFUSED: the right choice repeats the wording of your teaching, and no wrong choice does, "
+                            "so the student can find it by matching words. Reword the right choice, or make it a "
+                            "value or result the student must work out.")
         if call.name in STUDENT_FACING:
             blocked = review(call.name, args, state, pack)
             if blocked:
@@ -203,8 +282,10 @@ class GeckoTutor:
             shown.append((call.name, args))
             if call.name == "plan":
                 state.plan = {"nodes": args["nodes"], "edges": args["edges"]}
-                if state.role == "prober":
-                    state.role = "teacher"  # the map is shown: from the next turn, teach along it
+            if call.name == "ask" and args["kind"] in cards.CHOICE_KINDS | cards.FREE_KINDS:
+                state.card = cards.pending(args, state.role)  # the right answer stays here, never on screen
+                if state.role == "teacher":
+                    state.cycle = lesson.after_card(state.cycle, args)
             if call.name == "mark" and args.get("correction"):
                 state.protected.append(args["correction"])  # private; the guard protects it from now on
             if call.name == "offer_detour":
@@ -212,6 +293,12 @@ class GeckoTutor:
             return "shown to the student"
         if call.name == "commit_solution":
             return self._commit(state, pack, args)
+        if call.name == "probe_done":
+            result = _probe_done(state, args, shown)
+            self._handed_over = state.role == "teacher"
+            return result
+        if call.name == "grade":
+            return _grade(state, args)
         if call.name == "start_detour":
             return _start_detour(state, args)
         if call.name == "end_detour":
@@ -230,7 +317,7 @@ class GeckoTutor:
         if ideas and state.role in ("guide", "checker") and state.warmup is None:
             state.warmup = {"ideas": ideas, "answers": 0, "done": False}
             before = "Before you mark their working" if state.role == "checker" else "Before the problem"
-            warmup = (f" {before}, run a short warm-up: ask one probe card per turn on each of these ideas, "
+            warmup = (f" {before}, run a short warm-up: ask one probe card per turn on each of these ideas (the right choice in 'answer'), "
                       f"in order: {'; '.join(ideas)}. Teach nothing and give no hints yet. Say in one line that it's "
                       "a quick check before the problem and that they can skip it.")
         if state.verified:
@@ -259,10 +346,69 @@ def _start_detour(state: SessionState, args: dict) -> str:
     state.parked = {"mode": state.mode, "role": state.role,
                     "view": {k: state.view[k] for k in ("goal", "concepts") if k in state.view}}
     state.mode, state.role, state.plan = "learn", "prober", None
+    state.probe, state.cycle, state.progress = None, None, {}
     state.student_model["probe_answers"] = 0
     state.view.update(goal=f"Understand {concept}", concepts=[concept])
     return (f"Detour started: Learn mode on {concept} takes over now. The problem stays open; "
             "call end_detour when the student is ready to go back to it.")
+
+
+def _probe_done(state: SessionState, args: dict, shown: list) -> str:
+    """The Prober's last act: its assessment, then the Teacher takes over the same conversation."""
+    if state.probe:
+        return "REFUSED: probing is already done."
+    if any(name == "ask" for name, _ in shown):
+        return "REFUSED: a card is still unanswered. Wait for the student's answer, then call probe_done."
+    state.probe = {"strands": args["strands"], "summary": args.get("summary", "")}
+    state.role = "teacher"
+    probes = [e for e in state.evidence if e["kind"] == "probe"]
+    trail = "\n".join(f"  {_mark(e)} {e['concept'] or e['prompt']}" + (
+        f" (picked \"{e['picked']}\" at {e['confidence']}%: a misconception)" if e["misconception"] else "")
+        for e in probes) or "  (no probe answers)"
+    strands = "\n".join(f"  {s['strand']}: stops at {s['edge']}" for s in args["strands"])
+    return ("Probing is done. You are the Teacher now: you speak next, in this same turn.\n"
+            f"Assessment, strand by strand:\n{strands}\nProbe answers, marked by code:\n{trail}\n"
+            "Show the lesson map with plan first, built from this. Then teach along it, starting where this "
+            "student's understanding stops" + (", and fix the misconceptions above first." if any(
+                e["misconception"] for e in probes) else "."))
+
+
+def _mark(ev: dict) -> str:
+    return "?" if ev["correct"] is None else "✓" if ev["correct"] else "✗"
+
+
+def _grade(state: SessionState, args: dict) -> str:
+    if not state.awaiting_grade:
+        return "REFUSED: no answer in the student's own words is waiting to be judged."
+    ev = state.evidence[-1]
+    ev.update(correct=bool(args["correct"]), judged=args.get("note", ""))
+    state.awaiting_grade = False
+    if ev["role"] == "teacher":
+        state.cycle = lesson.after_answer(state.cycle, state.progress, ev)
+    return f"Recorded: {_mark(ev)}. Now reply to the student."
+
+
+def _goal_taught(state: SessionState) -> bool:
+    """The goal idea has passed its checks, the last a transfer check: the lesson can close without a card."""
+    goal = next((n["id"] for n in (state.plan or {}).get("nodes", []) if n["status"] == "goal"), None)
+    return goal is not None and lesson.is_taught(state.progress.get(goal))
+
+
+def _teacher_owes(state: SessionState, shown: list[tuple[str, dict]]) -> str | None:
+    """While teaching, a turn ends in a card (SPEC §8.1): the map first, then predict or check cards."""
+    if state.role != "teacher":
+        return None
+    names = {n for n, _ in shown}
+    if names & {"end_detour"}:
+        return None
+    if not state.plan:
+        return None if "plan" in names else NEED_MAP
+    if "ask" in names or _goal_taught(state):
+        return None
+    if "plan" in names and not any(e.get("role") == "teacher" for e in state.evidence):
+        # the map was just shown: the student reacts to it before the first step
+        return None if "say" in names else NEED_MAP_WORDS
+    return NEED_CARD
 
 
 def _role_setup(role: str, pack) -> tuple[Toolbox, str]:
@@ -277,23 +423,6 @@ def _missing_foundation(state: SessionState, student_text: str | None) -> str | 
         return "the student says they don't understand"
     if state.hint_rung is not None and state.hint_rung >= 2 and STUCK.search(student_text):
         return f"hints have climbed to H{state.hint_rung} and the student is still stuck"
-    return None
-
-
-def _broken_plan(args: dict, state: SessionState) -> str | None:
-    ids = [n["id"] for n in args["nodes"]]
-    if not ids:
-        return "the map has no ideas"
-    undecided = [n["idea"] for n in args["nodes"] if not isinstance(n.get("skipped"), bool)]
-    if state.view.get("notes") and undecided:  # flagging what the notes leave out is the point of reading them
-        return ("this map is for lecture notes, so set skipped true or false on every idea: true when the notes "
-                f"need the idea but never write it down. Undecided: {'; '.join(undecided)}")
-    if len(set(ids)) != len(ids):
-        return "two ideas share an id"
-    for e in args["edges"]:
-        for end in (e["from"], e["to"]):
-            if end not in ids:
-                return f"an edge points to '{end}', which is not an idea on the map"
     return None
 
 
@@ -313,8 +442,8 @@ WARMUP_SKIPPED = "(Gecko's own note: the student skipped the warm-up. Start the 
 NEED_PROBE = ("The warm-up is running, but this turn has no question. Ask the next warm-up idea now as one probe "
               "card with ask (kind 'probe', 2-4 checked choices).")
 NEED_LEARN_PROBE = ("You are finding where the student's understanding stops, but this turn has no question. Ask "
-                    "one probe card now with ask (kind 'probe', 2-4 checked choices), or show the map with plan if "
-                    "you already know where they stand.")
+                    "one probe card now with ask (kind 'probe', 2-4 choices, the right one in 'answer'), or call "
+                    "probe_done if you already know where they stand.")
 MARK_NOW = (" (Gecko's own note: this is finished work. Now mark every line of their working, as in Check. "
             "The warm-up answers are not lines.)")
 WARMUP_OVER = ("(Gecko's own note: the warm-up is over. If any answer showed a missing idea (a miss, a shaky reason, "
@@ -350,7 +479,7 @@ def _owes_a_question(state: SessionState, shown: list[tuple[str, dict]]) -> bool
     if _warming_up(state):
         return True
     choosing_a_part = state.view.get("notes") and not state.view.get("focus")
-    return state.role == "prober" and not names & {"plan", "end_detour"} and not choosing_a_part
+    return state.role == "prober" and not names & {"end_detour"} and not choosing_a_part
 
 
 def _incoming(state: SessionState, student_text: str | None) -> str:
@@ -398,7 +527,8 @@ def _opening(state: SessionState) -> str:
     if v.get("concepts"):
         lines.append("Concepts the goal rests on: " + ", ".join(v["concepts"]))
     if v.get("notes"):
-        lines.append("Lecture notes the student is reading:\n\"\"\"\n" + v["notes"].strip() + "\n\"\"\"")
+        numbered = "\n".join(f"{i}| {line}" for i, line in enumerate(lesson.notes_lines(v["notes"]), 1))
+        lines.append("Lecture notes the student is reading, one numbered line each:\n\"\"\"\n" + numbered + "\n\"\"\"")
         lines.append(f"The part they want to understand: {v['focus']}" if v.get("focus") else
                      "They have not picked a part yet. Ask which part of the notes loses them, unless the notes "
                      "hold only one idea.")
@@ -475,7 +605,7 @@ def _assemble(shown: list[tuple[str, dict]]) -> TutorMessage:
             msg.hint_rung = a["rung"] if msg.hint_rung is None else max(msg.hint_rung, a["rung"])
         elif name == "ask":
             msg.card = Card(kind=a["kind"], prompt=a["prompt"], choices=a.get("choices", []),
-                            concept=a.get("concept", ""))
+                            concept=a.get("concept", ""), node=a.get("node", ""))
         elif name == "mark":
             msg.marks.append(Mark(line=a["line"], status=a["status"]))
         elif name == "offer_detour":

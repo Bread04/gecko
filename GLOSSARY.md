@@ -51,11 +51,15 @@ The end result of a problem: a value, an expression, or a set of them.
 _Avoid_: Result, solution
 
 **Solution**:
-Gecko's own worked route to the final answer. It is checked by a subject pack and committed before Gecko poses or guides the problem, and is never shown to the student.
+Gecko's own worked route to the final answer. It is checked by a subject pack and committed before Gecko poses or guides the problem, and is never shown to the student, except in a reveal.
 _Avoid_: Private answer, answer key, model answer
 
 **Leak**:
-Any student-facing output the student could copy without doing the reasoning: the final answer, the corrected form of a wrong step, or the value that fixes it ("you're missing a factor of 3"). Naming the rule involved ("the chain rule gives an extra factor") is not a leak.
+Any student-facing output the student could copy without doing the reasoning: the final answer, the corrected form of a wrong step, or the value that fixes it ("you're missing a factor of 3"). Naming the rule involved ("the chain rule gives an extra factor") is not a leak. A reveal is not a leak.
+
+**Reveal**:
+Showing Gecko's solution to a practice problem that Gecko posed itself, once the problem is closed as solved or gave up. It is never allowed on the student's own problem. A reveal after giving up always schedules a retest on a fresh surface at a later session.
+_Avoid_: Show answer, give away
 
 **Unverified problem**:
 A problem for which Gecko could not commit a checked solution. Gecko says so, gives only H0–H1 hints and questions, and marks nothing as right or wrong.
@@ -85,8 +89,15 @@ A level of the hint ladder, from H0 (point attention) to H4 (outline the move). 
 _Avoid_: Level, tier
 
 **Card**:
-A question Gecko puts to the student with a fixed shape: predict, check, probe or choice, with an optional thinking box and confidence.
+A question Gecko puts to the student with a fixed shape: predict, check, probe, recall, explain or choice, with an optional thinking box and confidence. A predict, check or probe card has one right choice that the student never sees, and code marks the answer against it.
 _Avoid_: Quiz, question (on its own)
+
+**Recap**:
+A short note Gecko writes for an idea once it is taught: the idea, its steps in order, one worked example and the misconception the student had. It covers only what the student showed in checks. It is not the student's own notes.
+_Avoid_: Notes, summary (on their own)
+
+**Transfer check**:
+A check card that uses an idea in a situation the teaching did not show. An idea becomes taught only when its last passed check is a transfer check.
 
 **Probe**:
 A card that tests whether the student already holds a concept, used to find where their understanding ends.
@@ -122,6 +133,21 @@ _Avoid_: Knowledge graph, notes, memory
 **Idea**:
 One claim the student has been taught and has shown they hold, for example "the derivative of sin(kx) is k cos(kx)". Each idea links back to the session it came from. It records what is known, never a rating of the student.
 _Avoid_: Fact, node, proposition, card
+
+**Taught**:
+The state of an idea whose reasoning steps have all passed their checks in a session, ending with a transfer check. It shows the idea was understood, not that it will be remembered.
+_Avoid_: Known, learnt, mastered
+
+**Solid**:
+The state of a taught idea that the student has recalled at a later session, at least a day after it was taught, with no hints. A later miss turns it back to taught.
+_Avoid_: Mastered, memorised, known
+
+**Review**:
+A cue card that brings a taught idea back on its due date, in a fresh situation.
+_Avoid_: Revision, flashcard
+
+**Due date**:
+When an idea's next review is scheduled. Code sets it from the outcome of each review: longer after a clean recall, short again after a miss. It is learner evidence and is never stored in the knowledge graph.
 
 **Chain**:
 A sequence of ideas in which each one follows from the ones before it, ending in a conclusion the student reasoned their way to.
