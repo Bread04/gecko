@@ -5,7 +5,7 @@ problems, argument repair, sessions) is pinned down here as behaviour the studen
 """
 from gecko.core.tutor import FALLBACK, GeckoTutor
 
-from scripted_model import ScriptedModel, reply
+from scripted_model import ScriptedModel, keyed, reply
 
 LEARN = {"id": "l1", "kind": "learn", "subject": "maths", "goal": "Differentiate x^2 sin(3x).",
          "concepts": ["power-rule", "chain-rule"]}
@@ -19,11 +19,12 @@ def make(tmp_path, *replies):
 def probe(prompt="What is a composite function?", choices=("A function of a function", "Two functions added"),
           answer=None, concept="chain-rule"):
     """A graded probe card: the right choice rides along privately in 'answer'."""
-    return ("ask", {"kind": "probe", "prompt": prompt, "choices": list(choices), "answer": answer or choices[0],
-                    "concept": concept})
+    return ("ask", keyed({"kind": "probe", "prompt": prompt, "choices": list(choices), "answer": answer or choices[0],
+                          "concept": concept}))
 
 
-DONE = ("probe_done", {"strands": [{"strand": "chain rule", "edge": "composite functions"}]})
+DONE = ("probe_done", {"strands": [{"strand": "chain rule", "floor": "what a function does",
+                                     "ceiling": "composite functions"}]})
 
 
 # ---------------------------------------------------------------- slice 1: only tools reach the student
@@ -762,13 +763,14 @@ def test_a_detour_card_answered_by_its_button_starts_the_detour(tmp_path):
     assert tutor.store.load(s.id).mode == "learn"
 
 
-PLAN = {"nodes": [{"id": "f", "idea": "A function takes an input to an output", "status": "known"},
-                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "now",
+PLAN = {"nodes": [{"id": "f", "idea": "What a function does", "says": "A function takes an input to an output.", "status": "known"},
+                  {"id": "c", "idea": "Composite functions", "says": "A composite function feeds one function into another.", "status": "now",
                    "why": "What does it mean to put one function inside another?"},
-                  {"id": "g", "idea": "The chain rule", "status": "goal",
+                  {"id": "g", "idea": "The chain rule", "says": "The chain rule", "status": "goal",
                    "why": "How fast does a function inside a function change?"}],
         "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}],
-        "story": "From what a function does, to a function inside a function, to how fast that changes."}
+        "story": "From what a function does, to a function inside a function, to how fast that changes.",
+        "example": "y = sin(3x): how fast does y change when x changes?"}
 
 
 def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
@@ -777,8 +779,15 @@ def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
         reply(probe()),
         reply(DONE),
         reply(("plan", PLAN), ("say", {"text": "Here's the path from what you know."})),
-        reply(("ask", {"kind": "predict", "prompt": "If g(x) = 3x and f(u) = sin u, what is f(g(x))?",
-                       "choices": ["sin 3x", "3 sin x"], "answer": "sin 3x", "node": "c"})),
+        reply(("teach", {"node": "c", "title": "Composite functions", "approach": "worked numbers",
+                         "question": "How do you build sin(3x) from two simpler functions?",
+                         "misconceptions": [{"wrong": "sin(3x) = 3 sin x", "why": "3 goes in before sin acts"}],
+                         "notes": "A composite function feeds the output of one function into another.",
+                         "example": {"problem": "Build f(g(x)) for g(x) = 3x, f(u) = sin u.",
+                                     "steps": [{"step": "f(3x) = sin 3x", "why": "f works on what g gives it"}],
+                                     "meaning": "sin applied to 3x"}}),
+              ("ask", keyed({"kind": "check", "prompt": "For f(u) = e^u and g(x) = x^2, what is f(g(x))?",
+                             "choices": ["e^(x^2)", "(e^x)^2"], "answer": "e^(x^2)", "node": "c"}))),
     )
     s = tutor.open(LEARN)
     assert s.send(None).card.kind == "probe"
@@ -786,9 +795,10 @@ def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
     shown = s.send("I don't know")
     assert [n["id"] for n in shown.plan["nodes"]] == ["f", "c", "g"]
     assert tutor.store.load(s.id).role == "teacher"   # probe_done hands over to the Teacher, who plans
-    assert s.send("ok").card.kind == "predict"
+    taught = s.send("ok")
+    assert taught.lesson["node"] == "c" and taught.card.kind == "check"   # teach first, then test
     names = {t["function"]["name"] for t in model.requests[-1]["tools"]}
-    assert {"plan", "ask", "say", "end_detour"} <= names and "hint" not in names
+    assert {"plan", "teach", "ask", "say", "end_detour"} <= names and "hint" not in names
 
 
 def test_a_lesson_map_whose_edges_point_nowhere_is_sent_back(tmp_path):
@@ -800,8 +810,8 @@ def test_a_lesson_map_whose_edges_point_nowhere_is_sent_back(tmp_path):
 
 
 def test_a_lesson_map_in_a_detour_cannot_carry_the_answer(tmp_path):
-    leaky = {"nodes": [{"id": "a", "idea": "y' = 2x sin(3x) + 3x^2 cos(3x)", "status": "goal", "why": "Why?"}],
-             "edges": [], "story": "Straight to the derivative."}
+    leaky = {"nodes": [{"id": "a", "idea": "The derivative", "says": "y' = 2x sin(3x) + 3x^2 cos(3x)", "status": "goal", "why": "Why?"}],
+             "edges": [], "story": "Straight to the derivative.", "example": "y = x^2 sin(3x)"}
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
@@ -992,13 +1002,16 @@ def test_naming_a_concept_cannot_start_a_detour_the_student_did_not_ask_for(tmp_
 NOTES = {"id": "n1", "kind": "learn", "subject": "maths",
          "notes": "Integration by parts. Since (uv)' = u'v + uv', integrating both sides gives\n"
                   "int u dv = uv - int v du.\nExample: int x e^x dx = x e^x - e^x + C.",
-         "focus": "why integrating both sides gives the formula"}
-NOTES_MAP = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known", "skipped": False, "line": 1},
-                       {"id": "b", "idea": "integrating undoes differentiating", "status": "now", "skipped": True, "line": 1,
+         "focus": "why integrating both sides gives the formula",
+         "learning_goal": {"outcome": "Explain how integration by parts follows from the product rule.",
+                           "success_check": "Justify the derivation independently."}}
+NOTES_MAP = {"nodes": [{"id": "a", "idea": "the product rule", "says": "the product rule", "status": "known", "skipped": False, "line": 1},
+                       {"id": "b", "idea": "integrating undoes differentiating", "says": "integrating undoes differentiating", "status": "now", "skipped": True, "line": 1,
                         "why": "What happens when you integrate both sides of the product rule?"},
-                       {"id": "c", "idea": "the integration by parts formula", "status": "goal", "skipped": False, "line": 2,
+                       {"id": "c", "idea": "the integration by parts formula", "says": "the integration by parts formula", "status": "goal", "skipped": False, "line": 2,
                         "why": "How does that give the formula in the notes?"}],
              "story": "From the product rule, integrate both sides, then rearrange into the formula.",
+             "example": "The integral of x e^x, worked by parts.",
              "edges": [{"from": "a", "to": "c"}, {"from": "b", "to": "c"}]}
 
 
@@ -1014,10 +1027,12 @@ def test_a_learn_session_can_start_from_a_page_of_lecture_notes(tmp_path):
     assert tutor.store.load(s.id).role == "prober"
 
 
-def test_without_a_chosen_part_gecko_is_told_to_ask_which_part(tmp_path):
-    tutor, model = make(tmp_path, reply(("say", {"text": "Which part of these notes loses you?"})))
-    tutor.open({k: v for k, v in NOTES.items() if k != "focus"}).send(None)
-    assert "which part" in model.requests[0]["messages"][0]["content"].lower()
+def test_notes_without_an_agreed_outcome_start_with_a_goal_choice(tmp_path):
+    choice = ("ask", {"kind": "choice", "prompt": "What would you like to be able to do by the end?",
+                      "choices": ["Derive integration by parts", "Solve unfamiliar integration problems"]})
+    tutor, model = make(tmp_path, reply(choice))
+    msg = tutor.open({k: v for k, v in NOTES.items() if k not in ("focus", "learning_goal")}).send(None)
+    assert msg.card.kind == "choice" and "session" in model.requests[0]["system"].lower()
 
 
 def test_the_lesson_map_flags_a_step_the_notes_skip(tmp_path):
@@ -1040,8 +1055,8 @@ def test_a_probe_turn_that_only_talks_is_sent_back_for_its_question(tmp_path):
 
 
 def test_a_map_of_notes_must_say_for_every_idea_whether_the_notes_skip_it(tmp_path):
-    undecided = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known"},
-                           {"id": "c", "idea": "the integration by parts formula", "status": "goal"}],
+    undecided = {"nodes": [{"id": "a", "idea": "the product rule", "says": "the product rule", "status": "known"},
+                           {"id": "c", "idea": "the integration by parts formula", "says": "the integration by parts formula", "status": "goal"}],
                  "edges": [{"from": "a", "to": "c"}]}
     tutor, model = make(tmp_path, reply(DONE), reply(("plan", undecided)),
                         reply(("plan", NOTES_MAP), ("say", {"text": "Here's the path."})))

@@ -41,3 +41,11 @@ class ScriptedModel:
                     seen.add(m["tool_call_id"])
                     out.append(m["content"])
         return out
+
+
+def keyed(card: dict) -> dict:
+    """A graded card with its 'verify' filled in when the right choice is maths, as a careful model writes it.
+    Tests about cards without verify build their card by hand."""
+    from gecko.packs.maths import _choice_maths
+    expr = _choice_maths(card.get("answer", "")) if card.get("kind") in ("probe", "predict", "check") else None
+    return {**card, "verify": str(expr)} if expr is not None and "verify" not in card else card

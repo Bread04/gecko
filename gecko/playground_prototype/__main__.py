@@ -33,6 +33,9 @@ import sympy
 
 from gecko.core.guard import reaches_answer
 from gecko.core.model import DeepSeekModel
+from gecko.core.graph import KnowledgeGraph
+from gecko.core import prior
+from gecko.core.knowledge import KnowledgeRecord
 from gecko.core.instructions import ROLES, SHARED
 from gecko.core.tools import STUDENT_FACING
 from gecko.core.tutor import FALLBACK, GeckoTutor, subject_key
@@ -42,7 +45,10 @@ PORT = 8765
 HERE = Path(__file__).parent
 WEB = HERE / "web"
 DATA = Path(__file__).resolve().parents[2] / "evals" / "runs" / "playground-PROTOTYPE"
-tutor = GeckoTutor(DeepSeekModel(), data_dir=DATA)
+knowledge = KnowledgeRecord(DATA / "knowledge.json")
+graph = KnowledgeGraph(DATA / "graph.json")  # R5: ideas and chains taught, kept apart from the evidence
+tutor = GeckoTutor(DeepSeekModel(), data_dir=DATA, card_checker=DeepSeekModel(),  # R3b: a second call solves each card
+                   page_reviewer=DeepSeekModel())  # and a third reads each lesson page as a teacher would
 
 PROBLEMS = [  # the v0.2 starter set
     ("p01", "power_chain", "Power of a bracket", "y = (2x + 1)^5"),
@@ -295,9 +301,19 @@ def app_call(path: str, body: dict) -> dict:
         if mode == "learn":  # learning from lecture notes: the notes and the part that loses the student
             focus = body.get("focus", "").strip()
             view = {"id": "app", "kind": "learn", "subject": view["subject"], "notes": body.get("notes", ""),
-                    "focus": focus, "goal": f"Understand {focus}" if focus else "Understand the notes"}
+                    "focus": focus, "session_goal": body.get("session_goal", "").strip(),
+                    "goal": f"Understand {focus}" if focus else "Understand the notes"}
+            if body.get("goal") and not view["notes"]:
+                view["goal"] = body["goal"]
+                if body.get("review_concept"):
+                    view["review_concept"] = body["review_concept"]
         if mode == "check":
             view["lines"] = [ln for ln in body.get("lines", []) if ln.strip()]
+        record = [{**{k: item[k] for k in ("concept", "status", "review_due", "recent")},
+                   **graph.lookup(view["subject"], item["concept"])}  # its other names and claim (R5)
+                  for item in knowledge.summary() if subject_key(item["subject"]) == subject_key(view["subject"])]
+        settled = prior.solid(record)  # every solid idea, however old: it is never probed again (R5)
+        view["record"] = settled + [item for item in record if item not in settled][:12]
         session, before, text = tutor.open(view), 0, None
     else:
         session, text = tutor.resume(body["id"]), body["text"]
@@ -305,7 +321,11 @@ def app_call(path: str, body: dict) -> dict:
     msg = session.send(text)
     ms = int((time.perf_counter() - started) * 1000)
     state = tutor.store.load(session.id)
+    progress = knowledge.observe(state)
+    graph.observe(state)  # an idea that turned taught joins the graph, with the chain it was built on
     return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
+            "knowledge": progress, "progress": state.progress,
+            "learning_goal": state.learning_goal,
             "mode": state.mode, "role": state.role, "plan": state.plan, "warmup": state.warmup,
             "probe": state.probe, "trail": [  # what the probes found, marked by code; never the right answers
                 {k: e[k] for k in ("concept", "prompt", "correct", "confidence", "dont_know", "skipped", "misconception")}
@@ -330,6 +350,10 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         if url.path == "/api/health":
             return self._json({"ok": True, "ai": True})
+        if url.path == "/app/progress":
+            return self._json({"knowledge": knowledge.summary()})
+        if url.path == "/app/graph":  # the knowledge graph, optionally one subject: /app/graph?subject=maths
+            return self._json(graph.view((query.get("subject") or [None])[0]))
         if url.path == "/overlay":
             return self._send(200, (WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/problems":

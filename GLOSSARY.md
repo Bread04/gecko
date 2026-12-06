@@ -81,6 +81,11 @@ A step that follows correctly from an earlier slip. It is not itself a slip.
 
 ## Teaching
 
+**Session outcome**:
+What the student wants to be able to do by the end of a Learn session, paired with an independent task
+that would demonstrate it. It is agreed before diagnosing notes and is distinct from the topic or
+the line that confuses them. Choosing an outcome is an ungraded preference, not evidence of understanding.
+
 **Hint**:
 A student-facing nudge at one rung of the hint ladder.
 
@@ -89,8 +94,20 @@ A level of the hint ladder, from H0 (point attention) to H4 (outline the move). 
 _Avoid_: Level, tier
 
 **Card**:
-A question Gecko puts to the student with a fixed shape: predict, check, probe, recall, explain or choice, with an optional thinking box and confidence. A predict, check or probe card has one right choice that the student never sees, and code marks the answer against it.
+A question Gecko puts to the student with a fixed shape: predict, check, probe, recall, explain or choice, with an optional thinking box and confidence. A predict, check or probe card has one right choice that the student never sees, and code marks the answer against it. While teaching, a card only tests an idea the student has read on its lesson page; it never teaches.
 _Avoid_: Quiz, question (on its own)
+
+**Lesson page**:
+The page that teaches one idea before any question on it. It opens with the question the idea answers and a focused explanation or visual. It may add a derivation, result, symbol definitions, worked example or relevant misconceptions when they develop understanding. Supplementary parts expand on demand. A repair page teaches the same idea again after a missed check, in the way the diagnosed mistake needs. See ADR 0006.
+_Avoid_: Chunk, slide, explanation (on its own)
+
+**Worked example**:
+A problem solved step by step on a lesson page, each step with what is done and why, ending with what the result means.
+_Avoid_: Sample, demo
+
+**Running example**:
+One concrete problem chosen at the start of a lesson that every lesson page comes back to. It stays in view for the whole lesson, so a question can refer to it.
+_Avoid_: Scenario, case study
 
 **Recap**:
 A short note Gecko writes for an idea once it is taught: the idea, its steps in order, one worked example and the misconception the student had. It covers only what the student showed in checks. It is not the student's own notes.
@@ -127,15 +144,31 @@ What Gecko currently believes about the student in this session: concepts held, 
 _Avoid_: Profile, user model
 
 **Knowledge record**:
-The lasting, local store of ideas and reasoning chains the student has learnt, carried across sessions.
-_Avoid_: Knowledge graph, notes, memory
+The lasting, local store carried across sessions, in two parts kept apart: the knowledge graph and the learner evidence.
+_Avoid_: Notes, memory
+
+**Knowledge graph**:
+The part of the knowledge record that holds what the student was taught: ideas and the reasoning chains between them, each linked to where it came from. It says what is true and how it connects, never how well the student knows it.
+_Avoid_: Mind map, skill tree
+
+**Learner evidence**:
+The part of the knowledge record that holds what this student has shown: card answers, checks passed and missed, misconceptions, due dates. Deleting graph data never deletes it.
+_Avoid_: Score, grade, mastery
+
+**Reasoning chain**:
+A set of ideas that together lead to one idea. Two chains to the same idea are two routes ("A and B", or "D alone"), never one pooled set.
+_Avoid_: Dependency, prerequisite list
 
 **Idea**:
-One claim the student has been taught and has shown they hold, for example "the derivative of sin(kx) is k cos(kx)". Each idea links back to the session it came from. It records what is known, never a rating of the student.
+One claim, for example "the derivative of sin(kx) is k cos(kx)". Its short name ("Derivative of sin(kx)") is a label, not its identity: one claim under two names is one idea, and two claims with similar names are two. An idea in the knowledge graph is not evidence that the student holds it. On a lesson map an idea shows by its name; the claim itself heads its page.
 _Avoid_: Fact, node, proposition, card
 
+**Untested premise**:
+An idea the goal rests on that the probe neither showed the student holds nor showed they lack: it lies between a strand's floor and its ceiling. On the lesson map it is marked check until one check card settles it: a pass makes it known, a miss a gap to teach. Nothing is built on it before then.
+_Avoid_: Gap, assumed, probably known
+
 **Taught**:
-The state of an idea whose reasoning steps have all passed their checks in a session, ending with a transfer check. It shows the idea was understood, not that it will be remembered.
+The state of an idea that was taught on its lesson page and whose last passed check in a session was a transfer check. It shows the idea was understood, not that it will be remembered.
 _Avoid_: Known, learnt, mastered
 
 **Solid**:

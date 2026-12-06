@@ -71,13 +71,14 @@ a few base ideas.
 
 | Phase | What Gecko does |
 |---|---|
+| **Agree the session outcome (notes)** | Ask what the student wants to be able to do by the end, separately from which part of the notes confuses them. A clear request proceeds directly; a vague or missing request gets 2–4 contextual, ungraded choices with a free-text alternative. Save the outcome and an independent success check before probing. Goal choices are preferences, never learner evidence. See ADR 0007. |
 | **Measure (probe)** | Before teaching, a few short questions find where the student's understanding ends on each idea the goal depends on. They work like a binary search: start near the high end, jump up after a well-reasoned answer, narrow down after a miss. Good probe questions make different wrong models give different answers. Ideas that are **solid** in the knowledge record (§3.5) are not re-probed. Ideas that are only **taught** get one recall card instead of a full probe. |
 | **Plan** | A **dependency map** from what the student already holds to their goal: foundations at the bottom, the goal at the top, edges meaning "must understand A before B". It is the smallest path, so nothing they already know and nothing off the path is taught. The student sees the map and confirms it before teaching starts. The map changes whenever teaching shows the student differs from what was assumed. |
-| **Teach** | One reasoning step at a time, in a **predict → teach → check** rhythm. The **prediction** is asked *before* the step: the student guesses where the next step goes. The teaching then resolves their guess. The **check** is asked *after*: an applied question, never "repeat what I said". Each wrong option matches a specific wrong idea, so a miss names the confusion. **Never build on a step the student hasn't shown they understand.** A miss means repair now, one step at a time, not a wall of text. |
+| **Teach** | One idea at a time, **teach first, then test** (ADR 0005). A **lesson page** teaches the idea: notes from first principles, the formal statement, a worked example on the running example with a reason for every step, and the common mistake. The **check** comes *after*: an applied question on a new case, never "repeat what I said" and never copied from the page. Each wrong option matches a specific wrong idea, so a miss names the confusion. **Never build on a step the student hasn't shown they understand.** A miss means repair now, one step at a time, not a wall of text. |
 
 The harness enforces this cycle in code (R3a, §8.1): a Prober agent hands over to a Teacher agent,
 cards are graded against a private right choice, the map is checked to be minimal, and every
-reasoning step runs predict → teach → check. One agent speaks to the student at a time. From R3b, helper agents run in parallel behind it (card checker, planner,
+idea runs page → check → transfer check. One agent speaks to the student at a time. From R3b, helper agents run in parallel behind it (card checker, planner,
 teacher prep); they never speak to the student.
 
 **Personalised teaching, same cycle.** Every source (a question, lecture notes, a screenshot, later a
@@ -177,7 +178,7 @@ thinking box, confidence) and hints. Marks (ticks, rings, **!**) are drawn on th
 
 | Mode | Typical moment | Flow | Old screens reused |
 |---|---|---|---|
-| **Learn** | Reading Lecture 7 page 4, "walk me through this bit" / "I want to understand Thévenin" | Clarify the goal → probe → show the plan map → predict / teach / check, step by step; depth Simple / Textbook / Exam-ready; flags steps the notes skip | 1–3, 5, 17, 20 |
+| **Learn** | Reading Lecture 7 page 4, "walk me through this bit" / "I want to understand Thévenin" | Clarify the goal → probe → show the plan map → a lesson page and its check, idea by idea; depth Simple / Textbook / Exam-ready; flags steps the notes skip | 1–3, 5, 17, 20 |
 | **Guide** | A tutorial question, nothing written / "???" | Gecko solves it privately → "what is the question asking?" → the student drives, with hints H0–H4 at each stall | 22, 26 |
 | **Check** | Working is written | Ticks, **!** on the first slip, ring, "Lines 5–6 follow from line 4", plain verdict + smallest nudge; the student fixes it; re-check → "All lines check out" | 8, 9, 23 |
 | **Practise** | "Test me" / after a Learn session / coming back the next day | Warm-up recall → interleaved problems at the right difficulty → retests of misses | 19, 24 |
@@ -231,7 +232,7 @@ subjects (10–16), visual themes (27–34).
 4. **Never build on an unverified step**, and never pose a problem it hasn't solved itself. If Gecko cannot commit a checked solution to a student's own problem, it says so and helps only with questions and H0–H1 hints, marking nothing right or wrong.
 6. **The student owns the mode.** Gecko may propose a detour (e.g. Guide → Learn the chain rule → back to the problem) but switches only when the student agrees.
 5. **Show what was read**, so a reading error can't silently become a wrong mark.
-7. **Teach in the cycle, and grade it in code** (R3a, §8.1). Probe before planning, plan before teaching, and per reasoning step predict → teach → check. Code, not the model, marks each card answer against its private right choice. An idea turns **taught** only after every step in it has passed its check, ending with a transfer check. It turns **solid** only after a delayed recall with no hints (§8.2). One agent speaks to the student at a time; helper agents (R3b) work behind it and never speak to the student.
+7. **Teach in the cycle, and grade it in code** (R3a, §8.1). Probe before planning, plan before teaching, and per idea a lesson page, then its check, then a transfer check (ADR 0005). Code, not the model, marks each card answer against its private right choice. An idea turns **taught** only after its last passed check is a transfer check. It turns **solid** only after a delayed recall with no hints (§8.2). One agent speaks to the student at a time; helper agents (R3b) work behind it and never speak to the student.
 
 ### How the core is built (R2 design)
 
@@ -344,8 +345,8 @@ Anthropic, others), and we pick by score and cost.
 | R1 | **Test set v1** + simulated-student runner + eval script | Scores print for a dummy tutor |
 | R2 | **Subject-neutral tutor core**: agent loop, core tools (`ask`, `mark`), guard, private solution, **subject-pack interface** + the **maths pack** | Tools tested; a stub second pack plugs in with no core change |
 | R3a | **Check** and **Guide** modes with the H0–H4 hint ladder, plus the **teaching cycle (§3.2) enforced in code**: Prober → Teacher agents, graded cards, a minimal map, one check per reasoning step, a recap for each taught idea, and personalised teaching within the session. Full rules in §8.1 | Check + guide cases scored; each rule in §8.1 has a test; every taught idea has a recap that passes the checker and the guard; the same source with two different students gives the same cycle but different teaching |
-| R3b | **Helper agents in parallel** behind the Prober and the Teacher. They never speak to the student; the agent speaking takes their results and every message still passes the guard. **Card checker**: before a card is shown, confirms its right choice and that each wrong choice matches one specific wrong idea. **Planner**: rebuilds the map from each graded answer while the student reads. **Teacher prep**: drafts the next reasoning step's predict card, teaching and check card ahead of time. Each helper stays only if the evals show it helps | Evals show better card quality or shorter turn time per helper; no helper output reaches the student without the speaking agent and the guard |
-| R4 | **Learn** mode: probe → plan map → predict / teach / check | Learn cases scored |
+| R3b | **Helper agents in parallel** behind the Prober and the Teacher. They never speak to the student; the agent speaking takes their results and every message still passes the guard. **Card checker**: before a card is shown, confirms its right choice and that each wrong choice matches one specific wrong idea. (Built first, 2026-12-06: a second model call solves every graded choice card the subject checker cannot confirm, without seeing the author's answer or order, and sends back a card with no right choice, two, or a different one. A checker with no usable answer lets the card through. **Page reviewer**, built the same day: a second model call reads each lesson page as a teacher would and sends it back with up to 3 named flaws, at most twice a turn, reading each rewrite again.) **Planner**: rebuilds the map from each graded answer while the student reads. **Teacher prep**: drafts the next idea's lesson page and check card ahead of time. Each helper stays only if the evals show it helps | Evals show better card quality or shorter turn time per helper; no helper output reaches the student without the speaking agent and the guard |
+| R4 | **Learn** mode: agree the session outcome for notes → probe → plan map → lesson page / check / transfer | Learn cases scored |
 | R5 | **Knowledge record** (knowledge graph + learner evidence, kept apart) + **notes import** + **Practise** mode with cue cards + **spaced review** (due dates, taught → solid); teaching personalised **across sessions** from the evidence. Full rules in §8.2 | Practise cases scored; a returning student is not re-probed on ideas the evidence shows; importing the same notes twice adds no duplicate ideas; due ideas come back on schedule; an idea turns solid only after a delayed recall with no hints |
 | R6 | **Physics, chemistry and coding packs** (`circuit`, `units`, `chem`, `code`) + their test cases | Each pack's cases scored |
 | R7 | **App** (all four modes on typed/pasted/uploaded work, lessons, plan map, knowledge-record graph of ideas and chains, session list with "waiting for your answer") + **overlay** (capture, marks, hints, question cards, status pill) + the **live map dock** (§8.3) | All modes work in the app and on screen; the dock follows the current idea through a whole lesson |
@@ -363,8 +364,11 @@ The prompts ask for the cycle; R3a makes code hold it. Ideas taken from LearnHar
 its own prompt and its own tools, sharing one conversation. The student sees one chat.
 - The Prober has only probe cards and `probe_done`. It has no map or teaching tools.
 - The Prober ends by calling `probe_done` with its assessment: each strand of ideas the goal depends
-  on, and where the student's understanding ends on it. `probe_done` is refused while a card is still
-  unanswered, and it can be called only once.
+  on, with its floor (what the student reliably reasons from), its ceiling (where their reasoning ran
+  out) and what between them no probe tested. `probe_done` is refused while a card is still
+  unanswered, when a strand lacks a floor or a ceiling, and it can be called only once.
+- An untested premise is neither held nor a gap (ADR 0008). The first map marks it `check`; nothing
+  is built on it until one check card settles it: a pass makes it known, a miss a gap to teach.
 - After `probe_done`, the Teacher takes over. It starts with the plan, then teaches.
 - Nothing runs in parallel in R3a. Parallel helpers come in R3b.
 
@@ -389,11 +393,17 @@ its own prompt and its own tools, sharing one conversation. The student sees one
 - The map is a low-resolution view. One idea on it holds several reasoning steps.
 - The map stays out of the lesson: no "Idea 3:" headings and no narration of the method.
 
-**One check per reasoning step.**
-- Each reasoning step runs predict → teach → check. The predict card comes before the teaching, and
-  the check card comes after it.
-- A turn out of order is sent back: teaching before the predict card, a new step before the check
-  card, or an idea marked taught without its checks.
+**Teach first, then test (ADR 0005).**
+- Each idea is taught on a lesson page before any question on it; then one check card tests the page on
+  a new case. A pass leads to a transfer check; a miss is diagnosed (concept, procedure, slip,
+  foundation) and taught again on a repair page in the way that mistake needs.
+- A turn out of order is sent back: a check before its page, a check copied from the page, a first
+  check of bare numbers, or an idea marked taught without its transfer check.
+- Each part of a page has one job: the question it answers, notes from a concrete case to the general
+  symbols, a derivation for a derived result, the result shown once, a worked example, the misconceptions,
+  and for a step the lecture notes skip, what that step is. A page must read on its own days later. Code
+  checks the shape; a page reviewer (a second model call) checks that it teaches, and may send it back twice
+  a turn.
 - Each new step builds only on what the student already holds as obviously true.
 - Foundations (ideas that nothing the student holds can lead to) are stated plainly as true, ideally
   after a question that makes the student want them.
@@ -435,6 +445,10 @@ Ideas taken from LearnHarness's design notes (ideas only, §9).
   "you need A **and** B" versus "A **or** B is enough". Lesson maps use the same rule.
 - Every idea and chain links back to where it came from: the session and message, or the notes.
 - The graph is built after a lesson, from what Gecko taught. It does not depend on the lesson map.
+  (Built 2026-12-06, `gecko/core/graph.py`: an idea joins the graph when it turns taught, keyed by its claim,
+  with the chain of ideas it was built on in that lesson. Stored as `graph.json` beside the evidence. For now
+  the chain is read from the lesson map's edges into the idea at the moment it turns taught, so this line is
+  only half met: the graph outlives the map, but its chains still come from it.)
 
 **The learner evidence.**
 - Kept apart from the graph. An idea being in the graph is not evidence that the student knows it.
@@ -442,6 +456,12 @@ Ideas taken from LearnHarness's design notes (ideas only, §9).
   missed, misconceptions, and which ways of showing an idea led to passed checks.
 - Probing, planning and personalised teaching read the evidence. Deleting graph data never deletes
   evidence silently.
+- A returning student is not probed again on a **solid** idea, and the lesson map starts from it
+  (marked known) instead of teaching it again. Only solid ideas are skipped: an idea taught but not yet
+  recalled at a later session is checked again, since that check is the delayed recall that can make it
+  solid. A review of the idea is the one probe allowed on it. An idea matches by any name it was met
+  under or by its claim (from the graph). (Built 2026-12-06, `gecko/core/prior.py`: code sends back the
+  probe card or the map; the Prober and Teacher are told which ideas are solid.)
 
 **Spaced review.**
 - Each taught idea has a **due date** in the learner evidence. The first review is due the next day.

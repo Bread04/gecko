@@ -26,7 +26,9 @@ When committing a solution, `verify` is one SymPy expression that evaluates to t
 Write a matrix or a vector as `Matrix([[0, 1], [1, 0]])` or `Matrix([2, 0])`.
 If the problem asks for more than one answer, make `verify` a tuple with one item for each answer,
 for example `(exp(Matrix([[0, 1], [1, 0]])*t), exp(Matrix([[0, 1], [1, 0]])*t)*Matrix([2, 0]))`.
-Put each answer in `expressions` in the same order."""
+Put each answer in `expressions` in the same order.
+On a card whose right choice is a formula in probabilities, `verify` is that same formula with its P(...)
+terms, for example `P(B|A)*P(A)/P(B)` or `P(A and B)/P(B)`, never a number that stands for it."""
 
 
 def _math_eval(args: dict) -> str:
@@ -78,15 +80,32 @@ class MathsPack:
         answer = protected_answer(solution, protected)
         return find_leaks(text, answer, problem)
 
+    def reads_as_maths(self, choice: str) -> bool:
+        """The choice holds one maths result the checker can read, so its card must carry `verify`."""
+        return _choice_maths(choice, _events([choice])) is not None
+
     def check_card(self, right: str, wrong: list[str], verify: str) -> Verification:
         """A card's right choice must equal `verify`, and no wrong choice may (two right answers)."""
+        events = _events([right, *wrong, verify])  # P(B|A) and friends: one symbol each, shared by every text
         try:
-            target = derive(verify)
+            target = _parse(_rewrite(verify, events)) if events else _derive_or_read(verify)
+            if target is None:
+                raise ValueError("it is not a probability expression the checker can read")
         except Exception as exc:
             return Verification(UNVERIFIABLE, f"the verify expression could not be evaluated ({exc})")
+        if events and PROBABILITY.search(right) and not PROBABILITY.search(verify):
+            return Verification(REFUTED, "the right choice is a formula in probabilities, so write 'verify' as the "
+                                         "same formula with its P(...) terms, e.g. P(B|A)*P(A)/P(B), not a number")
+        if isinstance(target, (list, tuple)) and len(target) == 1:
+            target = target[0]
+        if isinstance(target, (int, float, complex)):  # plain arithmetic in verify evaluates to a Python number
+            target = sympy.sympify(target)
 
         def equal(choice: str) -> bool | None:
-            try:
+            expr = _choice_maths(choice, events)
+            if expr is not None and isinstance(target, sympy.Expr):
+                return _same(expr, target)
+            try:  # matrices, tuples and plain SymPy syntax: the solution checker's comparison
                 return bool(matches_answer(target, Answer(expressions=[_choice_expr(choice)])))
             except Exception:
                 return None
@@ -121,6 +140,90 @@ class MathsPack:
 
 
 CONSTANT = re.compile(r"\s*\+\s*C(?![A-Za-z0-9_])")
+
+
+MATHS_SPAN = re.compile(r"\$+([^$]+)\$+")
+MATHS_WORDS = re.compile(r"\\[A-Za-z]+|\b(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|arcsin|arccos|arctan|exp|log|ln|"
+                         r"sqrt|pi|det)\b")
+
+
+PROBABILITY = re.compile(r"\bP\s*\(\s*([^()]+?)\s*\)")
+EVENT_LETTERS = "abcdfghjkmnpqrsuvw"  # stand-ins for P(...) terms: single letters the parser keeps whole
+
+
+TEXT_CMD = re.compile(r"\\(?:text|mathrm|operatorname)\{([^}]*)\}")
+AND = re.compile(r"\\cap|∩|\band\b|&")
+
+
+def _event(inside: str) -> str:
+    r"""One spelling per event: P(A \cap B), P(A \text{ and } B) and P(A and B) are the same event."""
+    text = AND.sub("∩", TEXT_CMD.sub(r" \1 ", inside.replace(r"\mid", "|")))
+    return re.sub(r"\s+|\\,|\\;", "", text)
+
+
+# Var(X), E[X], Cov(X, Y), SD(X): each one quantity, like P(...), never the letters V*a*r*X (live, app-afc365a2)
+OPERATOR = re.compile(r"(?<![A-Za-z])(Var|Cov|SD|E)\s*(?:\(\s*([^()\[\]]+?)\s*\)|\[\s*([^()\[\]]+?)\s*\])")
+
+
+def _plain_names(text: str) -> str:
+    return TEXT_CMD.sub(r"\1", text or "")  # \mathrm{Var}(X) -> Var(X)
+
+
+def _terms(text: str) -> list[str]:
+    """The quantities in a text that stand for one number each: P(...), Var(...), E[...]."""
+    text = _plain_names(text)
+    return ([_event(i) for i in PROBABILITY.findall(text)]
+            + [f"{name}:{_event(a or b)}" for name, a, b in OPERATOR.findall(text)])
+
+
+def _events(texts: list[str]) -> dict:
+    """Each distinct quantity across a card's texts -> one letter, so P(B|A) or Var(X) reads the same
+    everywhere. The letters are ones the card does not use for anything else."""
+    used = set(re.findall(r"(?<![A-Za-z\\])[a-z](?![A-Za-z])",
+                          " ".join(OPERATOR.sub(" ", PROBABILITY.sub(" ", _plain_names(t))) for t in texts)))
+    free = [c for c in EVENT_LETTERS if c not in used]
+    seen: dict = {}
+    for text in texts:
+        for key in _terms(text):
+            if key not in seen and len(seen) < len(free):
+                seen[key] = free[len(seen)]
+    return seen
+
+
+def _rewrite(text: str, events: dict) -> str:
+    if not events:
+        return text
+    text = OPERATOR.sub(lambda m: f" {events.get(f'{m.group(1)}:{_event(m.group(2) or m.group(3))}', 'z')} ",
+                        _plain_names(text))
+    return PROBABILITY.sub(lambda m: f" {events.get(_event(m.group(1)), 'z')} ", text)
+
+
+def _derive_or_read(verify: str):
+    """`verify` run as SymPy; a letter outside the checker's names (c, k, ...) is read as a symbol instead."""
+    try:
+        return derive(verify)
+    except NameError:
+        return _parse(verify)
+
+
+def _choice_maths(choice: str, events: dict | None = None):
+    r"""The one maths result a choice states, read as the student sees it (LaTeX allowed), or None.
+
+    "$2x + 1$" -> 2x + 1; "the value $5$" -> 5; "Outer $f(u) = \sin u$, inner $u = 3x$" -> 3x (the last
+    maths, right of its "="). A choice in words with no maths ("A function of a function") is None.
+    Probabilities read as one symbol per event: "$P(S|W) = \frac{P(W|S)P(S)}{P(W)}$" -> b*c/d."""
+    outside = PROBABILITY.sub(" P ", OPERATOR.sub(" V ", TEXT_CMD.sub(r" \1 ", choice or "")))
+    if outside.count("=") >= 2 and re.search(r"\band\b", MATHS_SPAN.sub(" ", outside)):
+        return None  # two statements joined by "and": a claim about two results, not one result
+    spans = MATHS_SPAN.findall(choice or "")
+    text = spans[-1] if spans else (choice or "")
+    if not spans and re.search(r"[A-Za-z]{2,}", MATHS_WORDS.sub(" ", PROBABILITY.sub(" ", text))):
+        return None  # words, not maths
+    text = text.split("=")[-1] if "=" in text else text
+    expr = _parse(_rewrite(text, events or {}))
+    if isinstance(expr, sympy.Symbol):
+        return None  # a bare "a", or "$g$" naming a function in a sentence, is a name, not a result
+    return expr
 
 
 def _choice_expr(choice: str) -> str:

@@ -9,7 +9,9 @@ The student works on their own problem with you. Help the student find the next 
 - Select ideas that the student possibly does not have. Do not select steps of the problem.
 - Before the problem, ask one `probe` card for each idea. Ask one card in each turn.
 - Put the correct choice in `answer`. The student does not see it. Code marks their answer.
-- Use the checker on each choice. Make exactly one choice correct.
+- Make exactly one choice correct. When the right choice is maths (a value, an expression, or a $...$ result in a sentence), add `verify`: a SymPy
+  expression equal to the right choice, for example `2*x + 1` or `diff(sin(3*x), x)`. The checker confirms your
+  answer key and that no wrong choice is also right. Code sends back a maths card without `verify`.
 - Make each wrong choice match one specific wrong idea.
 - Do not ask the problem itself. Do not show a step of the problem.
 - Do not teach during the warm-up.

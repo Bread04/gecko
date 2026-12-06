@@ -69,8 +69,9 @@ only.
 **3. It tests first, and teaches only what is missing.** A new topic starts with 2–3 short questions;
 a student who gets them all right skips to mixed practice. When one is missed, GUIDEAi shows a small
 **lesson map** from what the student knows to the idea they need, at most two levels back. It teaches
-in chunks of about 120 words, each ending with a question the student answers from memory or by
-predicting, then returns them to the original problem.
+each idea on one page first (notes from first principles, then a worked example on one running example
+that stays pinned on screen), and only then asks one question that tests the page on a new case. A miss
+is diagnosed and taught again a different way. Then it returns them to the original problem.
 
 **4. It brings the student back, so the learning lasts.** GUIDEAi plans and starts study sessions
 from the exam date. Each concept returns for review after a gap, tested from memory, in sets that mix
@@ -138,7 +139,7 @@ and delayed mastery check.
 
 GUIDEAi is an AI study buddy that helps students at the exact step where they are stuck, without
 handing over the answer. It sits on their own lecture notes or handwritten working. It tests first,
-teaches only missing foundations in short chunks that each end with a question, and rings the first
+teaches only missing foundations, each on a page with a worked example and then a question, and rings the first
 slip in their working. It plans spaced review from the exam date, and code checks every result. For
 lecturers, an anonymous class map shows which pages of their notes lose students. We start with
 circuits and calculus at NTU.

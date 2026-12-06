@@ -18,10 +18,11 @@ class RoleSpec:
 
 SPEAK = ("say", "ask", "hint", "mark")
 ROLES: dict[str, RoleSpec] = {
+    "goal_setter": RoleSpec(("goal",), ("say", "ask:goal", "set_goal")),
     "guide": RoleSpec(("guide",), SPEAK + ("commit_solution", "conclude", "offer_detour", "start_detour")),
     "checker": RoleSpec(("check",), SPEAK + ("commit_solution",)),
     "prober": RoleSpec(("learn",), ("say", "ask:probe", "probe_done", "end_detour")),
-    "teacher": RoleSpec(("teach",), ("say", "ask:teach", "plan", "grade", "end_detour")),
+    "teacher": RoleSpec(("teach",), ("say", "teach", "ask:teach", "plan", "grade", "end_detour")),
     "practitioner": RoleSpec(("practise",), ("say", "ask", "hint", "mark")),
 }
 ROLE_FOR_MODE = {"guide": "guide", "conversation": "guide", "check": "checker", "learn": "prober",

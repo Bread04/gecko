@@ -29,8 +29,10 @@ class SessionState:
     evidence: list[dict] = field(default_factory=list)  # every card answer, marked by code (SPEC §8.1)
     awaiting_grade: bool = False  # a recall / explain answer the model must judge before replying
     probe: dict | None = None  # the Prober's assessment from probe_done: strands and where each stops
-    cycle: dict | None = None  # the open reasoning step: {node, stage: predicted / checking / repair}
+    cycle: dict | None = None  # the idea being taught: {node, stage: paged / checking / repair / passed, misses, ...}
     progress: dict = field(default_factory=dict)  # per map idea: {passed, open, last_transfer}
+    pages: list = field(default_factory=list)  # learn: every lesson page shown, in order (a check may not copy one)
+    learning_goal: dict | None = None  # agreed session outcome and independent success check; not mastery evidence
     cost_usd: float = 0.0
 
 

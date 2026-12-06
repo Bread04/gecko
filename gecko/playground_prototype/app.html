@@ -158,6 +158,7 @@
   .ln .st { display:block; font:500 9.5px var(--g-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin-bottom:2px; }
   .ln.known { border-color:#2f4a2f; } .ln.known .st { color:var(--ok); }
   .ln.gap { border-style:dashed; border-color:var(--line2); }
+  .ln.check { border-style:dotted; border-color:var(--accent); } .ln.check .st { color:var(--accent); }
   .ln.now { border-color:var(--accent); background:var(--accent-soft); color:var(--ink); box-shadow:0 0 12px rgba(226,176,7,.25); } .ln.now .st { color:var(--accent); }
   .ln.goal { border-color:var(--ink); color:var(--ink); }
   .mapnote { font:11px var(--g-mono); color:var(--faint); margin-top:8px; }
@@ -173,7 +174,7 @@
   .trail .t { display:grid; grid-template-columns:14px 1fr; gap:4px; }
   .trail .ok { color:var(--ok); } .trail .no { color:var(--accent); } .trail .mc { color:var(--accent); font-style:italic; }
   .trail .edgeline { margin-top:6px; padding:5px 7px; border:1px dashed var(--line2); border-radius:6px; }
-  .trail .edgeline .strand { color:var(--ink); margin-bottom:2px; }
+  .trail .edgeline .strand { color:var(--ink); margin-bottom:2px; } .trail .edgeline .bound { margin-top:2px; }
   .you .mk { margin-left:8px; } .you .mk.ok { color:var(--ok); } .you .mk.no { color:var(--accent); }
   .pill.learn { color:var(--accent); border-color:#6b5a1a; max-width:320px; overflow:hidden; text-overflow:ellipsis; display:inline-block; }
   .past { display:flex; flex-wrap:wrap; gap:6px; margin:-8px 0 16px; }
@@ -209,7 +210,7 @@
   .minimap:hover { border-color:var(--line2); }
   .minimap svg { display:block; width:100%; height:auto; }
   .minimap rect { fill:#1d1d1d; stroke:var(--line2); stroke-width:1; }
-  .minimap rect.gap { stroke-dasharray:3 2; } .minimap rect.known, .minimap rect.taught { stroke:var(--ok); fill:#17211a; }
+  .minimap rect.gap { stroke-dasharray:3 2; } .minimap rect.check { stroke:var(--accent); stroke-dasharray:1 2; } .minimap rect.known, .minimap rect.taught { stroke:var(--ok); fill:#17211a; }
   .minimap rect.goal { stroke:var(--ink); } .minimap rect.now { stroke:var(--accent); fill:rgba(226,176,7,.35); }
   .minimap line { stroke:var(--line2); stroke-width:1; } .minimap line.ran { stroke:var(--accent); }
   .body.side .minimap { display:none; }
@@ -225,6 +226,7 @@
   .mm .nd .katex { font-size:1em; }
   .mm .nd.has { cursor:pointer; } .mm .nd.has:hover { border-color:#fff; }
   .mm .nd.gap { border-color:#4a4a4a; color:#8a8a8a; }
+  .mm .nd.check { border-color:var(--accent); border-style:dotted; color:#d8d8d8; }
   .mm .nd.goal { border-color:#5a5a5a; border-style:dashed; color:#a8a8a8; }
   .mm .nd.known, .mm .nd.taught { border-color:#d8d8d8; }
   .mm .nd .ck { color:var(--ok); }
@@ -236,7 +238,7 @@
   .mm-legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin:6px 0 10px; font:10px var(--g-mono); color:var(--faint); }
   .mm-legend i { display:inline-block; width:9px; height:9px; margin-right:5px; vertical-align:-1px; border:1px solid; border-radius:2px; }
   .mm-legend .now { border-color:var(--accent); background:#3b300a; } .mm-legend .held { border-color:#d8d8d8; }
-  .mm-legend .gap { border-color:#4a4a4a; } .mm-legend .goal { border-color:#5a5a5a; border-style:dashed; }
+  .mm-legend .gap { border-color:#4a4a4a; } .mm-legend .check { border-color:var(--accent); border-style:dotted; } .mm-legend .goal { border-color:#5a5a5a; border-style:dashed; }
   details.trailbox { border-top:1px solid #262626; padding-top:8px; }
   details.trailbox summary { cursor:pointer; list-style:none; margin-bottom:6px; } details.trailbox summary::before { content:"▸ "; } details.trailbox[open] summary::before { content:"▾ "; }
   /* one page per idea */
@@ -244,6 +246,7 @@
   .pagehead .label { color:var(--accent); }
   .pagehead h2 { margin:6px 0 0; font:600 24px/1.3 var(--g-serif); color:var(--ink); }
   .pagehead .sub { margin:6px 0 0; color:var(--muted); font-size:13.5px; }
+  .pagehead .says { margin:8px 0 0; padding:10px 14px; border-left:3px solid var(--accent); background:var(--accent-soft); font:17px/1.55 var(--g-serif); color:var(--ink); }
   .pagehead .why { margin:10px 0 0; font:italic 15px/1.5 var(--g-serif); color:var(--soft); }
   .pagehead .why .label { display:block; font-style:normal; color:var(--faint); margin-bottom:2px; }
   .links { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
@@ -270,6 +273,78 @@
   details.notesbox .nl.here { color:var(--ink); background:var(--accent-soft); border-left-color:var(--accent); }
   details.notesbox .focus { padding:8px 16px 10px; border-top:1px solid var(--line); font-size:14px; }
   details.notesbox .focus .label { display:block; color:var(--accent); margin-bottom:2px; }
+  /* a lesson page: each kind of content in its own box, so notes, worked examples and questions never blur */
+  .runex { position:sticky; top:-22px; z-index:3; margin:-6px 0 22px; padding:9px 14px 10px; border:1px solid #2c5a63; border-left:4px solid #4fb3c4;
+           border-radius:8px; background:#16262a; box-shadow:0 6px 14px rgba(0,0,0,.35); }
+  .runex .label { display:block; color:#7fd3e0; margin-bottom:2px; }
+  .runex .tx { font:15px/1.55 var(--g-serif); color:var(--ink); }
+  .bridge { margin:0 0 18px; padding:0 0 0 14px; border-left:2px solid var(--line2); font:italic 15px/1.6 var(--g-serif); color:var(--soft); }
+  .bridge .label { display:block; font-style:normal; color:var(--faint); margin-bottom:2px; }
+  .lp { margin:0 0 18px; border-radius:8px; padding:12px 18px 6px; }
+  .lp > .label { display:block; margin-bottom:8px; }
+  .lp.notes { background:#f4efe4; color:#26231e; border:1px solid #d9cfbb; }
+  .lp.notes > .label { color:#8a6d1c; }
+  .lp.notes .page { font:16px/1.75 var(--g-serif); }
+  .lp.notes .page .defbox { background:#fffaf0; border-color:#d4b96a; border-left:4px solid #c99a12; color:#26231e; }
+  .lp.notes .katex { color:#1d1b17; }
+  .lp.repair { border-left:4px solid var(--accent); }
+  .page .sec { margin:0 0 22px; }
+  .page .seclabel { font:600 17px/1.3 var(--g-serif); color:var(--accent); margin:0 0 6px; }
+  .page .sec > p:last-child, .page .sec > .eq:last-child { margin-bottom:0; }
+  .page ul, .page ol { margin:0 0 14px; padding-left:22px; } .page li { margin:0 0 5px; }
+  .page .mdtable { width:100%; border-collapse:collapse; margin:4px 0 16px; font-size:.92em; }
+  .page .mdtable th, .page .mdtable td { padding:6px 10px; border:1px solid var(--line2); text-align:left; vertical-align:top; }
+  .page .mdtable th { font:600 11px var(--g-mono); letter-spacing:.06em; text-transform:uppercase; }
+  .page .skipnote { margin:0 0 16px; padding:8px 12px; border:1px dashed #c99a12; border-radius:6px; background:rgba(226,176,7,.08); }
+  .page .skipnote .label { display:block; color:#c99a12; margin-bottom:2px; }
+  .lp.notes .page .seclabel { color:#6b5312; } .lp.notes .page p { margin:0 0 12px; }
+  .lp.notes .page b, .lp.notes .page strong { color:#4a3a0c; }
+  /* the question that opens a page: the problem the idea solves */
+  .lq { margin:0 0 18px; padding:14px 18px; border-radius:8px; background:#1d1d1d; border:1px solid var(--line2); }
+  .lq .label { display:block; color:var(--accent); margin-bottom:4px; }
+  .lq .tx { font:italic 19px/1.5 var(--g-serif); color:var(--ink); }
+  .gapnote { margin:0 0 18px; padding:10px 14px; border:1px dashed #c99a12; border-radius:8px; background:rgba(226,176,7,.07); font-size:14.5px; line-height:1.6; }
+  .gapnote .label { display:block; color:#e2b007; margin-bottom:3px; }
+  /* why the result must be true: one line of maths per step, its reason beside it */
+  .deriv { margin:6px 0 4px; } .deriv .dl { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:14px; align-items:center; padding:6px 0; border-top:1px solid #e2d8c4; }
+  .deriv .dl:first-child { border-top:0; } .deriv .dw { font:13.5px/1.5 var(--g-sans); color:#6a5d45; }
+  .lp.notes .dhead { font:600 17px/1.3 var(--g-serif); color:#6b5312; margin:6px 0 4px; }
+  /* the result: shown once, the one highlight on the page */
+  .lp.result { background:#fffaf0; color:#26231e; border:2px solid #c99a12; }
+  .lp.result > .label { color:#8a6d1c; } .lp.result .katex { color:#1d1b17; }
+  .lp.result .stmt { font-size:1.12em; text-align:center; padding:4px 0 8px; overflow-x:auto; }
+  .lp.result .cond { font:13.5px/1.5 var(--g-sans); color:#6a5d45; text-align:center; margin:-2px 0 8px; }
+  .symbols td.term { font:12.5px var(--g-sans); color:#8a6d1c; white-space:nowrap; }
+  .lp.pitfall table { width:100%; border-collapse:collapse; margin:0 0 8px; }
+  .lp.pitfall td, .lp.pitfall th { padding:7px 8px; border-top:1px solid #5a2e2e; vertical-align:top; text-align:left; }
+  .lp.pitfall th { border-top:0; font:500 10.5px var(--g-mono); letter-spacing:.08em; text-transform:uppercase; color:#e89a9a; }
+  .lp.pitfall td:first-child { width:42%; color:#f0c4c4; }
+  /* a two-stage chance tree the student can explore */
+  .tree { margin:8px 0 16px; padding:12px 14px; border:1px solid #d9cfbb; border-radius:8px; background:#fbf8f1; font-family:var(--g-sans); }
+  .tree .th { font:600 17px/1.3 var(--g-serif); color:#6b5312; margin:0 0 8px; }
+  .tree .sl { display:grid; grid-template-columns:150px 1fr 52px; gap:10px; align-items:center; font-size:13px; color:#4a4031; margin:0 0 4px; }
+  .tree .sl input { width:100%; accent-color:#c99a12; } .tree .sl .v { text-align:right; font-variant-numeric:tabular-nums; }
+  .tree svg { width:100%; height:auto; display:block; margin:8px 0 4px; }
+  .tree .sum { font-size:14px; line-height:1.6; color:#26231e; } .tree .sum .katex { color:#1d1b17; }
+  .lp.notes .page .mdtable th, .lp.notes .page .mdtable td { border-color:#d9cfbb; } .lp.notes .page .mdtable th { background:#ebe3d2; color:#5c4a17; }
+  .lp.notes .page .mdtable tbody tr:nth-child(even) { background:#efe8da; }
+  .lp.notes .page .skipnote { background:#fbf1d3; border-color:#c99a12; } .lp.notes .page .skipnote .label { color:#8a6d1c; }
+  .lp.notes .symhead, .lp.result .symhead { font:600 10.5px var(--g-mono); letter-spacing:.1em; text-transform:uppercase; color:#8a6d1c; margin:4px 0 4px; }
+  .symbols { width:100%; border-collapse:collapse; margin:2px 0 12px; font-size:14px; }
+  .symbols td { padding:4px 8px; border-top:1px solid #ddd2bb; vertical-align:top; }
+  .symbols td:first-child { width:90px; text-align:center; white-space:nowrap; }
+  .lp.worked { background:#17222e; border:1px solid #2b4560; border-left:4px solid #5b9bd5; color:var(--ink); }
+  .lp.worked > .label { color:#8fbfec; }
+  .worked .prob { font:15px/1.6 var(--g-serif); margin:0 0 10px; }
+  .worked ol { margin:0 0 10px; padding-left:22px; } .worked li { margin:0 0 9px; }
+  .worked .do { font:15px/1.6 var(--g-sans); }
+  .worked .why { display:block; font-size:13.5px; color:#a9c3dc; } .worked .why b { font:500 10.5px var(--g-mono); letter-spacing:.08em; text-transform:uppercase; color:#6f95ba; margin-right:6px; }
+  .worked .meaning { margin:0 0 10px; padding:7px 10px; border-radius:6px; background:#1d2c3b; font-size:14px; }
+  .lp.pitfall { background:#2a1a1a; border:1px solid #5a2e2e; border-left:4px solid #d46a6a; font-size:14px; }
+  .lp.pitfall > .label { color:#e89a9a; } .lp.pitfall p { margin:0 0 8px; }
+  .lp-meta { margin:-8px 0 16px; font:11px var(--g-mono); color:var(--faint); letter-spacing:.05em; }
+  .testdiv { display:flex; align-items:center; gap:12px; margin:26px 0 6px; }
+  .testdiv::before, .testdiv::after { content:""; flex:1; height:1px; background:#2a2a2a; }
   .lookback { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 20px; padding:8px 12px; border:1px dashed var(--line2); border-radius:8px; font-size:13px; color:var(--soft); }
   .stepdiv { display:flex; align-items:center; gap:12px; margin:30px 0 16px; }
   .stepdiv::after { content:""; flex:1; height:1px; background:#2a2a2a; }
@@ -287,22 +362,26 @@
   .donebar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:28px 0 8px; padding:10px 14px; border:1px solid #2f4a2f; background:#17211a; border-radius:8px; color:var(--ink); font-size:14px; }
   .donebar .ok { color:var(--ok); }
 </style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/app-design.css">
 </head>
 <body>
 <div class="app">
   <aside>
     <div class="brand"><span class="dot"></span><b>Gecko</b></div>
-    <div class="nav">
+    <nav class="nav" aria-label="Study modes">
       <button id="new-guide">+ &nbsp;<span class="label" style="color:inherit">Guide me</span></button>
       <button id="new-check">✓ &nbsp;<span class="label" style="color:inherit">Check my working</span></button>
       <button id="new-learn">◆ &nbsp;<span class="label" style="color:inherit">Learn from notes</span></button>
-    </div>
-    <div class="search"><span class="label">Sessions</span><input id="q" placeholder="Search…"></div>
+      <button id="knowledgebtn"><span class="label">My progress</span></button>
+    </nav>
+    <button class="mobile-sessions" id="toggle-sessions" aria-expanded="false" aria-controls="sessions">Recent sessions</button>
+    <div class="search"><label class="label" for="q">Recent sessions</label><input id="q" placeholder="Search sessions…"></div>
     <div class="tabs"><button data-f="guide">Guide</button><button data-f="check">Check</button><button data-f="learn">Learn</button><button data-f="all" class="on">All</button></div>
     <div id="sessions"></div>
     <div class="side-foot">
-      <div class="label" style="margin-bottom:6px">Services · last turn</div>
-      <div id="mini"></div>
+      <a href="/debug" target="_blank" rel="noopener">Open developer view ↗</a>
+      <div id="mini" class="developer-only"></div>
     </div>
   </aside>
 
@@ -311,15 +390,17 @@
       <h1 id="title">New session</h1>
       <span class="pill" id="pack"></span>
       <span class="pill" id="modepill" hidden></span>
-      <button class="pill btnpill" id="planbtn" hidden>◫ Plan</button>
+      <button class="pill btnpill" id="planbtn" aria-expanded="false">Lesson map &amp; notes</button>
       <span class="status"><span class="ring" id="ring"></span><span id="state">Ready</span></span>
     </div>
     <div class="body" id="body">
       <div class="doc"><div class="doc-inner" id="doc"></div></div>
       <div class="map">
-        <div class="rtabs"><button data-r="map">Lesson map</button><button data-r="svc" class="on">Services</button></div>
+        <button class="btn ghost panel-close" id="closepanel">Close panel</button>
+        <div class="rtabs"><button data-r="map" class="on">Lesson map</button><button data-r="notes">Source notes</button></div>
         <div id="lessonwrap" hidden><div id="lesson"></div><div class="mapnote" id="mapnote"></div></div>
-        <div id="svcwrap"><div id="graph"></div><div id="detail"></div></div>
+        <div id="noteswrap" hidden></div>
+        <div id="svcwrap" class="developer-only"><div id="graph"></div><div id="detail"></div></div>
       </div>
       <div class="minimap" id="minimap" hidden title="Open the lesson map"></div>
     </div>
@@ -330,10 +411,11 @@
       <span class="chip" id="model">deepseek-chat</span>
       <span class="chip">prototype</span>
     </div>
-    <div class="disclaimer">Gecko can be wrong: check what it says against your notes. It never gives the final answer. Prototype: messages and screenshots go to DeepSeek, so don't use real student data.</div>
+    <div class="disclaimer">Gecko helps you work it out. Check its explanations against your notes. This local prototype sends submitted messages and screenshots to DeepSeek.</div>
   </div>
 </div>
 
+<script src="/learning.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -392,7 +474,7 @@ function texify(text, subject) {
     const isMaths = chem ? /->|<=>|\+/.test(core) && /[A-Z]/.test(core)
       : /[=^+*<>']|\d[A-Za-z]|[A-Za-z]\(|[A-Za-z]_\w|\b(sqrt|pi|int)\b|\bd[a-z]?\/d[a-z]\b/.test(core) && !/^\d+(\.\d+)? [a-z]+\/[a-z]+$/.test(core)
         || /^[b-zB-HJ-Z]$|^[A-Z]\d+$/.test(core);
-    if (!isMaths || /^[()\s-]+$/.test(core)) return run;
+    if (!isMaths || /^[()\s'-]+$/.test(core)) return run;  // "Bayes' theorem": an apostrophe alone is not a prime
     return `${lead}$${chem ? texChem(core) : texMaths(core)}$${tail}`;
   })).join("").replace(/\$(\s*)\$(?=\\begin\{pmatrix\})/g, "$1");  // "$x(0) =$ $(…)$" is one piece of maths
 }
@@ -402,8 +484,19 @@ const isChecked = s => /\b(math|maths|mathematics)\b/i.test(s || "");
 // ---------- sessions, listed from this browser (the tutor keeps its own session files on the server)
 const KEY = "gecko.app.sessions";
 let sessions = JSON.parse(localStorage.getItem(KEY) || "[]").filter(s => !String(s.id).startsWith("pending-"));
-const save = () => localStorage.setItem(KEY, JSON.stringify(sessions.filter(s => !s.id.startsWith("pending-")).slice(0, 50)));
+const save = () => {
+  // Another tab may still be working in a different session. Keep its newer transcript.
+  let stored = []; try { stored = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { /* retain this tab's sessions */ }
+  const merged = new Map(stored.filter(s => !String(s.id).startsWith("pending-")).map(s => [s.id, s]));
+  sessions.filter(s => !s.id.startsWith("pending-")).forEach(s => {
+    if (!merged.has(s.id) || s.updated > merged.get(s.id).updated) merged.set(s.id, s);
+  });
+  sessions = [...merged.values()].sort((a,b) => b.updated-a.updated).slice(0,50);
+  localStorage.setItem(KEY, JSON.stringify(sessions));
+};
 let current = null, busy = false, filter = "all", draft = {mode:"guide"}, selected = null;
+let workspaceView = "form", knowledge = [], knowledgeError = "";
+const PROGRESS_LABEL = {exploring:"Exploring", practised:"Practised with help", independent:"Demonstrated independently", revisited:"Revisited successfully"};
 
 function renderSessions() {
   const q = $("q").value.toLowerCase();
@@ -472,14 +565,16 @@ function renderServices() {
 }
 
 // ---------- lesson map (learn): known ideas at the bottom, the goal at the top
-let rtab = "svc";
+let rtab = "map";
 document.querySelectorAll(".rtabs button").forEach(b => b.onclick = () => { rtab = b.dataset.r; renderRight(); });
 function renderRight() {
   document.querySelectorAll(".rtabs button").forEach(b => b.classList.toggle("on", b.dataset.r === rtab));
   $("lessonwrap").hidden = rtab !== "map"; $("svcwrap").hidden = rtab !== "svc";
+  $("noteswrap").hidden = rtab !== "notes";
+  if (rtab === "notes") $("noteswrap").innerHTML = current && current.notes ? notesHTML(current) : `<p class="record-intro">Your original notes will appear here when you start a lesson from notes.</p>`;
   if (rtab === "map") renderLesson();
 }
-const STATUS_LABEL = {known:"you hold this", gap:"to learn", now:"learning now", taught:"learned", goal:"goal"};
+const STATUS_LABEL = {known:"shown in diagnosis", check:"not tested yet: one question first", gap:"to explore", now:"learning now", taught:"demonstrated independently", goal:"goal"};
 function trailHTML() {  // what the probes found, marked by code, and where understanding stops
   const trail = (current && current.trail) || [], probe = current && current.probe;
   if (!trail.length && !probe) return "";
@@ -487,7 +582,9 @@ function trailHTML() {  // what the probes found, marked by code, and where unde
     const mark = t.correct === true ? `<span class="ok">✓</span>` : t.correct === false ? `<span class="no">✗</span>` : `<span>·</span>`;
     const what = t.dont_know ? " · I don't know" : t.skipped ? " · not answered" : t.misconception ? ` · <span class="mc">sure, but wrong</span>` : "";
     return `<div class="t">${mark}<span>${math(texify(t.concept || t.prompt, current.subject))}${what}</span></div>`; }).join("");
-  const edges = probe ? probe.strands.map(x => `<div class="edgeline"><span class="label">Where you stop</span><div class="strand">${math(texify(x.strand, current.subject))}</div>${math(texify(x.edge, current.subject))}</div>`).join("") : "";
+  const tx = v => math(texify(v, current.subject)), line = (label, v) => v ? `<div class="bound"><span class="label">${label}</span> ${tx(v)}</div>` : "";
+  const edges = probe ? probe.strands.map(x => `<div class="edgeline"><div class="strand">${tx(x.strand)}</div>` +
+    (x.edge ? line("Where you stop", x.edge) : line("You reason from", x.floor) + line("Where it runs out", x.ceiling) + line("Not tested yet", x.untested)) + `</div>`).join("") : "";
   return `<div class="trail"><span class="label">What Gecko checked</span>${rows}${edges}</div>`;
 }
 function layers(plan) {  // rows from the foundations (top) to the goal (bottom), ordered to keep arrows from crossing
@@ -511,7 +608,8 @@ function pages(s) {  // each idea on the map gets its own page; the questions be
   const out = [], byKey = {}; let key = "probe";
   s.transcript.forEach(e => {
     if (e.who === "gecko") { const m = e.message;
-      if (m.card && m.card.node) key = m.card.node;
+      if (m.lesson && m.lesson.node) key = m.lesson.node;
+      else if (m.card && m.card.node) key = m.card.node;
       else if (m.plan) key = nowOf(m.plan) || key; }
     if (!byKey[key]) { byKey[key] = {key, entries: []}; out.push(byKey[key]); }
     byKey[key].entries.push(e);
@@ -532,12 +630,13 @@ function renderLesson() {
   const have = new Set(pages(current).map(p => p.key)), live = livePage(current), viewing = viewPage || live;
   $("lesson").style.height = "auto";
   $("lesson").innerHTML = (plan.story ? `<div class="route"><span class="label">The route</span>${math(texify(plan.story, current.subject))}</div>` : "") +
+    (plan.example ? `<div class="route"><span class="label">Running example</span>${math(texify(plan.example, current.subject))}</div>` : "") +
     `<div class="mm" id="graphbox"><svg id="graphsvg"></svg>` + rows.map(r => `<div class="row">${r.map(id => {
       const n = byId[id], held = ["known", "taught"].includes(n.status);
       const cls = [n.status, have.has(id) ? "has" : "", id === viewing ? "viewing" : ""].join(" ");
       return `<div class="nd ${cls}" data-id="${esc(id)}" title="${esc(n.idea + (n.line ? ` · notes line ${n.line}` : ""))}">${n.skipped ? `<span class="sk">notes skip</span>` : ""}<span class="tx">${held ? `<span class="ck">✓</span> ` : ""}${math(texify(n.idea, current.subject))}</span></div>`;
     }).join("")}</div>`).join("") + `</div>
-    <div class="mm-legend"><span><i class="now"></i>learning now</span><span><i class="held"></i>you hold it</span><span><i class="gap"></i>still to learn</span><span><i class="goal"></i>goal</span></div>` +
+    <div class="mm-legend"><span><i class="now"></i>learning now</span><span><i class="held"></i>you hold it</span><span><i class="check"></i>not tested yet</span><span><i class="gap"></i>still to learn</span><span><i class="goal"></i>goal</span></div>` +
     (trail ? `<details class="trailbox"><summary class="label">What Gecko checked · where you stop</summary>${trail.replace('<span class="label">What Gecko checked</span>', "")}</details>` : "");
   requestAnimationFrame(() => {  // arrows drawn once the boxes have their size: from each idea down to what needs it
     const box = $("graphbox"); if (!box) return;
@@ -561,7 +660,7 @@ function renderTop() {
   $("title").innerHTML = s ? math(texify(s.title, s.subject)   // a small matrix keeps the title one line high
     .replace(/\\begin\{pmatrix\}(.*?)\\end\{pmatrix\}/g, "\\left(\\begin{smallmatrix}$1\\end{smallmatrix}\\right)")) : "New session";
   const p = $("pack");
-  if (subject) { p.hidden = false; p.className = "pill " + (isChecked(subject) ? "" : "safe"); p.textContent = isChecked(subject) ? `✓ ${subject} · checked` : `${subject} · safe mode`; }
+  if (subject) { p.hidden = false; p.className = "pill"; p.textContent = subject; }
   else p.hidden = true;
   $("modepill").hidden = !s;
   if (s) { const learning = s.liveMode === "learn";
@@ -571,6 +670,9 @@ function renderTop() {
   $("ring").classList.toggle("spin", busy);
   $("state").textContent = busy ? "Thinking" : !s ? "Ready" : s.status === "solved" ? "Solved" : "Your turn";
   $("busy").hidden = !busy;
+  document.querySelectorAll(".nav button").forEach(button => button.classList.toggle("active", button.id === (workspaceView === "knowledge" ? "knowledgebtn" : "new-" + (s ? s.mode : draft.mode))));
+  if (workspaceView === "knowledge") { $("title").textContent = "My progress"; p.hidden = true; }
+  if (workspaceView === "explore") { $("title").textContent = "Explore averaging"; p.hidden = true; }
 }
 
 // ---------- new session form
@@ -591,44 +693,46 @@ const EXAMPLES = [
 ];
 function newSession(mode) {
   if (busy) return;
-  current = null; selected = null; draft = {mode, subject:"maths", problem:"", lines:"", notes:"", focus:"", read:null};
-  rtab = "svc"; renderForm(); renderReading(); renderSessions(); renderTop(); renderServices(); renderRight();
+  workspaceView = "form"; side = false;
+  current = null; selected = null; draft = {mode, subject:"maths", problem:"", lines:"", notes:"", focus:"", sessionGoal:"", read:null};
+  rtab = "map"; renderForm(); renderReading(); renderSessions(); renderTop(); renderServices(); renderRight();
 }
 function renderForm() {
   const learn = draft.mode === "learn";
   const HEAD = {check:["Check my working", "Gecko marks your lines and points at the first slip. It never writes the answer for you."],
     guide:["Guide me through a problem", "Start from a blank page. Gecko asks questions and gives the smallest hint when you stall."],
-    learn:["Learn from my notes", "Gecko breaks the part that loses you into small ideas, finds where your understanding stops, and teaches up from there. It flags steps your notes skip."]}[draft.mode];
+    learn:["Learn from my notes", "What would make this session useful? Set an outcome, then Gecko will find your starting point and build a focused lesson. If you are unsure, Gecko will help you choose."]}[draft.mode];
   const fields = learn
-    ? `<div class="row"><span class="label">Your notes</span><textarea id="f-notes" rows="8" placeholder="Paste a page of lecture notes, slides or a textbook">${esc(draft.notes)}</textarea></div>
-       <div class="row"><span class="label">Which part loses you? · optional</span><input id="f-focus" value="${esc(draft.focus)}" placeholder="e.g. why integrating both sides gives the formula"></div>`
-    : `<div class="row"><span class="label">Question</span><textarea id="f-problem" rows="2" placeholder="Paste or type the question">${esc(draft.problem)}</textarea></div>
-       <div class="row"><span class="label">Your working · one line each</span><textarea id="f-lines" rows="5" class="mono" style="font-size:13px" placeholder="${draft.mode === "check" ? "Your lines of working" : "Leave empty to start from a blank page"}">${esc(draft.lines)}</textarea></div>`;
+    ? `<div class="row"><label class="label" for="f-notes">Your notes</label><textarea id="f-notes" rows="6" placeholder="Paste a page of lecture notes, slides or a textbook">${esc(draft.notes)}</textarea></div>
+       <div class="row"><label class="label" for="f-session-goal">By the end of this session, what do you want to be able to do?</label><input id="f-session-goal" value="${esc(draft.sessionGoal)}" aria-describedby="goal-help" placeholder="e.g. solve unfamiliar integration-by-parts problems without hints"><small id="goal-help" class="goal-help">Not sure yet? Leave this blank and Gecko will offer a few choices.</small></div>
+       <div class="row"><label class="label" for="f-focus">Is there a particular part to focus on? · optional</label><input id="f-focus" value="${esc(draft.focus)}" placeholder="e.g. the move from line 2 to line 3"></div>`
+    : `<div class="row"><label class="label" for="f-problem">Question</label><textarea id="f-problem" rows="2" placeholder="Paste or type the question">${esc(draft.problem)}</textarea></div>
+       <div class="row"><label class="label" for="f-lines">Your working · ${draft.mode === "guide" ? "optional" : "one line each"}</label><textarea id="f-lines" rows="4" placeholder="${draft.mode === "check" ? "Your lines of working" : "Leave empty to start from a blank page"}">${esc(draft.lines)}</textarea></div>`;
   $("doc").innerHTML = `<div class="form">
     <h2>${HEAD[0]}</h2>
     <p class="lead">${HEAD[1]}</p>
-    <div class="row"><div class="drop" id="drop">Drop, paste (Ctrl+V) or <u>choose</u> a screenshot of ${learn ? "your notes" : "your work"}<br><span style="font-size:12px">${learn ? "Gecko copies the notes off it" : "Gecko reads the question and your lines off it"}</span></div>
-      <input type="file" id="file" accept="image/*" hidden></div>
-    <div class="row"><span class="label">Subject</span><input id="f-subject" value="${esc(draft.subject)}" placeholder="maths, physics, history, english…">
+    <div class="row"><div class="drop" id="drop">Drop or paste a screenshot, or <button type="button" class="upload-choose" id="choose-image">choose an image</button>.<small>${learn ? "Review the copied notes before starting." : "Review the question and working before starting."}</small></div>
+      <input type="file" id="file" aria-label="Choose a screenshot" accept="image/*" hidden></div>
+    <div class="row"><label class="label" for="f-subject">Subject</label><input id="f-subject" value="${esc(draft.subject)}" placeholder="maths, physics, history, english…">
       <span id="f-badge"></span></div>
     ${fields}
-    <div class="row"><span class="label">What should Gecko do?</span><div class="seg">
-      <button data-m="guide" class="${draft.mode === "guide" ? "on" : ""}">Guide me</button><button data-m="check" class="${draft.mode === "check" ? "on" : ""}">Check my working</button><button data-m="learn" class="${learn ? "on" : ""}">Learn from notes</button></div></div>
-    <div class="actions" style="margin:4px 0 24px"><span class="keys">Ctrl+↵ starts</span><button class="btn primary" id="f-start">Start session</button></div>
-    <div class="row"><span class="label">Try an example</span><div class="examples">${EXAMPLES.map((e, i) => `<button data-ex="${i}">${esc(e.label)}</button>`).join("")}</div></div>
+    <p id="form-error" class="form-error" role="alert"></p>
+    <div class="actions" style="margin:4px 0 24px"><span class="keys">Ctrl+Enter starts</span><button class="btn primary" id="f-start">${learn ? "Build my lesson" : draft.mode === "check" ? "Check my working" : "Start with Gecko"}</button></div>
+    <div class="row"><span class="label">Try an example</span><div class="examples">${EXAMPLES.map((e, i) => e.mode === draft.mode ? `<button data-ex="${i}">${esc(e.label)}</button>` : "").join("")}${learn ? `<button id="explore-dice">Explore averaging · visual lesson</button>` : ""}</div></div>
   </div>`;
   const sync = () => { draft.subject = $("f-subject").value.trim();
-    if (learn) { draft.notes = $("f-notes").value; draft.focus = $("f-focus").value; }
+    if (learn) { draft.notes = $("f-notes").value; draft.focus = $("f-focus").value; draft.sessionGoal = $("f-session-goal").value; }
     else { draft.problem = $("f-problem").value; draft.lines = $("f-lines").value; }
     const b = $("f-badge"); b.className = "badge " + (isChecked(draft.subject) ? "checked" : "safe");
-    b.textContent = !draft.subject ? "" : isChecked(draft.subject) ? "✓ has a checker: maths pack (SymPy)" : `safe mode: no checker for ${draft.subject} · questions and H0–H1 hints, no verdicts`;
+    b.textContent = !draft.subject || isChecked(draft.subject) ? "" : "Gecko can discuss this subject, but cannot independently verify its answers.";
     renderTop(); };
-  (learn ? ["f-subject", "f-notes", "f-focus"] : ["f-subject", "f-problem", "f-lines"]).forEach(id => $(id).oninput = sync); sync();
+  (learn ? ["f-subject", "f-notes", "f-focus", "f-session-goal"] : ["f-subject", "f-problem", "f-lines"]).forEach(id => $(id).oninput = sync); sync();
   document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { draft.mode = b.dataset.m; renderForm(); });
   document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { const e = EXAMPLES[+b.dataset.ex];
-    Object.assign(draft, {subject:e.subject, problem:e.problem || "", lines:e.lines || "", notes:e.notes || "", focus:e.focus || "",
+    Object.assign(draft, {subject:e.subject, problem:e.problem || "", lines:e.lines || "", notes:e.notes || "", focus:e.focus || "", sessionGoal:"",
                           mode:e.mode, read:null}); renderForm(); renderServices(); });
-  $("drop").onclick = () => $("file").click();
+  $("choose-image").onclick = () => $("file").click();
+  if ($("explore-dice")) $("explore-dice").onclick = showExplore;
   $("file").onchange = () => readImage($("file").files[0]);
   $("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
   $("drop").ondragleave = () => $("drop").classList.remove("over");
@@ -652,6 +756,9 @@ async function readImage(file) {
     $("drop").innerHTML = notes ? `Read ✓ these are notes, so Gecko will teach from them. Check the text below, and say which part loses you.`
                                 : `Read ✓ ${data.lines.length} line(s). Check what Gecko read below before starting.`;
   } catch (e) { busy = false; renderTop(); $("drop").innerHTML = `<span class="err">${esc(e.message)}</span> · try another screenshot`; }
+  const chooseAgain = document.createElement("button");
+  chooseAgain.type = "button"; chooseAgain.className = "upload-choose"; chooseAgain.textContent = "Choose another image";
+  chooseAgain.onclick = () => $("file").click(); $("drop").appendChild(chooseAgain); $("file").value = "";
 }
 
 // ---------- a session: working + conversation as one document
@@ -664,22 +771,131 @@ function workingHTML(s) {
   return `<div class="working"><div class="head"><span class="label">Your working</span><span class="label">${s.mode === "check" ? "click a line to fix it" : "your lines so far"}</span></div>${rows}</div>`;
 }
 function notesHTML(s) {  // the page being learned from: each line typeset, then the part that loses the student
-  const lines = s.notes.split("\n").filter(l => l.trim()).map(l => `<div class="nl">${math(texify(l, s.subject))}</div>`).join("");
+  const lines = (s.notes || "").split("\n").filter(l => l.trim()).map((l, i) => `<div class="nl"><span class="source-number">${i+1}</span><div>${math(texify(l, s.subject))}</div></div>`).join("");
   return `<div class="question notes"><span class="label">Your notes</span><div class="q">${lines}</div>
     ${s.focus ? `<div class="focus"><span class="label">You want to understand</span>${math(texify(s.focus, s.subject))}</div>` : ""}</div>`;
 }
 const reading = () => !!(current && current.liveMode === "learn");
-function page(text) {  // paragraphs; a line in $$…$$ is a centred equation; a "> " line is the definition box
-  return `<div class="page">` + String(text).trim().split(/\n\s*\n/).map(par => {
-    const out = [], plain = [];
-    const flush = () => { if (plain.length) out.push(`<p>${plain.map(math).join("<br>")}</p>`); plain.length = 0; };
-    par.split("\n").forEach(l => { const t = l.trim();
-      const alone = t.match(/^\$\$?([^$]+)\$\$?[.,]?$/) || t.match(/^\\\[(.+)\\\][.,]?$/);  // an equation alone on its line
-      if (alone) { flush(); out.push(`<div class="eq">${math("$$" + alone[1] + "$$")}</div>`); }
-      else if (t.startsWith(">")) { flush(); out.push(`<div class="defbox">${math(t.replace(/^>\s?/, ""))}</div>`); }
-      else if (t) plain.push(t); });
-    flush(); return out.join("");
-  }).join("") + `</div>`;
+// A page of teaching, laid out from light markdown: a paragraph that opens with "**Purpose.**" (any short bold
+// label) starts its own labelled section; "| a | b |" lines are a table; "- " / "1. " lines a list; a line in
+// $$…$$ a centred equation; a "> " line the definition box; "Note: your notes skip…" a callout.
+const SKIP_NOTE = /^note:\s*|\bnotes? (skip|leave out|never (write|state|show))/i;
+function page(text) {
+  const out = []; let para = [], list = null, table = null, inSec = false;
+  const flushPara = () => {
+    if (!para.length) return; const t = para.join(" "); para = [];
+    out.push(SKIP_NOTE.test(t) ? `<div class="skipnote"><span class="label">Your notes skip this</span>${math(t.replace(/^note:\s*/i, ""))}</div>` : `<p>${math(t)}</p>`);
+  };
+  const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map(i => `<li>${math(i)}</li>`).join("")}</${list.tag}>`); list = null; };
+  const flushTable = () => {
+    if (!table) return;
+    const rows = table.filter(r => !/^\|?[\s:|-]+\|?$/.test(r)).map(r => r.replace(/^\||\|$/g, "").split("|").map(c => c.trim()));
+    const [head, ...body] = rows; table = null;
+    out.push(`<table class="mdtable"><thead><tr>${head.map(c => `<th>${math(c)}</th>`).join("")}</tr></thead>` +
+             `<tbody>${body.map(r => `<tr>${r.map(c => `<td>${math(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+  };
+  const flush = () => { flushPara(); flushList(); flushTable(); };
+  String(text || "").trim().split("\n").forEach(raw => {
+    let t = raw.trim();
+    if (!t) return flush();
+    if (t.startsWith("|")) { flushPara(); flushList(); (table = table || []).push(t); return; }
+    flushTable();
+    const head = t.match(/^\*\*([^*]{2,40}?)[.:]\*\*\s*(.*)$/) || t.match(/^\*\*([^*]{2,40}?)\*\*[.:]\s*(.*)$/);
+    if (head && head[1].trim().split(/\s+/).length <= 6) {  // a section label, not bold words in a sentence
+      flush(); if (inSec) out.push(`</div>`); inSec = true;
+      out.push(`<div class="sec"><div class="seclabel">${esc(head[1].trim())}</div>`);
+      t = head[2].trim(); if (!t) return;
+    }
+    const alone = t.match(/^\$\$?([^$]+)\$\$?[.,]?$/) || t.match(/^\\\[(.+)\\\][.,]?$/);  // an equation alone on its line
+    if (alone) { flush(); out.push(`<div class="eq">${math("$$" + alone[1] + "$$")}</div>`); return; }
+    if (t.startsWith(">")) { flush(); out.push(`<div class="defbox">${math(t.replace(/^>\s?/, ""))}</div>`); return; }
+    const li = t.match(/^(?:[-•]|\*(?!\*)|(\d+)[.)])\s+(.*)$/);
+    if (li) { flushPara(); const tag = li[1] ? "ol" : "ul"; if (!list || list.tag !== tag) { flushList(); list = {tag, items: []}; } list.items.push(li[2]); return; }
+    flushList(); para.push(t);
+  });
+  flush(); if (inSec) out.push(`</div>`);
+  return `<div class="page">${out.join("")}</div>`;
+}
+// A two-stage chance tree with sliders: code computes every branch from three numbers, so they always agree.
+const plainSym = x => String(x || "").replace(/\$/g, "").replace(/\\[a-z]+\s*/gi, "").trim() || "?";
+function treeSVG(tr) {
+  const a = plainSym(tr.a), b = plainSym(tr.b), pa = +tr.p_a, ba = +tr.p_b_given_a, bn = +tr.p_b_given_not_a;
+  const leaves = [[pa * ba, `${a} and ${b}`, true], [pa * (1 - ba), `${a}, not ${b}`, false],
+                  [(1 - pa) * bn, `not ${a}, ${b}`, true], [(1 - pa) * (1 - bn), `not ${a}, not ${b}`, false]];
+  const N = treeBase(tr), n = x => Math.round(x * N).toLocaleString(), f = share;
+  const ys = [30, 85, 155, 210], mid = [57, 183];
+  let g = `<line x1="70" y1="120" x2="210" y2="57"/><line x1="70" y1="120" x2="210" y2="183"/>`;
+  [[0, 0], [0, 1], [1, 2], [1, 3]].forEach(([m, i]) => g += `<line x1="270" y1="${mid[m]}" x2="400" y2="${ys[i]}"/>`);
+  let t = `<text x="8" y="116" class="nd">Everyone</text><text x="8" y="132" class="sm">${N.toLocaleString()} people</text>`;
+  t += `<text x="214" y="${mid[0] + 4}" class="nd a">${esc(a)}</text><text x="214" y="${mid[1] + 4}" class="nd">not ${esc(a)}</text>`;
+  t += `<text x="118" y="78" class="pr">${f(pa)}</text><text x="118" y="170" class="pr">${f(1 - pa)}</text>`;
+  [[ba, 0], [1 - ba, 1], [bn, 2], [1 - bn, 3]].forEach(([p, i]) => t += `<text x="318" y="${(mid[i < 2 ? 0 : 1] + ys[i]) / 2 + (i % 2 ? 12 : -2)}" class="pr">${f(p)}</text>`);
+  leaves.forEach(([p, label, hit], i) => t += `<text x="408" y="${ys[i] - 2}" class="nd${hit ? " b" : ""}">${esc(label)}</text><text x="408" y="${ys[i] + 13}" class="sm">${f(p)} · ${n(p)} people</text>`);
+  return `<svg viewBox="0 0 600 240" aria-label="Probability tree"><style>
+    line{stroke:#b9ab8c;stroke-width:1.5} text{font:13px system-ui,sans-serif;fill:#26231e} .sm{font-size:11.5px;fill:#7a6d55}
+    .pr{font-size:12px;fill:#8a6d1c;font-weight:600} .nd{font-weight:600} .a{fill:#1f7a8c} .b{fill:#b5480f}</style>${g}${t}</svg>`;
+}
+// A share with enough digits to see it: 0.0008 stays 0.0008, never rounds to 0.001 or 0
+const share = x => x === 0 ? "0" : x === 1 ? "1" : String(+(x < 0.1 ? x.toPrecision(3) : x.toFixed(4)));
+const treeBase = tr => { const pa = +tr.p_a, ps = [pa * tr.p_b_given_a, pa * (1 - tr.p_b_given_a), (1 - pa) * tr.p_b_given_not_a, (1 - pa) * (1 - tr.p_b_given_not_a)];
+  return [1000, 10000, 100000, 1000000].find(N => ps.every(p => p === 0 || p * N >= 1)) || 1000000; };
+function treeSum(tr) {  // the same answer twice: in people, then as probabilities
+  const a = plainSym(tr.a), b = plainSym(tr.b), pa = +tr.p_a, ba = +tr.p_b_given_a, bn = +tr.p_b_given_not_a;
+  const both = pa * ba, other = (1 - pa) * bn, pb = both + other, N = treeBase(tr), c = x => Math.round(x * N).toLocaleString();
+  if (!(pb > 0)) return `<div class="sum">No one is ${esc(b)}.</div>`;
+  const named = tr.b_name ? esc(tr.b_name) : `are ${esc(b)}`;
+  return `<div class="sum">Out of ${N.toLocaleString()} people, ${c(both)} + ${c(other)} = ${c(pb)} ${named}. Only ${c(both)} of those ${c(pb)} are ${esc(a)}.<br>` +
+    math(`$P(${b}) = ${share(both)} + ${share(other)} = ${share(pb)}, \\quad P(${a} \\mid ${b}) = \\dfrac{${share(both)}}{${share(pb)}} = ${share(both / pb)}$`) + `</div>`;
+}
+function treeHTML(tr) {
+  const a = plainSym(tr.a), b = plainSym(tr.b);
+  const sl = (k, label) => `<div class="sl"><span>${label}</span><input type="range" min="0" max="1" step="0.001" value="${+tr[k]}" data-k="${k}"><span class="v">${(+tr[k]).toFixed(3)}</span></div>`;
+  return `<div class="tree" data-a="${esc(tr.a)}" data-b="${esc(tr.b)}" data-bn="${esc(tr.b_name || "")}">
+    <div class="th">Explore it</div>
+    ${sl("p_a", `P(${esc(a)})${tr.a_name ? " · " + esc(tr.a_name) : ""}`)}${sl("p_b_given_a", `P(${esc(b)} | ${esc(a)})`)}${sl("p_b_given_not_a", `P(${esc(b)} | not ${esc(a)})`)}
+    <div class="tv">${treeSVG(tr)}</div><div class="ts">${treeSum(tr)}</div></div>`;
+}
+document.addEventListener("input", e => {
+  const box = e.target.closest && e.target.closest(".tree"); if (!box) return;
+  const tr = {a: box.dataset.a, b: box.dataset.b, b_name: box.dataset.bn};
+  box.querySelectorAll("input[data-k]").forEach(i => { tr[i.dataset.k] = +i.value; i.nextElementSibling.textContent = (+i.value).toFixed(3); });
+  if (tr.p_a <= 0 || tr.p_a >= 1) return;
+  box.querySelector(".tv").innerHTML = treeSVG(tr); box.querySelector(".ts").innerHTML = treeSum(tr);
+});
+const MISTAKE_LABEL = {concept: "What the idea means", procedure: "The steps, one at a time", slip: "A smaller step", foundation: "A step back"};
+const supplement = (label, content, expanded = false) => `<details class="supplement" ${expanded ? "open" : ""}><summary>${esc(label)}</summary><div class="supplement-body">${content}</div></details>`;
+function lessonHTML(L, subject) {  // one lesson page, each part with its own job: question, notes, result, example, mistakes
+  const t = x => math(texify(String(x || ""), subject));
+  const dm = x => { const v = String(x || "").trim(); return math(/\$/.test(v) ? v.replace(/^\$([^$]+)\$$/, "$$$$$1$$$$") : "$$" + v + "$$"); };
+  let h = L.bridge ? `<div class="bridge"><span class="label">Where this fits</span>${t(L.bridge)}</div>` : "";
+  if (L.mistake) h += `<div class="lp-meta">ANOTHER WAY IN · ${esc((MISTAKE_LABEL[L.mistake] || L.mistake).toUpperCase())}</div>`;
+  if (L.gap) h += supplement("How this connects to your source notes", t(L.gap));
+  if (L.question) h += `<div class="lq"><span class="label">The question${L.title ? " · " + esc(L.title) : ""}</span><div class="tx">${t(L.question)}</div></div>`;
+  h += `<div class="lp notes${L.mistake ? " repair" : ""}"><span class="label">${L.mistake ? "Notes · again" : "Notes"}${L.title && !L.question ? " · " + esc(L.title) : ""}</span>${page(L.notes || "")}`;
+  if (L.tree) h += treeHTML(L.tree);
+  if (L.visual && L.visual.kind === "die_mean") h += GeckoLearning.visual();
+  h += `</div>`;
+  let extra = "";
+  if ((L.derivation || []).length) extra += supplement("Why does this work?", `<div class="deriv">${L.derivation.map(d =>
+      `<div class="dl"><div>${dm(d.line)}</div><div class="dw">${t(d.why)}</div></div>`).join("")}</div>`);
+  const R = L.result || {};
+  if (L.symbols && L.symbols.length) extra += supplement("Explain the symbols", symbolsHTML(L.symbols, t));
+  if (R.statement) h += `<div class="lp result"><span class="label">${{definition: "Definition", derived: "Result", rule: "Rule"}[R.kind] || "Result"}</span>
+      <div class="stmt">${dm(R.statement)}</div>${R.conditions ? `<div class="cond">${t("Holds when " + R.conditions.replace(/^(holds )?when\s+/i, ""))}</div>` : ""}
+      </div>`;
+  const ex = L.example;
+  if (ex && (ex.steps || []).length) extra += supplement("Show a worked example", `<div class="lp worked">
+      ${ex.problem ? `<p class="prob">${t(ex.problem)}</p>` : ""}
+      <ol>${ex.steps.map(s => `<li><span class="do">${t(s.step)}</span>${s.why ? `<span class="why"><b>why</b>${t(s.why)}</span>` : ""}</li>`).join("")}</ol>
+      ${ex.meaning ? `<div class="meaning">${t(ex.meaning)}</div>` : ""}</div>`);
+  if ((L.misconceptions || []).length) extra += supplement(L.mistake ? "What went wrong, and why" : "Check a common misconception", `<div class="lp pitfall"><table>
+      <tr><th>The wrong idea</th><th>Why it fails</th></tr>${L.misconceptions.map(m => `<tr><td>${t(m.wrong)}</td><td>${t(m.why)}</td></tr>`).join("")}</table></div>`, !!L.mistake);
+  else if (L.pitfall) extra += supplement("Check a common misconception", `<p>${t(L.pitfall)}</p>`);
+  return h + extra;
+}
+function symbolsHTML(symbols, t) {
+  return `<div class="symhead">What each symbol means</div><table class="symbols">${symbols.map(s =>
+    `<tr><td>${math(/\$/.test(s.symbol) ? s.symbol : "$" + s.symbol + "$")}</td><td>${t(s.meaning)}</td><td class="term">${s.term ? esc(s.term) : ""}</td></tr>`).join("")}</table>`;
 }
 function geckoHTML(m, cardShownBelow) {
   // Each Gecko turn sits in its own box: a header with who and what kind of turn, then the words.
@@ -687,6 +903,7 @@ function geckoHTML(m, cardShownBelow) {
   if (m.hint_rung !== null) tag += `<span class="label hint">Hint · H${m.hint_rung}</span>`;
   if (m.solved) tag += `<span class="label" style="color:var(--ok)">Solved by you</span>`;
   let body = m.text ? `<div class="gk-text">${reading() ? page(m.text) : math(m.text)}</div>` : "";
+  if (m.lesson) body += lessonHTML(m.lesson, current && current.subject);
   if (m.card && !cardShownBelow) {  // a question with no choices (or an old card) reads as part of the text
     body += `<div class="gk-card"><span class="label">${CARD_LABEL[m.card.kind] || "Question"}</span><div class="gk-text">${math(m.card.prompt)}</div>` +
             (m.card.choices.length ? `<div class="past">${m.card.choices.map(c => `<span>${math(c)}</span>`).join("")}</div>` : "") + `</div>`;
@@ -696,27 +913,28 @@ function geckoHTML(m, cardShownBelow) {
   const kind = m.solved ? " solved" : m.hint_rung !== null ? " hint" : "";
   return `<div class="gk${kind}"><div class="gk-head">${tag}</div>${body}</div>`;
 }
-const CARD_LABEL = {predict:"Prediction", check:"Check", probe:"Probe", choice:"Question", recall:"Recall", explain:"Explain in your words"};
+const CARD_LABEL = {predict:"Prediction", check:"Check your understanding", probe:"Probe", choice:"Question", recall:"Recall", explain:"Explain in your words"};
 const inWarmup = () => !!(current && current.warmup && !current.warmup.done && current.liveMode !== "learn");
-const cardLabel = card => inWarmup() && card.kind === "probe"
+const cardLabel = card => current && current.role === "goal_setter" ? "Your session goal · no right or wrong answer" : inWarmup() && card.kind === "probe"
   ? `Warm-up · ${current.warmup.answers + 1} of ${current.warmup.ideas.length} · checking the basics first` : CARD_LABEL[card.kind] || "Question";
 function cardHTML(card) {
   return `<div class="card" id="card">
     <div class="q"><span class="label">${cardLabel(card)}</span><div class="p">${math(card.prompt)}</div></div>
     <div class="opts">${card.choices.map((c, i) => `<button class="opt" data-c="${i}"><span class="r"></span><span>${math(c)}</span></button>`).join("")}
-      <button class="opt idk" data-c="idk"><span class="r"></span><span>I don't know</span></button></div>
+      ${current && current.role === "goal_setter" ? "" : `<button class="opt idk" data-c="idk"><span class="r"></span><span>I don't know</span></button>`}</div>
     ${card.kind === "choice" ? "" : `<div class="conf"><span class="label">Confidence</span><input type="range" id="conf" min="0" max="100" value="50"><span class="v" id="confv">50%</span></div>`}
-    ${replyHTML("Your thinking", "Why this answer? Whatever comes to mind.", "Submit answer", true)}
+    ${current && current.role === "goal_setter" ? replyHTML("Or describe your own goal", "Tell Gecko what you want to be able to do. You can also add detail to a choice.", "Use this goal", true) : replyHTML("Your thinking", "Why this answer? Whatever comes to mind.", "Submit answer", true)}
   </div>`;
 }
 function replyHTML(label, ph, btn, inCard) {
-  return `<div class="${inCard ? "thinking" : "card thinking"}"><span class="label">${label}</span>
+  return `<div class="${inCard ? "thinking" : "card thinking"}"><label class="label" for="say">${label}</label>
     <textarea id="say" placeholder="${ph}"></textarea>
     <div class="actions"><span class="keys">↵ sends · shift+↵ new line</span>
       ${inWarmup() ? `<button class="btn ghost" id="skipwarm">Skip warm-up</button>`
         : current.liveMode === "learn" ? "" : `<button class="btn ghost" id="lost">I don't get it</button><button class="btn ghost" id="hint">Hint</button>`}
       ${current.mode === "check" && !inWarmup() ? `<button class="btn ghost" id="recheck">Check again</button>` : ""}
-      <button class="btn primary" id="submit">${btn}</button></div></div>`;
+      <button class="btn primary" id="submit">${btn}</button></div>
+    ${current.liveMode === "learn" && current.role !== "goal_setter" ? `<div class="response-tools"><button id="explain-another">Explain another way</button><button id="ask-about-idea">Ask about this idea</button></div>` : ""}</div>`;
 }
 
 function gradedMark(g) {  // code's mark on a card answer, never the model's
@@ -756,13 +974,14 @@ function readingDoc(s) {
   if (viewPage && (viewPage === live || !pg.some(p => p.key === viewPage))) viewPage = null;
   const key = viewPage || live, at = pg.findIndex(p => p.key === key), entries = at >= 0 ? pg[at].entries : [];
   const plan = s.plan, byId = plan ? Object.fromEntries(plan.nodes.map(n => [n.id, n])) : {};
-  const order = plan ? layers(plan).rows.flat().filter(id => byId[id].status !== "known") : [];
+  const order = plan ? layers(plan).rows.flat().filter(id => !["known", "check"].includes(byId[id].status)) : [];
   let h;
-  if (key === "probe") h = `<div class="pagehead"><span class="label">Before the lesson</span><h2>Finding where you are</h2>
-      <p class="sub">A few quick questions. Your answers draw your lesson map.</p>`;
+  if (key === "probe") h = s.role === "goal_setter" ? `<div class="pagehead"><span class="label">Before the lesson · your goal</span><h2>Make this session useful</h2><p class="sub">Choose what you want to be able to do by the end. This is a preference, not a test.</p>`
+    : `<div class="pagehead"><span class="label">Before the lesson</span><h2>Finding where you are</h2><p class="sub">A few quick questions. Your answers draw your lesson map.</p>`;
   else { const n = byId[key], i = order.indexOf(key);
     h = `<div class="pagehead"><span class="label">${i >= 0 ? `Idea ${i + 1} of ${order.length}` : "Idea"}${n ? " · " + (STATUS_LABEL[n.status] || n.status) : ""}</span>
       <h2>${n ? math(texify(n.idea, s.subject)) : esc(key)}</h2>`;
+    if (n && n.says) h += `<p class="says">${math(texify(n.says, s.subject))}</p>`;
     if (n && n.why) h += `<p class="why"><span class="label">The question this answers</span>${math(texify(n.why, s.subject))}</p>`;
     // how this idea links to the others: what it rests on, and what it opens
     const chip = id => { const m = byId[id], open = pg.some(p => p.key === id);
@@ -773,23 +992,27 @@ function readingDoc(s) {
   const prev = pg[at - 1], next = pg[at + 1];
   h += `<div class="pager"><button data-page="${prev ? esc(prev.key) : ""}" ${prev ? "" : "disabled"}>‹ previous page</button>
     <button data-page="${next ? esc(next.key) : ""}" ${next ? "" : "disabled"}>next page ›</button></div></div>`;
-  const lines = s.notes.split("\n").map(l => l.trim()).filter(Boolean), idea = byId[key];  // numbered as Gecko numbers them
+  if (s.learningGoal) h += `<div class="session-outcome"><span class="label">By the end of this session</span><p>${math(s.learningGoal.outcome)}</p>${supplement("How we will check it", math(s.learningGoal.success_check))}</div>`;
+  if (key !== "probe" && byId[key]) h += progressHTML(byId[key], s);
+  const lines = (s.notes || "").split("\n").map(l => l.trim()).filter(Boolean), idea = byId[key];  // numbered as Gecko numbers them
   const here = idea && Number.isInteger(idea.line) && idea.line >= 1 && idea.line <= lines.length ? idea.line : null;
   const tag = here ? `Your notes · line ${here}${idea.skipped ? " · a step is missing here" : ""}` : "Your notes";
-  h += `<details class="notesbox${here ? " pinned" : ""}" ${key === "probe" && at <= 0 && entries.length < 3 ? "open" : ""}><summary><span class="label">${tag}</span>${math(texify(lines[(here || 1) - 1] || "", s.subject))}</summary>
+  if (lines.length) h += `<details class="notesbox"><summary><span class="label">${tag}</span>${math(texify(lines[(here || 1) - 1] || "", s.subject))}</summary>
     <div class="q">${lines.map((l, i) => `<div class="nl${i + 1 === here ? " here" : ""}">${math(texify(l, s.subject))}</div>`).join("")}</div>
     ${s.focus ? `<div class="focus"><span class="label">You want to understand</span>${math(texify(s.focus, s.subject))}</div>` : ""}</details>`;
   if (key !== live) h += `<div class="lookback"><span>You are looking back at a page you finished.</span><button class="btn ghost" data-page="">Back to where you are →</button></div>`;
+  if (key !== "probe" && plan && plan.example)  // pinned: every question that refers to it can be read against it
+    h += `<div class="runex"><span class="label">Running example</span><div class="tx">${math(texify(plan.example, s.subject))}</div></div>`;
   const T = s.transcript, last = T[T.length - 1];
   const asking = key === live && !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
-  let step = 0;
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     if (e.who === "student") { h += `<div class="bubble"><span>${math(e.text)}</span></div>`; continue; }
     if (e.who === "error") { h += `<div class="callout err">${esc(e.text)}</div>`; continue; }
     const m = e.message;
-    if (m.card && m.card.kind === "predict") h += `<div class="stepdiv"><span class="label">Step ${++step}</span></div>`;
     if (m.text) h += `<div class="gk"><div class="gk-text">${page(m.text)}</div></div>`;
+    if (m.lesson) h += lessonHTML(m.lesson, s.subject);
+    if (m.card && m.lesson) h += `<div class="testdiv"><span class="label">Now test it</span></div>`;
     if (m.card && !(asking && e === last)) {
       const ans = entries[i + 1] && entries[i + 1].who === "student" ? entries[i + 1] : null;
       h += pastCard(m.card, ans); if (ans) i++;
@@ -800,18 +1023,21 @@ function readingDoc(s) {
     else if (asking) h += cardHTML(last.message.card);
     else h += replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false);
   } else if (byId[key] && byId[key].status === "taught") {
-    h += `<div class="donebar"><span><span class="ok">✓ Learned.</span> You passed every check on this idea.</span>${next ? `<button class="btn ghost" data-page="${esc(next.key)}">Next page ›</button>` : ""}</div>`;
+    h += `<div class="donebar"><span><span class="ok">✓ Demonstrated independently.</span> Revisit later to check retention.</span>${next ? `<button class="btn ghost" data-page="${esc(next.key)}">Next page ›</button>` : ""}</div>`;
   }
   return {h, live: key === live};
 }
 function renderDoc() {
   const s = current;
+  if (!s) { if (workspaceView === "knowledge") return renderKnowledge(); if (workspaceView === "explore") return renderExplore(); return renderForm(); }
   if (reading()) {
     const r = readingDoc(s);
     $("doc").innerHTML = r.h; renderReading(); $("doc").onkeydown = null; wire();
     document.querySelectorAll("[data-page]").forEach(b => b.onclick = () => { viewPage = b.dataset.page || null; renderDoc(); });
     if (rtab === "map") renderLesson();
-    const d = document.querySelector(".doc"); d.scrollTop = r.live ? d.scrollHeight : 0;
+    const d = document.querySelector(".doc");
+    const last = s.transcript[s.transcript.length - 1];
+    d.scrollTop = r.live && !(last && last.message && last.message.lesson) ? d.scrollHeight : 0;
     return;
   }
   let h = s.mode === "learn" ? notesHTML(s)
@@ -833,13 +1059,14 @@ function renderDoc() {
   wire();
   const d = document.querySelector(".doc"); d.scrollTop = d.scrollHeight;
 }
-let side = true;  // in Learn the mindmap sits beside the page; the Plan button hides it
+let side = false;
 function renderReading() {
   const on = reading();
-  $("body").classList.toggle("reading", on); $("body").classList.toggle("side", on && side);
-  $("planbtn").hidden = !on; $("planbtn").classList.toggle("on", side);
+  $("body").classList.toggle("reading", on); $("body").classList.toggle("side", side);
+  $("planbtn").hidden = false; $("planbtn").classList.toggle("on", side);
+  $("planbtn").setAttribute("aria-expanded", String(side));
   const plan = current && current.plan;
-  $("minimap").hidden = !on || !plan || !plan.nodes.length;
+  $("minimap").hidden = true;
   if (!$("minimap").hidden) $("minimap").innerHTML = minimapSVG(plan);
 }
 function minimapSVG(plan) {  // the lesson map in miniature: goal at the bottom, the idea being learned lit up
@@ -856,6 +1083,7 @@ function minimapSVG(plan) {  // the lesson map in miniature: goal at the bottom,
 }
 $("minimap").onclick = () => { side = true; rtab = "map"; renderReading(); renderRight(); };
 $("planbtn").onclick = () => { side = !side; if (side) rtab = "map"; renderReading(); renderRight(); };
+$("closepanel").onclick = () => { side = false; renderReading(); };
 function wire() {
   let choice = null;
   document.querySelectorAll(".opt").forEach(b => b.onclick = () => { choice = b.dataset.c; document.querySelectorAll(".opt").forEach(x => x.classList.toggle("on", x === b)); });
@@ -870,8 +1098,8 @@ function wire() {
     if ($("card")) {
       const card = current.transcript[current.transcript.length - 1].message.card;
       if (choice === null && !thinking) return;
-      const pick = choice === null ? "" : choice === "idk" ? "I don't know" : card.choices[+choice];
-      if (card.kind === "choice" && pick) { send(pick + (thinking ? ` ${thinking}` : "")); return; }
+    const pick = choice === null ? "" : choice === "idk" ? "I don't know" : card.choices[+choice];
+      if (card.kind === "choice") { send([pick, thinking].filter(Boolean).join("\n")); return; }
       send([pick && `Answer: ${pick}`, pick && pick !== "I don't know" && `(confidence ${$("conf").value}%)`, thinking && `My thinking: ${thinking}`].filter(Boolean).join(" "));
     } else if (thinking) send(thinking);
   };
@@ -879,6 +1107,8 @@ function wire() {
   if ($("say")) $("say").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } };
   if ($("hint")) $("hint").onclick = () => send("I'm stuck. Can I have a hint?");
   if ($("lost")) $("lost").onclick = () => send("I don't understand what that means.");
+  if ($("explain-another")) $("explain-another").onclick = () => send("I don't understand this idea yet. Please explain it another way.");
+  if ($("ask-about-idea")) $("ask-about-idea").onclick = () => { $("say").focus(); $("say").placeholder = "Which part would you like Gecko to explain?"; };
   if ($("skipwarm")) $("skipwarm").onclick = () => send("Skip the warm-up, I know these.");
   if ($("recheck")) $("recheck").onclick = () => {
     const edits = current.lines.map((t, i) => t !== current.sent[i] ? `line ${i + 1}: ${t.trim()}` : null).filter(Boolean);
@@ -887,7 +1117,7 @@ function wire() {
   };
 }
 
-function open(s) { current = s; selected = null; viewPage = null; rtab = s.plan ? "map" : "svc"; renderSessions(); renderTop(); renderDoc(); renderServices(); renderRight(); }
+function open(s) { workspaceView = "session"; current = s; selected = null; viewPage = null; rtab = "map"; renderSessions(); renderTop(); renderDoc(); renderServices(); renderRight(); }
 
 async function call(path, body) {
   const s = current;
@@ -901,6 +1131,10 @@ async function call(path, body) {
     const newMap = data.plan && JSON.stringify(data.plan) !== JSON.stringify(s.plan);
     s.liveMode = data.mode; s.role = data.role; s.detour = data.detour; s.plan = data.plan; s.warmup = data.warmup;
     s.trail = data.trail || []; s.probe = data.probe;
+    s.progress = data.progress || {}; if (data.knowledge) knowledge = data.knowledge;
+    const newlyAgreed = data.learning_goal && !s.learningGoal;
+    s.learningGoal = data.learning_goal || null;
+    if (newlyAgreed) { const title = s.learningGoal.outcome.replace(/\s+/g, " ").trim(); s.title = title.length > 60 ? title.slice(0,57) + "…" : title; }
     const you = s.transcript.filter(e => e.who === "student").pop();
     if (you && data.message.graded) you.graded = data.message.graded;
     if (data.message.card) data.message.card = shuffled(data.message.card);
@@ -918,21 +1152,26 @@ async function call(path, body) {
 function start() {
   if (busy) return;
   const d = draft;
+  const invalid = (id, message) => { if ($("form-error")) $("form-error").textContent = message; if ($(id)) $(id).focus(); };
   if (d.mode === "learn") {
-    if (!d.notes.trim()) { $("f-notes").focus(); return; }
-    const head = (d.focus.trim() || d.notes.trim().split("\n")[0]).replace(/\s+/g, " ");
+    if (!(d.notes || "").trim() && !d.goal) { invalid("f-notes", "Add your notes or choose an example to start."); return; }
+    workspaceView = "session";
+    const head = ((d.sessionGoal || "").trim() || (d.focus || "").trim() || d.goal || d.notes.trim().split("\n")[0]).replace(/\s+/g, " ");
     current = {id:"pending-" + Date.now(), title: head.length > 60 ? head.slice(0, 57) + "…" : head, mode:"learn", subject:d.subject || "maths",
+               liveMode:"learn", role:d.notes ? "goal_setter" : "prober", sessionGoal:d.sessionGoal || "",
                problem:"", notes:d.notes, focus:d.focus.trim(), lines:[], sent:[], marks:[], transcript:[], traces:[], status:"waiting",
                updated:Date.now(), read:d.read, readUsedOnTurn: d.read ? 0 : -1, safe:!isChecked(d.subject)};
     sessions.unshift(current); renderSessions();
-    call("/app/open", {mode:"learn", subject:current.subject, notes:d.notes, focus:current.focus});
+    call("/app/open", {mode:"learn", subject:current.subject, notes:d.notes, focus:current.focus, session_goal:d.sessionGoal || "", goal:d.goal, review_concept:d.review_concept});
     return;
   }
-  if (!d.problem.trim()) { $("f-problem").focus(); return; }
+  if (!d.problem.trim()) { invalid("f-problem", "Add the question you want to work on."); return; }
   const lines = d.lines.split("\n").filter(l => l.trim());
-  if (d.mode === "check" && !lines.length) { $("f-lines").focus(); return; }
+  if (d.mode === "check" && !lines.length) { invalid("f-lines", "Add at least one line of working for Gecko to check."); return; }
+  workspaceView = "session";
   const short = d.problem.replace(/\s+/g, " ").trim();
   current = {id:"pending-" + Date.now(), title: short.length > 60 ? short.slice(0, 57) + "…" : short, mode:d.mode, subject:d.subject || "maths",
+             liveMode:d.mode,
              problem:d.problem, lines: d.mode === "check" ? lines : [], sent:[], marks:[], transcript:[], traces:[], status:"waiting",
              updated:Date.now(), read:d.read, readUsedOnTurn: d.read ? 0 : -1, safe:!isChecked(d.subject)};
   sessions.unshift(current); renderSessions();
@@ -944,10 +1183,85 @@ function send(text, shown) {
   call("/app/send", {id:current.id, text});
 }
 
+// Progress is backed by assessed answers on the server, not by clicks or pages read.
+async function loadKnowledge() {
+  try {
+    const response = await fetch("/app/progress");
+    if (!response.ok) throw new Error("Progress could not be loaded. Try again after restarting Gecko.");
+    knowledge = (await response.json()).knowledge || []; knowledgeError = "";
+  } catch (error) { knowledgeError = error.message; }
+  if (workspaceView === "knowledge") renderKnowledge();
+}
+function progressHTML(idea, session) {
+  const entry = knowledge.find(item => item.subject.toLowerCase() === session.subject.toLowerCase() && item.concept.toLowerCase() === idea.idea.toLowerCase());
+  const progress = (session.progress || {})[idea.id];
+  const status = progress && progress.open ? "exploring" : entry ? entry.status : progress && progress.last_transfer ? "independent" : progress && progress.passed ? "practised" : "exploring";
+  return `<div class="learning-progress ${status}"><strong>${PROGRESS_LABEL[status]}</strong><small>${status === "exploring" ? "Reading and agreement do not count as demonstrated understanding." : status === "practised" ? "Try the next check independently in a different situation." : status === "revisited" ? "Independent checks passed in separate sessions at least a day apart." : "You passed a transfer check. A later revisit will check retention."}</small></div>`;
+}
+function showKnowledge() {
+  if (busy) return;
+  current = null; workspaceView = "knowledge"; side = false;
+  renderTop(); renderReading(); renderSessions(); renderKnowledge(); loadKnowledge();
+}
+function renderKnowledge() {
+  const list = knowledge.slice().sort((a,b) => Number(b.review_due) - Number(a.review_due) || b.last_seen - a.last_seen);
+  $("doc").innerHTML = `<h2 class="workspace-heading">Your understanding, over time</h2>
+    <p class="record-intro">This record belongs to the student using this local prototype. It tracks assessed answers across sessions. Reading a page or saying “ok” does not advance it.</p>
+    ${knowledgeError ? `<p class="form-error" role="alert">${esc(knowledgeError)}</p><button class="btn ghost" id="retry-progress">Try again</button>` : ""}
+    ${!list.length && !knowledgeError ? `<div class="record-empty"><h3>Your first idea starts here</h3><p>Complete a check in a lesson to begin building your record.</p><button class="btn primary" id="first-lesson">Learn from my notes</button></div>` : ""}
+    ${list.map((item, index) => `<article class="record-card"><span class="label">${esc(item.subject)}${item.review_due ? ` · <span class="due">Ready to revisit</span>` : ""}</span>
+      <h3>${math(texify(item.concept,item.subject))}</h3><div class="learning-progress ${item.status}"><strong>${PROGRESS_LABEL[item.status] || "Exploring"}</strong></div>
+      <p>${item.attempts} assessed answer${item.attempts === 1 ? "" : "s"} · last seen ${new Date(item.last_seen*1000).toLocaleDateString()}</p>
+      <button class="btn ghost" data-review="${index}">Revisit without hints</button>
+      ${supplement("See the evidence", item.recent.map(event => `<div class="recent-evidence"><span class="label">${event.guessed ? "Guessed · not demonstrated" : event.retention_check ? "Unaided revisit" : event.independent ? "Independent transfer check" : event.correct ? "Correct check" : "Not yet"}</span>
+        <p>${math(event.prompt)}</p>${event.picked ? `<p>Your answer: ${math(event.picked)}</p>` : ""}${event.thinking ? `<p>Your reasoning: ${math(event.thinking)}</p>` : ""}${event.confidence !== null ? `<small>Reported confidence: ${esc(event.confidence)}% · recorded separately from correctness</small>` : ""}</div>`).join(""))}</article>`).join("")}`;
+  if ($("first-lesson")) $("first-lesson").onclick = () => newSession("learn");
+  if ($("retry-progress")) $("retry-progress").onclick = loadKnowledge;
+  document.querySelectorAll("[data-review]").forEach(button => button.onclick = () => {
+    const item = list[Number(button.dataset.review)];
+    draft = {mode:"learn", subject:item.subject, notes:"", focus:"", review_concept:item.concept, goal:`Revisit ${item.concept}. Check my understanding on a fresh question before showing an explanation.`, read:null};
+    start();
+  });
+  document.querySelector(".doc").scrollTop = 0;
+}
+const DICE_NOTES = String.raw`Averaging independent fair dice
+Let $X$ be one fair six-sided die roll. $E[X]=3.5$ and $\operatorname{Var}(X)=35/12$.
+For $n$ independent rolls, the sample mean is $\bar X_n=(X_1+\cdots+X_n)/n$.
+$E[\bar X_n]=3.5$, $\operatorname{Var}(\bar X_n)=35/(12n)$, and the standard error is $\sqrt{35/(12n)}$.
+The variance formula follows from adding independent variances and scaling variance by the square of $1/n$.
+The law of large numbers concerns convergence of the mean. The central limit theorem describes the limiting shape after standardisation; these are distinct from the exact variance formula.`;
+function showExplore() {
+  if (busy) return;
+  current = null; workspaceView = "explore"; side = false;
+  renderTop(); renderReading(); renderSessions(); renderExplore();
+}
+function renderExplore() {
+  $("doc").innerHTML = `<span class="label">A visual lesson · independent fair dice</span><h2 class="workspace-heading">See what averaging changes</h2>
+    <p class="record-intro">Start with a prediction, explore the picture, then explain it. Gecko can use your explanation to choose a short diagnostic question.</p>
+    ${GeckoLearning.visual()}
+    <p id="explore-error" class="form-error" role="alert"></p>
+    <div class="actions"><button class="btn ghost" id="back-notes">Back to my notes</button><button class="btn primary" id="continue-dice">Continue with Gecko</button></div>`;
+  $("back-notes").onclick = () => newSession("learn");
+  $("continue-dice").onclick = () => {
+    const box = document.querySelector("[data-dice]"), reflection = box.querySelector("[data-dice-reflection]");
+    if (!box.dataset.prediction || !reflection.value.trim()) {
+      $("explore-error").textContent = "Explore your prediction and write an observation before continuing.";
+      if (box.dataset.prediction) reflection.focus(); return;
+    }
+    draft = {mode:"learn", subject:"maths", notes:DICE_NOTES,
+      focus:`Why averaging changes the spread. My prediction: ${box.dataset.prediction}. After comparing sample sizes, my explanation is: ${reflection.value.trim()}`, read:null};
+    start();
+  };
+  document.querySelector(".doc").scrollTop = 0;
+}
+
 $("new-guide").onclick = () => newSession("guide");
 $("new-check").onclick = () => newSession("check");
 $("new-learn").onclick = () => newSession("learn");
+$("knowledgebtn").onclick = showKnowledge;
+$("toggle-sessions").onclick = () => { const expanded = document.querySelector("aside").classList.toggle("show-sessions"); $("toggle-sessions").setAttribute("aria-expanded", String(expanded)); };
 newSession("guide");
+loadKnowledge();
 </script>
 </body>
 </html>

@@ -50,6 +50,7 @@ class TutorMessage:
     verdict: str | None = None  # practise: "right"/"wrong" on the student's previous answer
     plan: dict | None = None  # learn: the lesson map {nodes: [{id, idea, status}], edges: [{from, to}]}
     graded: dict | None = None  # code's mark on the student's last card answer: {kind, correct, picked, ...}
+    lesson: dict | None = None  # learn: a lesson page {node, title, notes, symbols, example, pitfall, bridge, ...}
     cost_usd: float = 0.0
 
     def visible_text(self) -> str:
@@ -60,8 +61,22 @@ class TutorMessage:
         if self.problem:
             parts.append(self.problem.surface)
         if self.plan:
-            parts += [n.get("idea", "") for n in self.plan.get("nodes", [])]
+            parts += [n.get(k, "") for n in self.plan.get("nodes", []) for k in ("idea", "says", "why")]
+            parts += [self.plan.get("story", ""), self.plan.get("example", "")]
+        if self.lesson:
+            parts += strings(self.lesson)
         return "\n".join(p for p in parts if p)
+
+
+def strings(value) -> list[str]:
+    """Every piece of text inside a tool's arguments (a lesson page's notes, example steps, symbols, ...)."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for k, v in value.items() if k not in ("node", "approach", "mistake") for s in strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in strings(v)]
+    return []
 
 
 class Session(Protocol):

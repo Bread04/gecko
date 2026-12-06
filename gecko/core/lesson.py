@@ -2,25 +2,44 @@
 
     broken_map(args, previous, progress, notes) -> str | None   why a map cannot be shown (notes: the notes text)
     notes_lines(notes)                          -> list[str]      the notes lines, numbered from 1 for Gecko and the app
-    card_out_of_order(args, cycle, plan, shown) -> str | None    why a teacher card breaks the cycle
+    bad_page(args, cycle, plan, pages, words)   -> str | None     why a lesson page cannot be shown
+    bad_parts(args, idea, repairing, words)     -> str | None     why a part of a page does not do its job
+    bad_check(args, cycle, plan)                -> str | None     why a teacher's question card breaks the cycle
+    copied(args, page_text)                     -> bool           the right choice is written on the page
+    sums_only(args)                             -> bool           a first check whose choices are bare numbers
+    after_page(cycle, args)                     -> dict           the cycle once the page is shown
     after_card(cycle, args)                     -> dict           the cycle once the card is shown
     after_answer(cycle, progress, ev)           -> dict | None    the cycle once code has marked the answer
     after_confusion(cycle)                      -> dict | None    the cycle once the student says they are lost
-    bad_teaching(args, cycle)                   -> str | None     why a teaching say is sent back (its approach)
-    owes_step_back(cycle)                       -> bool           a third miss: a prerequisite must join the map
+    owes_step_back(cycle)                       -> bool           a prerequisite must join the map first
     missing_step_back(args, previous, cycle)    -> str | None     why a map does not step back far enough
 
-Decision rules (hardened design): a first miss is repaired with a smaller step; a second miss, or a student
-who says they don't understand, needs a different way of teaching; a third miss steps back to a prerequisite.
-A right pick that the student says was a guess counts as a miss, never as a pass.
+Teach first (ADR 0005): an idea is taught on a page (notes, then a worked example on the running example),
+and only then checked with a question about it. Questions test what the page taught; they never teach.
 
-A map idea holds several reasoning steps. Each step runs predict -> teach -> check. An idea turns
-`taught` only when every step on it has passed its check and the last passed check was a transfer
-question. `known` is what the probe found: an idea cannot become known once the map is shown.
+Decision rules (hardened design): a missed check is diagnosed, and the repair page names the mistake.
+The mistake decides how it is taught again: a concept mistake gets a picture, an analogy, a contrast or plain
+words; a procedure mistake gets worked steps; a slip gets a smaller step; a missing foundation steps back.
+A second miss, or a student who says they don't understand, needs a way of teaching not tried yet; a third
+miss steps back to a prerequisite. A right pick the student says was a guess counts as a miss.
+A passed check is followed by a transfer check (the idea in a new situation). An idea turns `taught` only
+when its last passed check was a transfer. `known` is what the probe found: a gap cannot become known.
+A premise the probe left untested is marked `check` (ADR 0008): it is neither held nor a gap, so nothing is
+built on it until one check card measures it. A pass makes it known; a miss makes it a gap to teach.
 """
 from __future__ import annotations
 
+import re
+
 from gecko.core.cards import CHECK_KINDS
+
+
+MAX_IDEA_WORDS = 6  # an idea's name on the map; a piece of maths counts as one word
+MATHS_SPAN = re.compile(r"\$\$.+?\$\$|\$[^$]+\$", re.S)
+
+
+def _name_words(text: str) -> int:
+    return len(MATHS_SPAN.sub(" M ", text or "").split())
 
 
 def notes_lines(notes: str) -> list[str]:
@@ -35,6 +54,15 @@ def broken_map(args: dict, previous: dict | None, progress: dict, notes: str) ->
         return "the map has no ideas"
     if len(set(ids)) != len(ids):
         return "two ideas share an id"
+    long = [n["idea"] for n in nodes if _name_words(n["idea"]) > MAX_IDEA_WORDS]
+    if long:  # the map is read at a glance; the full statement goes in 'says' (user feedback, 2026-12-06)
+        return (f"each idea's name is at most {MAX_IDEA_WORDS} words, like a textbook heading (for example "
+                "'Variance of the sample mean'). Put the full statement in 'says', one sentence, shown at the top "
+                f"of its page. Too long: {'; '.join(long)}")
+    unsaid = [n["idea"] for n in nodes if n["status"] != "known" and not str(n.get("says") or "").strip()]
+    if unsaid:
+        return ("set 'says' on every idea still to learn: the idea itself in one sentence, the claim the page "
+                f"teaches. Missing: {'; '.join(unsaid)}")
     undecided = [n["idea"] for n in nodes if not isinstance(n.get("skipped"), bool)]
     if notes and undecided:  # flagging what the notes leave out is the point of reading them
         return ("this map is for lecture notes, so set skipped true or false on every idea: true when the notes "
@@ -69,32 +97,52 @@ def broken_map(args: dict, previous: dict | None, progress: dict, notes: str) ->
         if n["status"] == "known" and any(status[p] not in ("known",) for p in before[n["id"]]):
             return (f"'{n['idea']}' is known, but it needs an idea that is not known. Known ideas sit only at "
                     "the bottom of the map")
+        if n["status"] == "check" and any(status[p] not in ("known", "check") for p in before[n["id"]]):
+            return (f"'{n['idea']}' is marked check, but it needs an idea still to learn. A premise to check "
+                    "rests only on known ideas or other premises to check")
     nows = [n for n in nodes if n["status"] == "now"]
     if len(nows) > 1:
         return "mark only one idea now: the one you teach next. The other ideas still to learn stay gap"
-    if not nows and any(n["status"] == "gap" for n in nodes):
+    if not nows and any(n["status"] == "gap" for n in nodes) and not any(n["status"] == "check" for n in nodes):
         return ("mark the idea you teach next as now (exactly one), so the student sees where they are. The other "
                 "ideas still to learn stay gap")
     for n in nows:
         missing = [byid[p]["idea"] for p in before[n["id"]] if status[p] not in ("known", "taught")]
+        unchecked = [byid[p]["idea"] for p in before[n["id"]] if status[p] == "check"]
+        if unchecked:
+            return (f"'{n['idea']}' is marked now, but it rests on a premise not checked yet: "
+                    f"{'; '.join(unchecked)}. Ask its check card first: nothing is built on an untested premise. "
+                    "Ideas that rest on it wait as gap")
         if missing:
             return (f"'{n['idea']}' is marked now, but its foundations are not held yet: {'; '.join(missing)}. "
                     "Mark now an idea whose prerequisites are all known or taught")
     if previous:
         was = {n["id"]: n["status"] for n in previous["nodes"]}
         for n in nodes:
-            if n["status"] == "known" and was.get(n["id"], "known") != "known":
-                return (f"'{n['idea']}' was not known when the map was shown, so it cannot become known now. "
-                        "Teach it, and mark it taught once its checks pass")
+            if n["status"] == "check" and n["id"] in was and was[n["id"]] != "check":
+                return (f"'{n['idea']}' is on the map already, so it cannot become check: only an idea new to the "
+                        "map, a premise nobody has tested, is marked check")
+            if n["status"] != "known" or was.get(n["id"], "known") == "known":
+                continue
+            if was[n["id"]] == "check":
+                if not checked(progress.get(n["id"])):
+                    return (f"'{n['idea']}' is still to check: it turns known only once its check card passes. "
+                            "A missed check makes it a gap to teach")
+                continue
+            return (f"'{n['idea']}' was not known when the map was shown, so it cannot become known now. "
+                    "Teach it, and mark it taught once its checks pass")
     for n in nodes:
         if n["status"] == "taught" and not is_taught(progress.get(n["id"])):
-            return (f"'{n['idea']}' cannot be marked taught yet: every step on it must pass its check card, and "
-                    "the last passed check must be a transfer question (transfer: true)")
+            return (f"'{n['idea']}' cannot be marked taught yet: its check must pass, and the last passed check "
+                    "must be a transfer question (transfer: true)")
     if previous is None and not str(args.get("story") or "").strip():  # the route first, so the ideas link up
         return ("give the map a story: two or three sentences that tell the route from what the student holds to "
-                "the goal, each idea answering the question the one before it leaves open, and name one running "
-                "example you will come back to in every idea")
-    no_why = [n["idea"] for n in nodes if n["status"] != "known" and not str(n.get("why") or "").strip()]
+                "the goal, each idea answering the question the one before it leaves open")
+    if previous is None and not str(args.get("example") or "").strip():  # pinned on screen for the whole lesson
+        return ("name the running example in 'example': one concrete problem, written out in full with its "
+                "numbers, that every page comes back to. It stays pinned on the student's screen, so a question "
+                "can refer to it")
+    no_why = [n["idea"] for n in nodes if n["status"] not in ("known", "check") and not str(n.get("why") or "").strip()]
     if no_why:
         return ("set why on every idea still to learn: the question it answers on the way to the goal, which the "
                 f"idea before it leaves open. Missing: {'; '.join(no_why)}")
@@ -125,72 +173,279 @@ def _reaching(goal: str, before: dict) -> set[str]:
     return seen
 
 
+def checked(p: dict | None) -> bool:
+    """A premise to check passed its check card, with no miss since."""
+    return bool(p and p.get("passed", 0) >= 1 and not p.get("open"))
+
+
+def unchecked_premises(args: dict, previous: dict | None, probe: dict | None) -> str | None:
+    """The first map after a probe that left something untested carries it as a premise to check."""
+    untested = [s["untested"] for s in (probe or {}).get("strands", []) if s.get("untested")]
+    if previous is not None or not untested or any(n["status"] == "check" for n in args["nodes"]):
+        return None
+    return ("the probe left this untested: " + "; ".join(untested) + ". Untested is neither held nor a gap, so "
+            "put each untested premise the goal rests on on the map as check (off the path, leave it out), and "
+            "check it before building on it")
+
+
 def is_taught(p: dict | None) -> bool:
     return bool(p and p.get("passed", 0) >= 1 and not p.get("open") and p.get("last_transfer"))
 
 
-def card_out_of_order(args: dict, cycle: dict | None, plan: dict | None, shown: list,
-                      progress: dict | None = None) -> str | None:
-    """A teacher card must fit the step it belongs to. Returns the reason it is sent back, or None."""
+APPROACHES = ["worked numbers", "algebra", "picture", "contrast", "analogy", "plain words"]
+MISTAKES = {  # the diagnosis on a repair page -> the ways of teaching that fit it (the decision engine)
+    "concept": ["picture", "analogy", "contrast", "plain words"],  # cannot explain the idea: build intuition
+    "procedure": ["worked numbers", "algebra"],  # holds the idea, cannot carry out the steps: scaffold them
+    "slip": APPROACHES,  # a one-off error: a smaller step, any way
+    "foundation": [],  # lacks an idea this one rests on: step back on the map
+}
+SWITCH_AFTER = 2  # misses on one idea before it must be taught a different way
+STEP_BACK_AFTER = 3  # misses on one idea before a prerequisite joins the map
+MAX_PAGE_WORDS = 260  # one screen of notes; each piece of maths counts as one word
+MAX_EXAMPLE_STEPS = 6
+MAX_DERIVATION = 8  # lines from a known fact to the result
+MAX_MISCONCEPTIONS = 3
+NUMBER = re.compile(r"^[-+]?(\d+(\.\d*)?|\.\d+)%?$|^\d+/\d+$")
+# Words that only make sense inside the live session: a page is read again days later, so it names what it
+# means instead (review of a live page, 2026-12-06: "the notes' formula needs a top", "we already built the rows")
+CONTEXT = re.compile(r"\b(?:we|you)(?:'ve| have)? (?:already|just) (?:built|did|done|found|saw|seen|showed|shown|"
+                     r"worked|learned|learnt|made|met)\b|\bas (?:we|you) (?:saw|did|found|built|showed)\b|"
+                     r"\bas before\b|\b(?:last|previous|earlier) (?:page|idea|lesson|section)\b|"
+                     r"\b(?:top|bottom) of the fraction\b|\bthat is exactly what you\b|\bback to (?:the|our)\b|"
+                     r"\bfrom before\b|\bon the [\w-]+ page\b|\bthe (?:top|bottom) (?:is|was)\b", re.IGNORECASE)
+DISPLAY = re.compile(r"\$\$([^$]+)\$\$")
+VAGUE_GAP = 10  # words a gap note needs to say what is missing, not only that something is
+
+
+def _first_paragraph(notes: str) -> str:
+    paras = (re.sub(r"^\s*\*\*[^*]{2,40}\*\*[.:]?\s*", "", p) for p in re.split(r"\n\s*\n", notes or ""))
+    return next((p for p in paras if p.strip()), "")  # the first one with words, without its bold label
+
+
+def _page_text(args: dict) -> list[tuple[str, str]]:
+    """The parts of a page that must read on their own (the bridge links back on purpose)."""
+    ex = args.get("example") or {}
+    parts = [("question", args.get("question", "")), ("notes", args.get("notes", "")),
+             ("result", (args.get("result") or {}).get("statement", "")),
+             ("worked example", " ".join([ex.get("problem", ""), ex.get("meaning", "")]
+                                         + [f"{s.get('step', '')} {s.get('why', '')}" for s in ex.get("steps") or []]))]
+    parts += [("derivation", f"{d.get('line', '')} {d.get('why', '')}") for d in args.get("derivation") or []]
+    parts += [("misconceptions", f"{m.get('wrong', '')} {m.get('why', '')}") for m in args.get("misconceptions") or []]
+    return parts
+
+
+def bad_parts(args: dict, idea: dict, repairing: bool, words) -> str | None:
+    """Each part of a page does its own job (review of a live page, 2026-12-06). Returns why it goes back."""
+    question = re.sub(r"[\s$*]+$", "", args.get("question") or "")
+    if not question.endswith("?"):
+        return ("'question' is the problem this idea answers, asked on the running example, so the student wants "
+                "the idea before they meet it: write it as a question, ending in '?'")
+    for part, text in _page_text(args):
+        said = CONTEXT.search(text or "")
+        if said:
+            return (f"the {part} says \"{said.group()}\", which only makes sense inside this session. The student "
+                    "reads this page again days later: name the thing itself (the numerator, the joint "
+                    "probability, the 10 people who have it) instead of pointing back at the conversation")
+    wrongs = args.get("misconceptions") or []
+    if len(wrongs) > MAX_MISCONCEPTIONS or not all(str(m.get("wrong") or "").strip() and str(m.get("why") or "").strip() for m in wrongs):
+        return (f"give at most {MAX_MISCONCEPTIONS} misconceptions: each a wrong idea students really hold about this "
+                "idea, and why it fails, shown on the running example")
+    visual = args.get("visual")
+    if visual is not None and (not isinstance(visual, dict) or visual.get("kind") != "die_mean"):
+        return "the supported visual kind is die_mean: exact distributions of independent fair six-sided dice"
+    tree = args.get("tree")
+    if tree:
+        p = [tree.get(k) for k in ("p_a", "p_b_given_a", "p_b_given_not_a")]
+        if not (0 < p[0] < 1 and all(0 <= x <= 1 for x in p[1:])):
+            return "the tree's probabilities must be between 0 and 1 (p_a strictly between): write 10% as 0.1"
+    result = args.get("result") or {}
+    statement = str(result.get("statement") or "")
+    lines = args.get("derivation") or []
+    if result.get("kind") == "derived" and not 2 <= len(lines) <= MAX_DERIVATION:
+        return (f"the result is derived, so show it: 'derivation' holds 2 to {MAX_DERIVATION} lines from a fact the "
+                "student holds (a definition, a rule already taught) to the result, each with its reason. Name any "
+                "condition it needs, such as a probability that must not be 0")
+    if len(lines) > MAX_DERIVATION:
+        return f"the derivation has {len(lines)} lines; keep it to {MAX_DERIVATION}, each a step the student needs"
+    shown = _plain(statement).rstrip(".,")
+    if len(shown) >= 5 and any(shown == _plain(d).rstrip(".,") for d in DISPLAY.findall(args.get("notes", ""))):
+        return ("the notes display the result as well, so the student reads it twice. The result is shown once, in "
+                "'result'; the notes build up to it with the concrete case")
+    if (statement and "=" in statement and not repairing and args.get("approach") == "worked numbers"
+            and not re.search(r"\d", _first_paragraph(args["notes"]))):
+        return ("start the notes from a concrete case with numbers (on the running example, or a smaller version of "
+                "it), and only then write the general symbols. The student sees where the result comes from "
+                "before they meet it")
+    if idea.get("skipped") and words(args.get("gap", "")) < VAGUE_GAP:
+        return ("the lecture notes skip this idea, so 'gap' says what they leave out: the missing step itself (in "
+                "maths), where the notes jump over it, and why the next line needs it. \"Your notes skip this\" "
+                "alone does not help")
+    return None
+
+
+def learning_now(plan: dict) -> str | None:
+    ideas = plan["nodes"]
+    now = next((n["id"] for n in ideas if n["status"] == "now"), None)
+    return now or next((n["id"] for n in ideas if n["status"] == "goal"), None)
+
+
+def _on_map(node: str, plan: dict | None) -> str | None:
     if not plan:
         return "show the lesson map with plan before teaching"
-    node = args.get("node", "")
     ideas = {n["id"]: n for n in plan["nodes"]}
     if node not in ideas:
         return f"'node' must be the id of an idea on the map ({', '.join(ideas)})"
     if ideas[node]["status"] == "known":
         return f"'{ideas[node]['idea']}' is already known: teach the ideas that are gaps"
-    stage = cycle["stage"] if cycle else None
-    if args["kind"] == "predict":
-        if stage:
-            return ("this step is still open: it needs its check card before a new step starts. Teach the step "
-                    "with say, then ask a check card")
-        now = next((i for i, n in ideas.items() if n["status"] == "now"), None)
-        target = now or next((i for i, n in ideas.items() if n["status"] == "goal"), node)
-        if node != target:
-            return (f"a new step opens on the idea learning now: '{ideas[target]['idea']}' (node {target}). If you "
-                    "want to move on, first mark the idea taught and the next one now with plan")
-        return None
-    if args["kind"] in CHECK_KINDS:
-        passed = (progress or {}).get(node, {}).get("passed", 0)
-        if not stage and args.get("transfer") and passed:
-            return None  # a transfer check on an idea whose steps have passed: no new step, so no predict
-        if not stage:
-            return "a step starts with a predict card: ask the student to predict before you teach and check"
-        if cycle["node"] != node:
-            return f"the open step is on '{ideas[cycle['node']]['idea']}': check that step first"
-        if not any(name == "say" for name, _ in shown):
-            return "teach the step with say first, then ask the check card"
-        return None
-    return f"while teaching, ask predict or check cards (or recall / explain), not {args['kind']}"
+    return None
 
 
-APPROACHES = ["worked numbers", "algebra", "picture", "contrast", "analogy", "plain words"]
-SWITCH_AFTER = 2  # misses on one step before it must be taught a different way
-STEP_BACK_AFTER = 3  # misses on one step before a prerequisite joins the map
+def _stage(cycle: dict | None, node: str) -> str | None:
+    return cycle["stage"] if cycle and cycle.get("node") == node else None
+
+
+def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, words) -> str | None:
+    """A lesson page must teach the idea learning now, at the right point of its cycle. `pages` are the pages
+    shown so far; `words` counts the words a student reads. Returns why it is sent back, or None."""
+    node = args.get("node", "")
+    off = _on_map(node, plan)
+    if off:
+        return off
+    ideas = {n["id"]: n for n in plan["nodes"]}
+    now = learning_now(plan)
+    if node != now:
+        return (f"a page teaches the idea learning now: '{ideas[now]['idea']}' (node {now}). To move on, first "
+                "mark this one taught and the next one now with plan")
+    stage = _stage(cycle, node)
+    if stage in ("paged", "checking"):
+        return "this idea's page is already shown: ask its check card now, a question on what the page taught"
+    if stage == "passed":
+        return ("the student passed this idea's check, so it needs no second page: ask a transfer check (the "
+                "idea in a new situation), or mark it taught and teach the next idea")
+    if words(args.get("notes", "")) > MAX_PAGE_WORDS:
+        return (f"the notes are {words(args['notes'])} words; one page holds at most {MAX_PAGE_WORDS}. Keep the "
+                "one idea, its reason and its equation, and leave the rest for the next idea")
+    steps = (args.get("example") or {}).get("steps") or []
+    if args.get("example") is not None and (not steps or len(steps) > MAX_EXAMPLE_STEPS):
+        return f"an included worked example needs 1 to {MAX_EXAMPLE_STEPS} steps, each with what is done and why"
+    if not str(args.get("notes") or "").strip():
+        return "a lesson page needs a focused explanation in notes before its check"
+    if stage == "repair":
+        mistake = args.get("mistake")
+        if mistake not in MISTAKES:
+            return ("a repair page names the mistake it repairs: set mistake to concept (they cannot explain the "
+                    "idea), procedure (they hold the idea but cannot carry out its steps), slip (a one-off error) "
+                    "or foundation (they lack an idea this one rests on). Read their pick and their thinking")
+        if mistake == "foundation":
+            return None  # not taught again here: the tutor steps back to a prerequisite
+        fits = [a for a in MISTAKES[mistake] if not cycle.get("switch") or a not in cycle["approaches"]]
+        if cycle.get("switch") and args["approach"] in cycle["approaches"]:
+            return ("the student has not got this idea the way you taught it, so teach it a different way. Already "
+                    f"tried: {', '.join(cycle['approaches'])}. Choose another approach"
+                    + (f" for a {mistake} mistake: {', '.join(fits)}" if fits else
+                       ": none that fits this mistake is left, so step back (mistake foundation)"))
+        if args["approach"] not in MISTAKES[mistake]:
+            return (f"a {mistake} mistake is taught again with {', '.join(MISTAKES[mistake])}, not "
+                    f"{args['approach']}: " + ("show what the idea means before any more numbers"
+                                               if mistake == "concept" else "walk through the steps one at a time"))
+    parts = bad_parts(args, ideas[node], stage == "repair", words)
+    if parts:
+        return parts
+    first_here = not any(p.get("node") == node for p in pages)
+    if first_here and any(p.get("node") != node for p in pages) and not str(args.get("bridge") or "").strip():
+        return ("this page opens a new idea, so give it a bridge: two or three sentences on what the last idea "
+                "gave the student, what is still missing for the goal, and how this idea fills it, on the running "
+                "example")
+    return None
+
+
+def bad_check(args: dict, cycle: dict | None, plan: dict | None) -> str | None:
+    """A teacher's question tests a page the student has read. Returns why it is sent back, or None."""
+    node = args.get("node", "")
+    off = _on_map(node, plan)
+    if off:
+        return off
+    idea, status = next((n["idea"], n["status"]) for n in plan["nodes"] if n["id"] == node)
+    stage = _stage(cycle, node)
+    if status == "check":  # a premise the probe left untested: one question measures it, no page teaches it
+        if stage == "passed":
+            return (f"'{idea}' passed its check, so mark it known with plan and teach the ideas that rest on it")
+        if stage == "repair":
+            return (f"the student missed the check on '{idea}', so it is a gap: mark it gap (or now) with plan and "
+                    "teach it with a page")
+        return None
+    if stage is None:
+        return (f"teach '{idea}' with a page first (the teach tool: notes, then a worked example). A question "
+                "comes after the student has read the idea, to test it, never to teach it")
+    if stage == "repair":
+        return ("the student missed the last check on this idea, so teach it again first: a repair page with "
+                "teach, naming the mistake. Then check it on a new example")
+    if stage == "passed" and not args.get("transfer"):
+        return ("this idea's check has passed, so the next question is a transfer check: the idea in a new "
+                "situation (transfer: true). Or mark the idea taught and teach the next one")
+    return None
+
+
+def copied(args: dict, page_text: str) -> bool:
+    """The right choice is written out on the page: the student can copy it without the idea."""
+    answer = _plain(args.get("answer", ""))
+    return len(answer) >= 3 and answer in _plain(page_text)
+
+
+TYPESET = [(re.compile(r"\\[dt]frac"), r"\\frac"),  # \dfrac and \frac typeset the same fraction
+           (re.compile(r"\\(?:text|mathrm|mathbf|operatorname)\{([^}]*)\}"), r"\1"),  # \text{ and } -> and
+           (re.compile(r"\\cap|∩|\\land|&"), "and"), (re.compile(r"\\cdot|\\times|×|\*"), ""),
+           (re.compile(r"\\[,;:! ]|\\left|\\right|\\mid"), lambda m: "|" if m.group() == r"\mid" else ""),
+           (re.compile(r"[{}]"), "")]
+
+
+def _plain(text: str) -> str:
+    """Text as a reader sees it, whatever the typesetting: "$P(A \\cap B) = P(B|A)\\,P(A)$" and
+    "P(A and B) = P(B|A)P(A)" are the same words, so a copy is caught either way."""
+    from gecko.core.cards import norm
+    for pattern, repl in TYPESET:
+        text = pattern.sub(repl, text or "")
+    return norm(text)
+
+
+def sums_only(args: dict) -> bool:
+    """A first check whose choices are all bare numbers tests arithmetic, not the idea. A transfer check may
+    ask for a value: by then the idea has been shown."""
+    choices = args.get("choices") or []
+    return (not args.get("transfer") and bool(choices)
+            and all(NUMBER.match(re.sub(r"[\s$]", "", c)) for c in choices))
 
 
 def _step(node: str, stage: str, cycle: dict | None) -> dict:
-    """The open step, keeping what it has learned about this student (misses, ways tried) while on one idea."""
+    """The idea's cycle, keeping what it has learned about this student (misses, ways tried) while on one idea."""
     keep = cycle if cycle and cycle.get("node") == node else {}
     return {"node": node, "stage": stage, "misses": keep.get("misses", 0),
-            "approaches": list(keep.get("approaches", [])), "switch": keep.get("switch", False)}
+            "approaches": list(keep.get("approaches", [])), "switch": keep.get("switch", False),
+            "foundation": keep.get("foundation", False)}
+
+
+def after_page(cycle: dict | None, args: dict) -> dict:
+    step = _step(args["node"], "paged", cycle)
+    if args.get("approach") in APPROACHES and args["approach"] not in step["approaches"]:
+        step["approaches"].append(args["approach"])
+    step["switch"] = False
+    return step
 
 
 def after_card(cycle: dict | None, args: dict) -> dict:
-    if args["kind"] == "predict":
-        return _step(args["node"], "predicted", cycle)
-    return _step(args["node"], "checking", cycle)  # a transfer check may open a step at this stage
+    return _step(args["node"], "checking", cycle)
 
 
 def after_answer(cycle: dict | None, progress: dict, ev: dict) -> dict | None:
-    """Code moves the step on: a passed check closes it, a miss (or a guess) keeps it open for a repair."""
+    """Code moves the idea on: a passed check asks for a transfer next, a miss (or a guess) for a repair page."""
     if not cycle or cycle["stage"] != "checking" or ev["kind"] not in CHECK_KINDS:
         return cycle
     p = progress.setdefault(cycle["node"], {"passed": 0, "open": False, "last_transfer": False})
     if ev["correct"] is True and not ev.get("guessed"):
         p.update(passed=p["passed"] + 1, open=False, last_transfer=bool(ev["transfer"]))
-        return None
+        step = _step(cycle["node"], "passed", cycle)
+        step["misses"] = 0
+        return step
     if ev["correct"] is False or ev.get("guessed"):
         p["open"] = True
         step = _step(cycle["node"], "repair", cycle)
@@ -201,49 +456,27 @@ def after_answer(cycle: dict | None, progress: dict, ev: dict) -> dict | None:
 
 
 def after_confusion(cycle: dict | None) -> dict | None:
-    """The student says they are lost inside a step: teach it again, a different way."""
+    """The student says they are lost: the idea is taught again, a different way."""
     if not cycle:
         return cycle
-    stage = "repair" if cycle["stage"] == "checking" else cycle["stage"]
-    step = _step(cycle["node"], stage, cycle)
+    step = _step(cycle["node"], "repair", cycle)
     step["switch"] = True
     return step
 
 
 def owes_step_back(cycle: dict | None) -> bool:
-    return bool(cycle) and cycle.get("misses", 0) >= STEP_BACK_AFTER
-
-
-def bad_teaching(args: dict, cycle: dict | None) -> str | None:
-    """Teaching inside an open step names its approach; after a second miss it must be a new one."""
-    if not cycle or cycle["stage"] not in ("predicted", "repair") or owes_step_back(cycle):
-        return None
-    approach = args.get("approach")
-    if approach not in APPROACHES:
-        return ("teaching inside a step names its approach: set approach to one of "
-                f"{', '.join(APPROACHES)}, so a step the student misses can be taught a different way")
-    if cycle.get("switch") and approach in cycle["approaches"]:
-        return ("the student has not got this step the way you taught it, so teach it a different way. Already "
-                f"tried: {', '.join(cycle['approaches'])}. Choose another approach from {', '.join(APPROACHES)}")
-    return None
-
-
-def after_teaching(cycle: dict, args: dict) -> dict:
-    step = _step(cycle["node"], cycle["stage"], cycle)
-    if args.get("approach") in APPROACHES and args["approach"] not in step["approaches"]:
-        step["approaches"].append(args["approach"])
-        step["switch"] = False
-    return step
+    return bool(cycle) and (cycle.get("misses", 0) >= STEP_BACK_AFTER or bool(cycle.get("foundation")))
 
 
 def missing_step_back(args: dict, previous: dict | None, cycle: dict | None) -> str | None:
-    """After a third miss, the map gains a prerequisite of the stuck idea, and teaching starts there."""
+    """After a third miss, or a missing foundation, the map gains a prerequisite of the stuck idea, and
+    teaching starts there."""
     if not owes_step_back(cycle):
         return None
     old = {n["id"] for n in (previous or {}).get("nodes", [])}
     status = {n["id"]: n["status"] for n in args["nodes"]}
     new = {e["from"] for e in args["edges"] if e["to"] == cycle["node"] and e["from"] not in old}
     if not any(status.get(i) == "now" for i in new):
-        return ("the student missed this step three times, so step back: add a new prerequisite idea with an "
-                f"edge into '{cycle['node']}', mark it now, and mark '{cycle['node']}' gap")
+        return ("the student needs a foundation first, so step back: add a new prerequisite idea with an edge "
+                f"into '{cycle['node']}', mark it now, and mark '{cycle['node']}' gap")
     return None

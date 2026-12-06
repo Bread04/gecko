@@ -14,12 +14,19 @@ MAX_STUCK_HINTS = 2  # hints in a row with no line marked right: after these, Ge
 
 
 def visible_text(name: str, args: dict) -> str:
+    if name == "teach":  # a lesson page: every word on it is checked
+        from gecko.evals.protocol import strings
+        return "\n".join(p for p in strings(args) if p)
     parts = [args.get("text", ""), args.get("prompt", ""), args.get("concept", ""), *args.get("choices", []),
-             *(n.get("idea", "") for n in args.get("nodes", []))]
+             *(n.get(k, "") for n in args.get("nodes", []) for k in ("idea", "says", "why")),
+             args.get("story", ""), args.get("example", "")]  # every word of a map is on screen
     return "\n".join(p for p in parts if p)
 
 
 def review(name: str, args: dict, state: SessionState, pack: SubjectPack) -> str | None:
+    if name == "teach" and args.get("visual") and state.parked:
+        return ("BLOCKED: the fixed dice visual includes worked numerical results. In a detour from an open "
+                "problem, teach using a different example in notes so every displayed value can be guarded.")
     if state.mode in PROBLEM_MODES and state.verified is None:
         return ("BLOCKED: commit your own solution with commit_solution before showing the student anything "
                 "about this problem.")

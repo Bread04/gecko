@@ -58,12 +58,79 @@ def bad_card(args: dict, pack) -> str | None:
         return "'answer' must be exactly one of the choices, copied word for word"
     if len(norm(answer)) >= 3 and norm(answer) in norm(args.get("prompt", "")):
         return "the question gives the right choice away: it is written in the prompt"
+    shape = _bad_shape(args.get("prompt", ""), choices)
+    if shape:
+        return shape
     verify = (args.get("verify") or "").strip()
     check = getattr(pack, "check_card", None)
+    maths = getattr(pack, "reads_as_maths", lambda _: False)(right[0])
+    if maths and not verify:  # a wrong private answer would mark a wrong pick right (live run, 2026-12-06)
+        return ("the right choice is maths, so add 'verify': a SymPy expression that computes it, e.g. "
+                "'2*x + 1' or 'diff(sin(3*x), x)'. The checker confirms the answer key before the student sees it")
     if verify and check:
         verdict = check(right[0], [c for c in choices if c is not right[0]], verify)
         if verdict.status == "refuted":
             return f"the checker does not confirm this card ({verdict.why})"
+        if maths and verdict.status != "verified":
+            return (f"the checker could not confirm this card ({verdict.why}). Write 'verify' in SymPy, equal "
+                    "to the right choice")
+    return None
+
+
+def pack_verified(args: dict, pack) -> bool:
+    """The subject checker confirmed this card's right choice (so a second opinion adds nothing)."""
+    verify, check = (args.get("verify") or "").strip(), getattr(pack, "check_card", None)
+    choices = args.get("choices") or []
+    right = next((c for c in choices if norm(c) == norm(args.get("answer", ""))), None)
+    if not (verify and check and right):
+        return False
+    try:
+        return check(right, [c for c in choices if c is not right], verify).status == "verified"
+    except Exception:
+        return False
+
+
+MATHS = re.compile(r"\$+([^$]+)\$+")
+COMMAND = re.compile(r"\\[A-Za-z]+")
+NAME = re.compile(r"(?<![A-Za-z])[A-Z](?![A-Za-z(])")  # a lone capital that is not a function like P(...)
+
+
+SUPERSCRIPT = re.compile(r"\^\{[^}]*\}|\^.")  # A^T, A^{-1}: an exponent is not a new name
+UNNAMED = {"I"}  # the identity matrix needs no introduction
+
+
+def _letters(text: str) -> set:
+    return set(NAME.findall(COMMAND.sub(" ", SUPERSCRIPT.sub(" ", text or "")))) - UNNAMED
+
+
+def _sides(choice: str) -> tuple[str, str] | None:
+    """The left and right side of the last equation in a choice's maths, normalised, or None."""
+    spans = MATHS.findall(choice)
+    if not spans or "=" not in spans[-1]:
+        return None
+    left, _, right = spans[-1].partition("=")
+    return norm(left), norm(right)
+
+
+def _bad_shape(prompt: str, choices: list[str]) -> str | None:
+    """Choices a student could judge without the idea: other letters than the question, an odd-one-out left
+    side, or a right side that repeats its own left side (live card, app-85d58b31)."""
+    named = _letters(prompt)
+    foreign = sorted(set().union(*(_letters(" ".join(MATHS.findall(c))) for c in choices)) - named)
+    if named and foreign:
+        return (f"the choices use {', '.join(foreign)}, which the question never names. Write them in the "
+                f"question's notation ({', '.join(sorted(named))}), so the student applies the idea to this case")
+    sides = [s for s in (_sides(c) for c in choices) if s]
+    if len(sides) >= 3 and len(sides) == len(choices):
+        lefts = [left for left, _ in sides]
+        odd = [left for left in set(lefts) if lefts.count(left) == 1]
+        if len(set(lefts)) == 2 and odd:
+            return ("one choice has a different left side from the others, so it can be ruled out by its shape "
+                    "alone. Give every choice the same left side")
+    for left, right in sides:
+        if len(left) >= 3 and left in right:
+            return ("a choice uses its own left side on its right side, so it is circular and can be ruled out "
+                    "without the idea. Make each wrong choice a real mistake")
     return None
 
 
@@ -97,13 +164,15 @@ def pending(args: dict, role: str) -> dict:
     return {"kind": args["kind"], "prompt": args.get("prompt", ""), "choices": list(args.get("choices") or []),
             "answer": args.get("answer", ""), "model_answer": args.get("model_answer", ""),
             "concept": args.get("concept", ""), "node": args.get("node", ""),
-            "transfer": bool(args.get("transfer")), "role": role}
+            "transfer": bool(args.get("transfer")), "role": role,
+            "checked": args.get("checked", "")}  # the card checker's verdict (one / unclear), if it ran
 
 
 def grade(card: dict, student_text: str) -> dict:
     """One piece of evidence. Wrong answers, "I don't know" and skipped cards are all kept."""
     text = student_text or ""
     ev = {k: card[k] for k in ("kind", "prompt", "choices", "concept", "node", "transfer", "role")}
+    ev["checked"] = card.get("checked", "")  # the card checker's verdict on this card, kept for audits
     ev.update(answer=card["answer"], picked=None, correct=None, confidence=None, thinking="",
               dont_know=False, skipped=False, misconception=False, guessed=False)
     thinking = THINKING.search(text)

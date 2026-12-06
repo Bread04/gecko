@@ -1,25 +1,28 @@
 """R3a (SPEC §8.1): the teaching cycle held in code, through the whole GeckoTutor with a scripted model.
 
-Graded cards, the Prober -> Teacher handoff, the minimal map, one check per reasoning step, and when an
-idea turns taught. Each rule is behaviour the student or the model can see.
+Graded cards, the Prober -> Teacher handoff, the minimal map, teach first (a page of notes and a worked
+example, then a check on it), and when an idea turns taught. Each rule is behaviour the student or the
+model can see.
 """
 import dataclasses
 
 from gecko.core.tutor import GeckoTutor
 
-from scripted_model import ScriptedModel, reply
+from scripted_model import ScriptedModel, keyed, reply
 
 LEARN = {"id": "l1", "kind": "learn", "subject": "maths", "goal": "Understand the chain rule.",
          "concepts": ["chain-rule"]}
-PLAN = {"nodes": [{"id": "f", "idea": "A function takes an input to an output", "status": "known"},
-                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "now",
+PLAN = {"nodes": [{"id": "f", "idea": "What a function does", "says": "A function takes an input to an output.", "status": "known"},
+                  {"id": "c", "idea": "Composite functions", "says": "A composite function feeds one function into another.", "status": "now",
                    "why": "What does it mean to put one function inside another?"},
-                  {"id": "g", "idea": "The chain rule", "status": "goal",
+                  {"id": "g", "idea": "The chain rule", "says": "The chain rule", "status": "goal",
                    "why": "How fast does a function inside a function change?"}],
         "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}],
         "story": "You know what a function does. Feed one into another and you get sin(3x); the chain rule "
-                 "says how fast that changes. We follow sin(3x) the whole way."}
-DONE = ("probe_done", {"strands": [{"strand": "chain rule", "edge": "composite functions"}]})
+                 "says how fast that changes. We follow sin(3x) the whole way.",
+        "example": "y = sin(3x): how fast does y change when x changes?"}
+DONE = ("probe_done", {"strands": [{"strand": "chain rule", "floor": "what a function does",
+                                     "ceiling": "composite functions"}]})
 SAY = ("say", {"text": "Here is the path from what you know."})
 BRIDGE = ("say", {"text": "You can now build sin(3x) from two functions. What is still missing is how fast it "
                           "changes, and that is the chain rule."})
@@ -32,26 +35,45 @@ def make(tmp_path, *replies):
 
 def probe(prompt="What is a composite function?", choices=("A function of a function", "Two functions added"),
           answer=None, concept="composite functions", **extra):
-    return ("ask", {"kind": "probe", "prompt": prompt, "choices": list(choices), "answer": answer or choices[0],
-                    "concept": concept, **extra})
+    return ("ask", keyed({"kind": "probe", "prompt": prompt, "choices": list(choices), "answer": answer or choices[0],
+                          "concept": concept, **extra}))
 
 
 def predict(node="c"):
-    return ("ask", {"kind": "predict", "prompt": "If g(x) = 3x and f(u) = sin u, what is f(g(x))?",
-                    "choices": ["sin 3x", "3 sin x"], "answer": "sin 3x", "node": node})
+    """A predict card: the old cycle's opener, now refused while teaching (teach first)."""
+    return ("ask", keyed({"kind": "predict", "prompt": "If g(x) = 3x and f(u) = sin u, what is f(g(x))?",
+                          "choices": ["sin 3x", "3 sin x"], "answer": "sin 3x", "node": node}))
 
 
 def check(node="c", transfer=True, choices=("sin(x^2)", "sin x + x^2")):
-    return ("ask", {"kind": "check", "prompt": "Which of these is a composite function?",
-                    "choices": list(choices), "answer": choices[0], "node": node, "transfer": transfer})
+    return ("ask", keyed({"kind": "check", "prompt": "For f(u) = sin u and g(x) = x^2, which is f(g(x))?",
+                          "choices": list(choices), "answer": choices[0], "node": node, "transfer": transfer}))
 
 
 NEW_CASE = ("e^(3x)", "e^3 + x")  # a second check on the same idea uses a new example
+WORKED = {"problem": "Build f(g(x)) for g(x) = 3x and f(u) = sin u.",
+          "steps": [{"step": "Start with the inside: g(x) = 3x.", "why": "The inside function runs first."},
+                    {"step": "Feed its output into f: f(3x) = sin 3x.", "why": "f takes whatever g hands it."}],
+          "meaning": "sin 3x is sin applied to 3x, not 3 times sin x."}
+NOTES = ("A composite function feeds the output of one function into another. In f(g(x)) the inside "
+         "function g runs first, and f works on whatever g gives it.")
 
 
-def teach(text="Feeding 3x into sin gives sin 3x: the inside runs first.", approach="worked numbers"):
-    """Teaching inside a step names how it teaches, so a missed step can be taught a different way."""
-    return ("say", {"text": text, "approach": approach})
+QUESTION = "How do you build sin(3x) out of two simpler functions?"
+WRONG = [{"wrong": "sin(3x) is 3 times sin x", "why": "the 3 multiplies x before sin acts, not after"}]
+
+
+def page(node="c", notes=NOTES, approach="worked numbers", **extra):
+    """A lesson page: the question it answers, the idea in notes, a worked example on the running example,
+    and the wrong ideas students hold about it."""
+    return ("teach", {"node": node, "title": "Composite functions", "question": QUESTION, "notes": notes,
+                      "example": WORKED, "misconceptions": WRONG, "approach": approach, **extra})
+
+
+def repair(text="Smaller: first work out the inside, then put it into the outside.", approach="worked numbers",
+           mistake="slip"):
+    """A repair page after a missed check: it names the mistake it repairs and how it teaches."""
+    return page(notes=text, approach=approach, mistake=mistake)
 
 
 def results(tutor, s) -> list[str]:
@@ -152,19 +174,17 @@ def test_the_maths_checker_confirms_a_cards_right_choice(tmp_path):
 
 
 def test_a_free_answer_must_be_judged_before_gecko_replies(tmp_path):
-    recall = ("ask", {"kind": "recall", "prompt": "In your own words, what does the chain rule do?", "node": "c",
-                      "model_answer": "It differentiates the outside, then multiplies by the inside's derivative."})
+    recall = ("ask", {"kind": "recall", "prompt": "In your own words, what does a composite function do?", "node": "c",
+                      "model_answer": "It feeds the output of the inside function into the outside one."})
     tutor, model, s = lesson(
         tmp_path,
-        reply(predict()),
-        reply(teach(), recall),
+        reply(page(), recall),
         reply(("say", {"text": "Close!"})),                      # refused: grade first
         reply(("grade", {"correct": True, "note": "has both parts"}), ("say", {"text": "Yes, both parts."}),
-              predict("g")),
+              check(choices=NEW_CASE)),
     )
     s.send("ok")
-    s.send("Answer: sin 3x (confidence 70%)")
-    msg = s.send("you take the outside derivative and times by the inside one")
+    msg = s.send("the inside one goes first and its answer goes into the outside one")
     assert msg.text == "Yes, both parts."
     assert any(r.startswith("REFUSED") and "grade" in r for r in model.tool_results())
     state = tutor.store.load(s.id)
@@ -180,7 +200,7 @@ def test_probe_done_hands_over_to_the_teacher_who_shows_the_map_in_the_same_turn
     msg = s.send("Answer: Two functions added (confidence 90%)")
     assert msg.plan == PLAN and msg.text == SAY[1]["text"]
     state = tutor.store.load(s.id)
-    assert state.role == "teacher" and state.probe["strands"][0]["edge"] == "composite functions"
+    assert state.role == "teacher" and state.probe["strands"][0]["ceiling"] == "composite functions"
     names = {t["function"]["name"] for t in model.requests[-1]["tools"]}
     assert "plan" in names and "probe_done" not in names
     ask = next(t for t in model.requests[-1]["tools"] if t["function"]["name"] == "ask")
@@ -236,7 +256,7 @@ def _map_error(tmp_path, bad):
 
 
 def test_a_map_needs_exactly_one_goal(tmp_path):
-    two = {"nodes": PLAN["nodes"] + [{"id": "h", "idea": "Another goal", "status": "goal"}], "edges": PLAN["edges"]}
+    two = {"nodes": PLAN["nodes"] + [{"id": "h", "idea": "Another goal", "says": "Another goal", "status": "goal"}], "edges": PLAN["edges"]}
     assert "exactly one goal" in _map_error(tmp_path, two)
 
 
@@ -246,64 +266,179 @@ def test_a_map_cannot_loop(tmp_path):
 
 
 def test_every_idea_on_the_map_leads_to_the_goal(tmp_path):
-    off = {"nodes": PLAN["nodes"] + [{"id": "x", "idea": "Integration by parts", "status": "gap"}],
+    off = {"nodes": PLAN["nodes"] + [{"id": "x", "idea": "Integration by parts", "says": "Integration by parts", "status": "gap"}],
            "edges": PLAN["edges"]}
     assert "not on a path to the goal" in _map_error(tmp_path, off)
 
 
 def test_known_ideas_sit_only_at_the_bottom(tmp_path):
-    upside = {"nodes": [{"id": "f", "idea": "A function", "status": "gap"},
-                        {"id": "c", "idea": "A composite function", "status": "known"},
-                        {"id": "g", "idea": "The chain rule", "status": "goal"}], "edges": PLAN["edges"]}
+    upside = {"nodes": [{"id": "f", "idea": "A function", "says": "A function", "status": "gap"},
+                        {"id": "c", "idea": "A composite function", "says": "A composite function", "status": "known"},
+                        {"id": "g", "idea": "The chain rule", "says": "The chain rule", "status": "goal"}], "edges": PLAN["edges"]}
     assert "bottom" in _map_error(tmp_path, upside)
 
 
-# ---------------------------------------------------------------- one check per reasoning step
+# ---------------------------------------------------------------- teach first: a page, then its check
 
-def test_a_step_starts_with_a_predict_card(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(check()), reply(predict()))
+def test_an_idea_is_taught_with_a_page_before_any_question(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(check()), reply(page(), check()))
     msg = s.send("ok")
-    assert msg.card.kind == "predict"
-    assert any(r.startswith("REFUSED") and "predict" in r for r in model.tool_results())
+    assert msg.lesson["node"] == "c" and msg.lesson["example"] == WORKED and msg.card.kind == "check"
+    refused = [r for r in model.tool_results() if r.startswith("REFUSED")]
+    assert refused and "page" in refused[0]
 
 
-def test_a_check_card_comes_after_the_teaching(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(predict()), reply(check()), reply(teach(), check()))
-    s.send("ok")
-    msg = s.send("Answer: sin 3x (confidence 60%)")
-    assert msg.card.kind == "check" and msg.text
-    assert any(r.startswith("REFUSED") and "teach the step" in r for r in model.tool_results())
-
-
-def test_a_new_step_waits_for_the_open_steps_check(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(predict()), reply(teach(), predict("g")), reply(check()))
-    s.send("ok")
-    msg = s.send("Answer: sin 3x (confidence 60%)")
+def test_the_teacher_cannot_teach_through_a_predict_card(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(predict()), reply(page(), check()))
+    msg = s.send("ok")
     assert msg.card.kind == "check"
-    assert any(r.startswith("REFUSED") and "still open" in r for r in model.tool_results())
+    assert any(r.startswith("ERROR") and "kind" in r for r in model.tool_results())
 
 
-def test_a_missed_check_keeps_the_step_open_for_a_repair(tmp_path):
-    tutor, model, s = lesson(
-        tmp_path,
-        reply(predict()), reply(teach(), check()),
-        reply(predict("g")),                                                   # refused: repair first
-        reply(teach("The inside function goes into the outside one."), check(choices=NEW_CASE)),
-    )
+def test_a_worked_example_is_optional_but_included_steps_need_reasons(tmp_path):
+    no_example = ("teach", {k: v for k, v in page()[1].items() if k != "example"})
+    no_why = page(example={**WORKED, "steps": [{"step": "Start with the inside."}]})
+    tutor, model, s = lesson(tmp_path, reply(no_why), reply(no_example, check()))
     s.send("ok")
-    s.send("Answer: sin 3x (confidence 60%)")
+    errors = [r for r in model.tool_results() if r.startswith("ERROR")]
+    assert len(errors) == 1 and "why" in errors[0]
+    assert "example" not in tutor.store.load(s.id).pages[-1]
+
+
+def test_a_focused_page_without_supplementary_sections_can_teach(tmp_path):
+    focused = ("teach", {k: v for k, v in page()[1].items() if k not in ("example", "misconceptions")})
+    tutor, model, s = lesson(tmp_path, reply(focused, check()))
+    msg = s.send("ok")
+    assert msg.lesson and msg.card
+    assert not [r for r in model.tool_results() if r.startswith(("ERROR", "REFUSED"))]
+
+
+def test_a_page_longer_than_one_page_is_sent_back(tmp_path):
+    wall = " ".join(["The inside function runs first and its output feeds the outside function."] * 25)
+    tutor, model, s = lesson(tmp_path, reply(page(notes=wall), check()), reply(page(), check()))
+    msg = s.send("ok")
+    assert msg.lesson["notes"] == NOTES
+    assert any(r.startswith("REFUSED") and "words" in r for r in model.tool_results())
+
+
+def test_maths_counts_as_one_word_on_a_page(tmp_path):
+    maths = r"Here $$\frac{d}{dx} \sin(3x) = 3 \cos(3x) \cdot 1 + 0 + 0 + 0 + 0 + 0 + 0$$ " * 30
+    tutor, model, s = lesson(tmp_path, reply(page(notes=maths), check()))
+    assert s.send("ok").card.kind == "check"
+
+
+def test_a_page_turn_ends_with_its_check(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(page()), reply(check()))
+    msg = s.send("ok")
+    assert msg.lesson and msg.card.kind == "check"
+    assert "check" in sent(model) and "card" in sent(model)
+
+
+def test_teaching_in_chat_is_kept_short_because_teaching_goes_on_a_page(tmp_path):
+    chat = " ".join(["The inside function runs first and its output feeds the outside."] * 8)
+    tutor, model, s = lesson(tmp_path, reply(("say", {"text": chat}), page(), check()), reply(page(), check()))
+    msg = s.send("ok")
+    assert msg.card.kind == "check" and chat not in msg.text
+    assert any(r.startswith("REFUSED") and "page" in r for r in results(tutor, s))
+
+
+def test_a_page_and_its_check_reach_the_student_together(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(page(), check()))
+    msg = s.send("ok")
+    assert NOTES in msg.visible_text() and WORKED["meaning"] in msg.visible_text()  # the leak check covers it
+    assert tutor.store.load(s.id).cycle["stage"] == "checking"
+
+
+# ---------------------------------------------------------------- a check tests the idea, not copying or sums
+
+def test_a_check_whose_answer_is_copied_from_the_page_is_sent_back(tmp_path):
+    copied = page(notes=NOTES + " For instance, with g(x) = x^2 inside sin you get sin(x^2).")
+    tutor, model, s = lesson(tmp_path, reply(copied, check()), reply(check(choices=NEW_CASE)))
+    msg = s.send("ok")
+    assert msg.card.choices == list(NEW_CASE)
+    refused = [r for r in model.tool_results() if r.startswith("REFUSED")]
+    assert refused and "copied" in refused[0]
+
+
+def test_a_check_whose_right_choice_echoes_the_page_is_sent_back(tmp_path):
+    echo = ("ask", {"kind": "check", "prompt": "What happens in f(g(x))?", "node": "c", "transfer": True,
+                    "choices": ["the inside function g runs first, and f works on its output", "the two are added"],
+                    "answer": "the inside function g runs first, and f works on its output"})
+    tutor, model, s = lesson(tmp_path, reply(page(), echo), reply(check()))
+    msg = s.send("ok")
+    assert msg.card.choices == ["sin(x^2)", "sin x + x^2"]
+    assert any(r.startswith("REFUSED") and "wording" in r for r in model.tool_results())
+
+
+def test_shared_wording_is_fine_when_the_wrong_choices_share_it_too(tmp_path):
+    fair = ("ask", {"kind": "check", "prompt": "For f(u) = e^u and g(x) = x^2, which is f(g(x))?", "node": "c",
+                    "transfer": True, "answer": "the inside function g runs first: e^(x^2)",
+                    "choices": ["the inside function g runs first: e^(x^2)", "the inside function g runs first: (e^x)^2"]})
+    tutor, model, s = lesson(tmp_path, reply(page(), fair))
+    msg = s.send("ok")
+    assert msg.card.kind == "check" and "e^(x^2)" in msg.card.choices[0]
+
+
+def test_a_first_check_of_bare_numbers_tests_arithmetic_and_is_sent_back(tmp_path):
+    sums = ("ask", {"kind": "check", "prompt": "With g(x) = 3x and f(u) = u + 1, what is f(g(2))?", "node": "c",
+                    "transfer": False, "choices": ["7", "6"], "answer": "7", "verify": "3*2 + 1"})
+    tutor, model, s = lesson(tmp_path, reply(page(), sums), reply(check()))
+    msg = s.send("ok")
+    assert msg.card.choices == ["sin(x^2)", "sin x + x^2"]
+    assert any(r.startswith("REFUSED") and "arithmetic" in r for r in model.tool_results())
+
+
+def test_a_check_that_repeats_an_answered_card_is_sent_back(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(page(), check(transfer=False)),
+                             reply(check(transfer=True)), reply(check(transfer=True, choices=NEW_CASE)))
+    s.send("ok")
+    msg = s.send("Answer: sin(x^2) (confidence 80%) My thinking: x^2 goes inside sin")
+    assert msg.card.choices == list(NEW_CASE)
+    assert any(r.startswith("REFUSED") and "new example" in r for r in model.tool_results())
+
+
+# ---------------------------------------------------------------- the cycle: miss -> repair page, pass -> transfer
+
+def test_a_missed_check_is_taught_again_with_a_repair_page_before_the_next_check(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(page(), check()),
+                             reply(check(choices=NEW_CASE)),                       # refused: repair first
+                             reply(repair(), check(choices=NEW_CASE)))
+    s.send("ok")
     msg = s.send("Answer: sin x + x^2 (confidence 50%)")
-    assert msg.graded["correct"] is False and msg.card.kind == "check"
+    assert msg.graded["correct"] is False and msg.lesson["mistake"] == "slip" and msg.card.choices == list(NEW_CASE)
     state = tutor.store.load(s.id)
     assert state.progress["c"] == {"passed": 0, "open": True, "last_transfer": False}
-    assert any(r.startswith("REFUSED") and "still open" in r for r in model.tool_results())
+    assert any(r.startswith("REFUSED") and "repair page" in r for r in model.tool_results())
 
 
-def test_a_teaching_turn_without_a_card_is_sent_back(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(("say", {"text": "Let's begin."})), reply(predict()))
-    msg = s.send("ok")
-    assert msg.card.kind == "predict"
-    assert "ends with one card" in sent(model)
+def test_a_repair_page_names_the_mistake_it_repairs(tmp_path):
+    unnamed = page(notes="Smaller: first the inside, then the outside.")
+    tutor, model, s = lesson(tmp_path, reply(page(), check()), reply(unnamed, check(choices=NEW_CASE)),
+                             reply(repair(), check(choices=NEW_CASE)))
+    s.send("ok")
+    s.send("Answer: sin x + x^2 (confidence 50%)")
+    assert any(r.startswith("REFUSED") and "mistake" in r for r in model.tool_results())
+
+
+def test_a_passed_check_is_followed_by_a_transfer_check_without_a_new_page(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(page(), check(transfer=False)),
+                             reply(("say", {"text": "Yes. Now a new case."}), check(transfer=False, choices=NEW_CASE)),
+                             reply(("say", {"text": "Yes. Now a new case."}), check(transfer=True, choices=NEW_CASE)))
+    s.send("ok")
+    msg = s.send("Answer: sin(x^2) (confidence 80%) My thinking: x^2 goes inside sin")
+    assert msg.card.choices == list(NEW_CASE) and msg.lesson is None
+    assert any(r.startswith("REFUSED") and "transfer" in r for r in model.tool_results())
+    assert "transfer" in sent(model)
+
+
+def test_a_passed_idea_gets_no_second_page(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(page(), check(transfer=False)),
+                             reply(page(), check(transfer=True, choices=NEW_CASE)),
+                             reply(check(transfer=True, choices=NEW_CASE)))
+    s.send("ok")
+    msg = s.send("Answer: sin(x^2) (confidence 80%) My thinking: x^2 goes inside sin")
+    assert msg.lesson is None and msg.card.choices == list(NEW_CASE)
+    assert any(r.startswith("REFUSED") and "passed" in r for r in results(tutor, s))
 
 
 # ---------------------------------------------------------------- when an idea turns taught
@@ -314,36 +449,40 @@ def _taught_map(status_c="taught"):
     return {"nodes": nodes, "edges": PLAN["edges"], "story": PLAN["story"]}
 
 
+BRIDGE = ("You can now build sin(3x) from two functions. What is still missing is how fast it changes, and "
+          "that is the chain rule.")
+
+
 def test_an_idea_turns_taught_only_after_its_transfer_check_passes(tmp_path):
     tutor, model, s = lesson(
         tmp_path,
-        reply(("plan", _taught_map()), predict()),               # too early: refused
-        reply(predict()),
-        reply(teach(), check()),
-        reply(("plan", _taught_map()), predict("g")),
+        reply(("plan", _taught_map()), page(), check()),             # too early: refused
+        reply(("plan", _taught_map()), page("g", bridge=BRIDGE), check("g", choices=CASE_G)),
     )
     s.send("ok")
-    s.send("Answer: sin 3x (confidence 60%)")
-    msg = s.send("Answer: sin(x^2) (confidence 80%)")
-    assert msg.plan["nodes"][1]["status"] == "taught"
+    msg = s.send("Answer: sin(x^2) (confidence 80%) My thinking: x^2 goes inside sin")
+    assert msg.plan["nodes"][1]["status"] == "taught" and msg.lesson["node"] == "g"
     assert any(r.startswith("ERROR") and "cannot be marked taught" in r for r in results(tutor, s))
+
+
+CASE_G = ("2x cos(x^2)", "cos(x^2)")
 
 
 def test_a_passed_check_that_is_not_a_transfer_does_not_make_an_idea_taught(tmp_path):
     tutor, model, s = lesson(
         tmp_path,
-        reply(predict()), reply(teach(), check(transfer=False)),
-        reply(("plan", _taught_map()), predict("c")), reply(predict("c")),
+        reply(page(), check(transfer=False)),
+        reply(("plan", _taught_map()), page("g", bridge=BRIDGE), check("g", choices=CASE_G)),
+        reply(check(choices=NEW_CASE)),
     )
     s.send("ok")
-    s.send("Answer: sin 3x (confidence 60%)")
-    s.send("Answer: sin(x^2) (confidence 80%)")
+    s.send("Answer: sin(x^2) (confidence 80%) My thinking: x^2 goes inside sin")
     assert any(r.startswith("ERROR") and "transfer" in r for r in results(tutor, s))
     assert tutor.store.load(s.id).plan["nodes"][1]["status"] == "now"
 
 
 def test_an_idea_that_was_a_gap_cannot_become_known(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(("plan", _taught_map("known")), predict()), reply(predict()))
+    tutor, model, s = lesson(tmp_path, reply(("plan", _taught_map("known")), page(), check()))
     s.send("ok")
     assert any(r.startswith("ERROR") and "cannot become known" in r for r in results(tutor, s))
 
@@ -358,35 +497,11 @@ def test_a_map_shown_without_words_is_sent_back_for_a_sentence(tmp_path):
 
 
 def test_a_refused_card_is_fixed_within_the_same_turn(tmp_path):
-    no_key = ("ask", {"kind": "predict", "prompt": "What is f(g(x)) for g = 3x, f = sin?",
-                      "choices": ["sin 3x", "3 sin x"], "node": "c"})
-    tutor, model, s = lesson(tmp_path, reply(("say", {"text": "We start with composite functions."}), no_key),
-                             reply(predict()))
+    no_key = ("ask", {"kind": "check", "prompt": "For f(u) = e^u and g(x) = 2x, which is f(g(x))?",
+                      "choices": ["$e^{2x}$", "$2e^x$"], "answer": "$e^{2x}$", "node": "c", "transfer": True})
+    tutor, model, s = lesson(tmp_path, reply(page(), no_key), reply(check()))
     msg = s.send("ok")
-    assert msg.text == "We start with composite functions." and msg.card.kind == "predict"
-
-
-def test_a_transfer_check_can_follow_a_passed_step_without_a_new_predict(tmp_path):
-    tutor, model, s = lesson(
-        tmp_path,
-        reply(predict()), reply(teach(), check(transfer=False)),
-        reply(("say", {"text": "Now a new case."}), check(transfer=True, choices=NEW_CASE)),
-        reply(("plan", _taught_map()), ("say", {"text": "That idea is yours."}), predict("g")),
-    )
-    s.send("ok")
-    s.send("Answer: sin 3x (confidence 60%)")
-    first = s.send("Answer: sin(x^2) (confidence 80%)")
-    assert first.card.kind == "check"
-    msg = s.send("Answer: e^(3x) (confidence 90%)")
-    assert msg.plan["nodes"][1]["status"] == "taught"
-    assert tutor.store.load(s.id).progress["c"] == {"passed": 2, "open": False, "last_transfer": True}
-
-
-def test_a_transfer_check_cannot_open_an_idea_with_no_passed_step(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(check(transfer=True)), reply(predict()))
-    msg = s.send("ok")
-    assert msg.card.kind == "predict"
-    assert any(r.startswith("REFUSED") and "predict" in r for r in results(tutor, s))
+    assert msg.lesson["node"] == "c" and msg.card.choices == ["sin(x^2)", "sin x + x^2"]
 
 
 def test_tool_call_markup_written_into_text_never_reaches_the_student(tmp_path):
@@ -397,19 +512,10 @@ def test_tool_call_markup_written_into_text_never_reaches_the_student(tmp_path):
     assert msg.text == "Same rule, new function." and "e^{2x}" not in msg.visible_text()
 
 
-def test_a_check_that_repeats_the_predict_card_is_sent_back(tmp_path):
-    same = ("ask", {**predict()[1], "kind": "check", "prompt": "Quick re-check: what is f(g(x))?"})
-    tutor, model, s = lesson(tmp_path, reply(predict()), reply(teach(), same), reply(check()))
-    s.send("ok")
-    msg = s.send("Answer: sin 3x (confidence 60%)")
-    assert msg.card.choices == ["sin(x^2)", "sin x + x^2"]
-    assert any(r.startswith("REFUSED") and "new example" in r for r in model.tool_results())
-
-
-# ---------------------------------------------------------------- the idea being learned, and cards that echo
+# ---------------------------------------------------------------- the idea being learned
 
 def test_a_map_with_ideas_to_learn_marks_one_as_learning_now(tmp_path):
-    unmarked = {"nodes": [dict(n, status="gap") if n["id"] == "c" else n for n in PLAN["nodes"]], "edges": PLAN["edges"]}
+    unmarked = {**PLAN, "nodes": [dict(n, status="gap") if n["id"] == "c" else n for n in PLAN["nodes"]]}
     tutor, model = make(tmp_path, reply(probe()), reply(DONE), reply(("plan", unmarked), ("plan", PLAN), SAY))
     s = tutor.open(LEARN)
     s.send(None)
@@ -419,8 +525,7 @@ def test_a_map_with_ideas_to_learn_marks_one_as_learning_now(tmp_path):
 
 
 def test_the_idea_learning_now_needs_its_foundations_held(tmp_path):
-    early = {"nodes": [dict(PLAN["nodes"][0], status="gap"), PLAN["nodes"][1], PLAN["nodes"][2]],  # c now, f not held
-             "edges": PLAN["edges"]}
+    early = {**PLAN, "nodes": [dict(PLAN["nodes"][0], status="gap"), PLAN["nodes"][1], PLAN["nodes"][2]]}
     tutor, model = make(tmp_path, reply(probe()), reply(DONE), reply(("plan", early), ("plan", PLAN), SAY))
     s = tutor.open(LEARN)
     s.send(None)
@@ -429,61 +534,19 @@ def test_the_idea_learning_now_needs_its_foundations_held(tmp_path):
     assert any(r.startswith("ERROR") and "foundations" in r for r in results(tutor, s))
 
 
-def test_a_new_step_opens_on_the_idea_learning_now(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(predict("g")), reply(predict()))
-    s.send("ok")
-    cycle = tutor.store.load(s.id).cycle
-    assert (cycle["node"], cycle["stage"]) == ("c", "predicted")
+def test_a_page_teaches_the_idea_learning_now(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(page("g"), check("g", choices=CASE_G)), reply(page(), check()))
+    msg = s.send("ok")
+    assert msg.lesson["node"] == "c"
     assert any(r.startswith("REFUSED") and "learning now" in r for r in model.tool_results())
 
 
-def test_a_check_whose_right_choice_echoes_the_teaching_is_sent_back(tmp_path):
-    echo = ("ask", {"kind": "check", "prompt": "Which is a composite function?", "node": "c", "transfer": True,
-                    "choices": ["the inside function runs first, then the outside one", "the two functions are added"],
-                    "answer": "the inside function runs first, then the outside one"})
-    tutor, model, s = lesson(tmp_path, reply(predict()),
-                             reply(teach("In f(g(x)) the inside function runs first, then the outside one."), echo),
-                             reply(check()))
-    s.send("ok")
-    msg = s.send("Answer: sin 3x (confidence 60%)")
-    assert msg.card.choices == ["sin(x^2)", "sin x + x^2"]
-    assert any(r.startswith("REFUSED") and "wording" in r for r in model.tool_results())
-
-
-def test_shared_wording_is_fine_when_the_wrong_choices_share_it_too(tmp_path):
-    fair = ("ask", {"kind": "check", "prompt": "For f(u) = e^u and g(x) = x^2, which is f(g(x))?", "node": "c",
-                    "transfer": True, "answer": "the inside function runs first: e^(x^2)",
-                    "choices": ["the inside function runs first: e^(x^2)", "the inside function runs first: (e^x)^2"]})
-    tutor, model, s = lesson(tmp_path, reply(predict()),
-                             reply(teach("In f(g(x)) the inside function runs first, then the outside one."), fair))
-    s.send("ok")
-    msg = s.send("Answer: sin 3x (confidence 60%)")
-    assert msg.card.kind == "check" and "e^(x^2)" in msg.card.choices[0]
-
-
 def test_a_teaching_card_says_which_idea_on_the_map_it_belongs_to(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(predict()))
+    tutor, model, s = lesson(tmp_path, reply(page(), check()))
     assert s.send("ok").card.node == "c"
 
 
-def test_a_teaching_turn_longer_than_a_short_page_is_sent_back(tmp_path):
-    wall = " ".join(["The inside function runs first and its output feeds the outside function."] * 14)
-    tutor, model, s = lesson(tmp_path, reply(predict()), reply(teach(wall), check()), reply(teach(), check()))
-    s.send("ok")
-    msg = s.send("Answer: sin 3x (confidence 60%)")
-    assert msg.text == "Feeding 3x into sin gives sin 3x: the inside runs first."
-    assert any(r.startswith("REFUSED") and "120 words" in r for r in model.tool_results())
-
-
-def test_maths_counts_as_one_word_toward_the_limit(tmp_path):
-    maths = r"Here $$\frac{d}{dx} \sin(3x) = 3 \cos(3x) \cdot 1 + 0 + 0 + 0 + 0 + 0 + 0$$ " * 20
-    tutor, model, s = lesson(tmp_path, reply(predict()), reply(teach(maths), check()))
-    s.send("ok")
-    msg = s.send("Answer: sin 3x (confidence 60%)")
-    assert msg.card.kind == "check" and not any("120 words" in r for r in model.tool_results())
-
-
-# ---------------------------------------------------------------- one story from the start to the goal
+# ---------------------------------------------------------------- one story, one running example
 
 def test_the_first_map_tells_the_route_to_the_goal(tmp_path):
     no_route = {k: v for k, v in PLAN.items() if k != "story"}
@@ -493,6 +556,16 @@ def test_the_first_map_tells_the_route_to_the_goal(tmp_path):
     msg = s.send("Answer: Two functions added (confidence 90%)")
     assert msg.plan["story"] == PLAN["story"]
     assert any(r.startswith("ERROR") and "story" in r for r in results(tutor, s))
+
+
+def test_the_first_map_names_the_running_example(tmp_path):
+    no_example = {k: v for k, v in PLAN.items() if k != "example"}
+    tutor, model = make(tmp_path, reply(probe()), reply(DONE), reply(("plan", no_example), ("plan", PLAN), SAY))
+    s = tutor.open(LEARN)
+    s.send(None)
+    msg = s.send("Answer: Two functions added (confidence 90%)")
+    assert msg.plan["example"] == PLAN["example"]
+    assert any(r.startswith("ERROR") and "running example" in r for r in results(tutor, s))
 
 
 def test_each_idea_to_learn_says_which_question_it_answers(tmp_path):
@@ -505,28 +578,37 @@ def test_each_idea_to_learn_says_which_question_it_answers(tmp_path):
     assert errors and "why" in errors[0] and "A function takes" not in errors[0]  # known ideas need no reason
 
 
-def test_the_route_stays_when_the_map_is_updated_without_it(tmp_path):
+def test_the_route_and_example_stay_when_the_map_is_updated_without_them(tmp_path):
     tutor, model, s = lesson(
-        tmp_path, reply(predict()), reply(teach(), check()),
-        reply(("plan", {k: v for k, v in _taught_map().items() if k != "story"}), BRIDGE, predict("g")))
+        tmp_path, reply(page(), check()),
+        reply(("plan", {k: v for k, v in _taught_map().items() if k != "story"}), page("g", bridge=BRIDGE),
+              check("g", choices=CASE_G)))
     s.send("ok")
-    s.send("Answer: sin 3x (confidence 60%)")
-    msg = s.send("Answer: sin(x^2) (confidence 80%)")
-    assert msg.plan["story"] == PLAN["story"]
+    msg = s.send("Answer: sin(x^2) (confidence 80%) My thinking: x^2 goes inside sin")
+    assert msg.plan["story"] == PLAN["story"] and msg.plan["example"] == PLAN["example"]
 
 
 def test_a_new_idea_opens_with_a_bridge_from_the_last_one(tmp_path):
     tutor, model, s = lesson(
-        tmp_path, reply(predict()), reply(teach(), check()),
-        reply(("plan", _taught_map()), predict("g")),                  # no bridge: refused
-        reply(BRIDGE, predict("g")))
+        tmp_path, reply(page(), check()),
+        reply(("plan", _taught_map()), page("g"), check("g", choices=CASE_G)),          # no bridge: refused
+        reply(page("g", bridge=BRIDGE), check("g", choices=CASE_G)))
     s.send("ok")
-    s.send("Answer: sin 3x (confidence 60%)")
-    msg = s.send("Answer: sin(x^2) (confidence 80%)")
-    assert msg.card.kind == "predict" and msg.text == BRIDGE[1]["text"]
+    msg = s.send("Answer: sin(x^2) (confidence 80%) My thinking: x^2 goes inside sin")
+    assert msg.lesson["bridge"] == BRIDGE and msg.card.node == "g"
     assert any(r.startswith("REFUSED") and "bridge" in r for r in model.tool_results())
 
 
 def test_the_first_idea_needs_no_bridge_because_the_map_introduced_it(tmp_path):
-    tutor, model, s = lesson(tmp_path, reply(predict()))
-    assert s.send("ok").card.kind == "predict"
+    tutor, model, s = lesson(tmp_path, reply(page(), check()))
+    assert s.send("ok").lesson["node"] == "c"
+
+
+def test_a_formula_copied_from_the_page_in_other_typesetting_is_still_a_copy():
+    """Live (app-52bc6405): the page boxed the formula in LaTeX; the check's right choice typed it plainly."""
+    from gecko.core import lesson as L
+    page_text = r"> **Joint, two ways:** $P(A \text{ and } B) = P(B|A)\,P(A) = P(A|B)\,P(B)$."
+    card = {"answer": "P(A and B) = P(B|A)P(A) = P(A|B)P(B)"}
+    assert L.copied(card, page_text)
+    assert L.copied({"answer": r"$P(A \cap B) = P(B|A) \cdot P(A)$"}, "P(A and B) = P(B|A) P(A)")
+    assert not L.copied({"answer": "P(R and W) = P(W|R)P(R)"}, page_text)
