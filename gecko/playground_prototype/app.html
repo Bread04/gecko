@@ -244,6 +244,18 @@
   .pagehead .label { color:var(--accent); }
   .pagehead h2 { margin:6px 0 0; font:600 24px/1.3 var(--g-serif); color:var(--ink); }
   .pagehead .sub { margin:6px 0 0; color:var(--muted); font-size:13.5px; }
+  .pagehead .why { margin:10px 0 0; font:italic 15px/1.5 var(--g-serif); color:var(--soft); }
+  .pagehead .why .label { display:block; font-style:normal; color:var(--faint); margin-bottom:2px; }
+  .links { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+  .links > div { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .links .label { width:72px; flex:none; color:var(--faint); }
+  .links .chip { max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 9px; border:1px solid var(--line2);
+    border-radius:12px; font-size:12px; color:var(--soft); background:#1b1b1b; }
+  .links .chip.known, .links .chip.taught { border-color:#2f4a2f; color:var(--ink); } .links .chip.goal { border-style:dashed; }
+  .links .chip[data-page] { cursor:pointer; } .links .chip[data-page]:hover { border-color:var(--ink); }
+  .links .chip .katex { font-size:1em; }
+  .route { margin:0 0 14px; padding:9px 11px; border:1px solid var(--line); border-radius:6px; background:#1a1a1a; font:12px/1.5 var(--g-sans); color:var(--soft); }
+  .route .label { display:block; color:var(--accent); margin-bottom:3px; }
   .pager { display:flex; justify-content:space-between; gap:10px; margin-top:12px; }
   .pager button { font:11px var(--g-mono); color:var(--muted); padding:2px 0; } .pager button:hover { color:var(--ink); }
   .pager button[disabled] { visibility:hidden; }
@@ -519,7 +531,8 @@ function renderLesson() {
   const {rows} = layers(plan), byId = Object.fromEntries(plan.nodes.map(n => [n.id, n]));
   const have = new Set(pages(current).map(p => p.key)), live = livePage(current), viewing = viewPage || live;
   $("lesson").style.height = "auto";
-  $("lesson").innerHTML = `<div class="mm" id="graphbox"><svg id="graphsvg"></svg>` + rows.map(r => `<div class="row">${r.map(id => {
+  $("lesson").innerHTML = (plan.story ? `<div class="route"><span class="label">The route</span>${math(texify(plan.story, current.subject))}</div>` : "") +
+    `<div class="mm" id="graphbox"><svg id="graphsvg"></svg>` + rows.map(r => `<div class="row">${r.map(id => {
       const n = byId[id], held = ["known", "taught"].includes(n.status);
       const cls = [n.status, have.has(id) ? "has" : "", id === viewing ? "viewing" : ""].join(" ");
       return `<div class="nd ${cls}" data-id="${esc(id)}" title="${esc(n.idea + (n.line ? ` · notes line ${n.line}` : ""))}">${n.skipped ? `<span class="sk">notes skip</span>` : ""}<span class="tx">${held ? `<span class="ck">✓</span> ` : ""}${math(texify(n.idea, current.subject))}</span></div>`;
@@ -749,7 +762,14 @@ function readingDoc(s) {
       <p class="sub">A few quick questions. Your answers draw your lesson map.</p>`;
   else { const n = byId[key], i = order.indexOf(key);
     h = `<div class="pagehead"><span class="label">${i >= 0 ? `Idea ${i + 1} of ${order.length}` : "Idea"}${n ? " · " + (STATUS_LABEL[n.status] || n.status) : ""}</span>
-      <h2>${n ? math(texify(n.idea, s.subject)) : esc(key)}</h2>`; }
+      <h2>${n ? math(texify(n.idea, s.subject)) : esc(key)}</h2>`;
+    if (n && n.why) h += `<p class="why"><span class="label">The question this answers</span>${math(texify(n.why, s.subject))}</p>`;
+    // how this idea links to the others: what it rests on, and what it opens
+    const chip = id => { const m = byId[id], open = pg.some(p => p.key === id);
+      return `<button class="chip ${m.status}" ${open ? `data-page="${esc(id)}"` : "disabled"} title="${esc(m.idea)}">${["known", "taught"].includes(m.status) ? "✓ " : ""}${math(texify(m.idea, s.subject))}</button>`; };
+    const from = plan ? plan.edges.filter(e => e.to === key && byId[e.from]).map(e => e.from) : [];
+    const to = plan ? plan.edges.filter(e => e.from === key && byId[e.to]).map(e => e.to) : [];
+    if (from.length || to.length) h += `<div class="links">${from.length ? `<div><span class="label">Builds on</span>${from.map(chip).join("")}</div>` : ""}${to.length ? `<div><span class="label">Leads to</span>${to.map(chip).join("")}</div>` : ""}</div>`; }
   const prev = pg[at - 1], next = pg[at + 1];
   h += `<div class="pager"><button data-page="${prev ? esc(prev.key) : ""}" ${prev ? "" : "disabled"}>‹ previous page</button>
     <button data-page="${next ? esc(next.key) : ""}" ${next ? "" : "disabled"}>next page ›</button></div></div>`;

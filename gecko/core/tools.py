@@ -75,13 +75,15 @@ CORE_TOOLS: dict[str, Tool] = {"ask:probe": ASK_PROBE, "ask:teach": ASK_TEACH} |
                      "to the goal. Each node is one idea in plain words; status is known (they hold it), gap (to "
                      "teach), now (the one idea being taught; its prerequisites are all known or taught), taught (every step on it passed its checks, the last one a transfer check) or goal. Each edge means 'understand from before to'. When the "
                      "student reads notes, set 'skipped' (true or false) on every idea: true when the notes need it "
-                     "but never write it down, and 'line': the number of the notes line the idea explains. Send the whole map every "
+                     "but never write it down, and 'line': the number of the notes line the idea explains. Every idea still to learn "
+                     "has 'why': the question it answers, which the idea before it leaves open. The first map has a "
+                     "'story': the route from what they hold to the goal, with one running example. Send the whole map every "
                      "time you update it.",
              obj(["nodes", "edges"],
                  nodes={"type": "array", "items": obj(["id", "idea", "status"], id=S, idea=S,
                         status={"type": "string", "enum": ["known", "gap", "now", "taught", "goal"]},
-                        skipped={"type": "boolean"}, line={"type": "integer"})},
-                 edges={"type": "array", "items": obj(["from", "to"], **{"from": S, "to": S})})),
+                        skipped={"type": "boolean"}, line={"type": "integer"}, why=S)},
+                 edges={"type": "array", "items": obj(["from", "to"], **{"from": S, "to": S})}, story=S)),
         Tool("start_detour", "Start the detour you offered, only after the student said yes. Call it on its own: "
                              "Learn mode on that concept takes over at once and speaks next. Pass 'concept' when the student "
                              "asked in their own words to learn it (no card was offered).", obj([], concept=S)),

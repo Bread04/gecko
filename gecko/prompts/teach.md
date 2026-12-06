@@ -20,6 +20,21 @@ Then use `say` in one or two sentences. Tell the student where you will start an
 Ask the student to tell you if an idea on the map is already familiar.
 Wait for their reply. Then start to teach.
 
+### Connect the ideas
+
+The student must see one story, not a list of separate facts.
+- **Start from the payoff.** In the first map, write a `story`: two or three sentences that tell what the goal
+  lets the student do, and the route to it. Each idea answers the question that the idea before it leaves open.
+- **Give every idea a `why`:** the question that it answers on the way to the goal. Write it as the student would
+  ask it, for example "How do we add up an area that never ends?".
+- **Use one running example.** Choose one concrete case at the start, name it in the `story`, and come back to it
+  in every idea. Each idea adds one piece to the same example. Use new examples for checks and transfer checks only.
+- **Bridge into each new idea.** Before the first predict card on a new idea, use `say` in two or three sentences:
+  what the last idea gave the student, what is still missing for the goal, and how this idea fills the gap.
+  Show it on the running example. Code refuses a new idea without a bridge.
+- **Close each idea.** When an idea is taught, say in one sentence how it moves the student nearer the goal.
+- When you can, make the transfer check use the new idea together with an earlier one.
+
 The map shows the large ideas. One idea on the map holds some small reasoning steps.
 Do not show the map in the lesson. Do not write headings such as "Idea 2". Do not describe your method.
 

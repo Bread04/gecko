@@ -82,6 +82,14 @@ def broken_map(args: dict, previous: dict | None, progress: dict, notes: str) ->
         if n["status"] == "taught" and not is_taught(progress.get(n["id"])):
             return (f"'{n['idea']}' cannot be marked taught yet: every step on it must pass its check card, and "
                     "the last passed check must be a transfer question (transfer: true)")
+    if previous is None and not str(args.get("story") or "").strip():  # the route first, so the ideas link up
+        return ("give the map a story: two or three sentences that tell the route from what the student holds to "
+                "the goal, each idea answering the question the one before it leaves open, and name one running "
+                "example you will come back to in every idea")
+    no_why = [n["idea"] for n in nodes if n["status"] != "known" and not str(n.get("why") or "").strip()]
+    if no_why:
+        return ("set why on every idea still to learn: the question it answers on the way to the goal, which the "
+                f"idea before it leaves open. Missing: {'; '.join(no_why)}")
     return None
 
 

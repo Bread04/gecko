@@ -267,6 +267,10 @@ class GeckoTutor:
                 why = lesson.card_out_of_order(args, state.cycle, state.plan, shown, state.progress)
                 if why:
                     return f"REFUSED: {why}."
+                if args["kind"] == "predict" and _needs_bridge(state, args["node"], shown):
+                    return ("REFUSED: this opens a new idea, so it starts with a bridge. First use say in two or three "
+                            "sentences: what the last idea gave the student, what is still missing for the goal, and how "
+                            "this idea fills it, on the running example. Then ask the predict card.")
                 if cards.repeats(args, state.evidence):
                     return ("REFUSED: this check repeats a card the student already answered. A check makes them "
                             "use the step on a new example: change the numbers, the functions or the situation.")
@@ -281,7 +285,9 @@ class GeckoTutor:
                 return blocked
             shown.append((call.name, args))
             if call.name == "plan":
-                state.plan = {"nodes": args["nodes"], "edges": args["edges"]}
+                state.plan = {"nodes": args["nodes"], "edges": args["edges"],
+                              "story": args.get("story") or (state.plan or {}).get("story", "")}
+                args["story"] = state.plan["story"]  # a later map that leaves the route out keeps the first one
             if call.name == "ask" and args["kind"] in cards.CHOICE_KINDS | cards.FREE_KINDS:
                 state.card = cards.pending(args, state.role)  # the right answer stays here, never on screen
                 if state.role == "teacher":
@@ -386,6 +392,13 @@ def _grade(state: SessionState, args: dict) -> str:
     if ev["role"] == "teacher":
         state.cycle = lesson.after_answer(state.cycle, state.progress, ev)
     return f"Recorded: {_mark(ev)}. Now reply to the student."
+
+
+def _needs_bridge(state: SessionState, node: str, shown: list) -> bool:
+    """A new idea after the first one opens by linking back. The first idea was introduced with the map."""
+    teaching = [e for e in state.evidence if e.get("role") == "teacher"]
+    return (bool(teaching) and not any(e.get("node") == node for e in teaching)
+            and not any(name == "say" for name, _ in shown))
 
 
 def _goal_taught(state: SessionState) -> bool:
@@ -612,7 +625,7 @@ def _assemble(shown: list[tuple[str, dict]]) -> TutorMessage:
             msg.card = Card(kind="choice", concept=a["concept"], choices=["Yes, learn it first", "No, keep going"],
                             prompt=f"Want to learn {a['concept']} first, then come back to this problem?")
         elif name == "plan":
-            msg.plan = {"nodes": a["nodes"], "edges": a["edges"]}
+            msg.plan = {"nodes": a["nodes"], "edges": a["edges"], "story": a.get("story", "")}
         elif name == "conclude":
             msg.solved = a["outcome"] in ("solved", "solved_with_hints")
             msg.ended = True

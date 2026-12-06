@@ -759,9 +759,12 @@ def test_a_detour_card_answered_by_its_button_starts_the_detour(tmp_path):
 
 
 PLAN = {"nodes": [{"id": "f", "idea": "A function takes an input to an output", "status": "known"},
-                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "now"},
-                  {"id": "g", "idea": "The chain rule", "status": "goal"}],
-        "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}]}
+                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "now",
+                   "why": "What does it mean to put one function inside another?"},
+                  {"id": "g", "idea": "The chain rule", "status": "goal",
+                   "why": "How fast does a function inside a function change?"}],
+        "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}],
+        "story": "From what a function does, to a function inside a function, to how fast that changes."}
 
 
 def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
@@ -793,7 +796,8 @@ def test_a_lesson_map_whose_edges_point_nowhere_is_sent_back(tmp_path):
 
 
 def test_a_lesson_map_in_a_detour_cannot_carry_the_answer(tmp_path):
-    leaky = {"nodes": [{"id": "a", "idea": "y' = 2x sin(3x) + 3x^2 cos(3x)", "status": "goal"}], "edges": []}
+    leaky = {"nodes": [{"id": "a", "idea": "y' = 2x sin(3x) + 3x^2 cos(3x)", "status": "goal", "why": "Why?"}],
+             "edges": [], "story": "Straight to the derivative."}
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), ("offer_detour", {"concept": "chain-rule"})),
@@ -986,8 +990,11 @@ NOTES = {"id": "n1", "kind": "learn", "subject": "maths",
                   "int u dv = uv - int v du.\nExample: int x e^x dx = x e^x - e^x + C.",
          "focus": "why integrating both sides gives the formula"}
 NOTES_MAP = {"nodes": [{"id": "a", "idea": "the product rule", "status": "known", "skipped": False, "line": 1},
-                       {"id": "b", "idea": "integrating undoes differentiating", "status": "now", "skipped": True, "line": 1},
-                       {"id": "c", "idea": "the integration by parts formula", "status": "goal", "skipped": False, "line": 2}],
+                       {"id": "b", "idea": "integrating undoes differentiating", "status": "now", "skipped": True, "line": 1,
+                        "why": "What happens when you integrate both sides of the product rule?"},
+                       {"id": "c", "idea": "the integration by parts formula", "status": "goal", "skipped": False, "line": 2,
+                        "why": "How does that give the formula in the notes?"}],
+             "story": "From the product rule, integrate both sides, then rearrange into the formula.",
              "edges": [{"from": "a", "to": "c"}, {"from": "b", "to": "c"}]}
 
 

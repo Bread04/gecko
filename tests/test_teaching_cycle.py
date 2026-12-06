@@ -12,11 +12,17 @@ from scripted_model import ScriptedModel, reply
 LEARN = {"id": "l1", "kind": "learn", "subject": "maths", "goal": "Understand the chain rule.",
          "concepts": ["chain-rule"]}
 PLAN = {"nodes": [{"id": "f", "idea": "A function takes an input to an output", "status": "known"},
-                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "now"},
-                  {"id": "g", "idea": "The chain rule", "status": "goal"}],
-        "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}]}
+                  {"id": "c", "idea": "A composite function feeds one function into another", "status": "now",
+                   "why": "What does it mean to put one function inside another?"},
+                  {"id": "g", "idea": "The chain rule", "status": "goal",
+                   "why": "How fast does a function inside a function change?"}],
+        "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}],
+        "story": "You know what a function does. Feed one into another and you get sin(3x); the chain rule "
+                 "says how fast that changes. We follow sin(3x) the whole way."}
 DONE = ("probe_done", {"strands": [{"strand": "chain rule", "edge": "composite functions"}]})
 SAY = ("say", {"text": "Here is the path from what you know."})
+BRIDGE = ("say", {"text": "You can now build sin(3x) from two functions. What is still missing is how fast it "
+                          "changes, and that is the chain rule."})
 
 
 def make(tmp_path, *replies):
@@ -304,7 +310,7 @@ def test_a_teaching_turn_without_a_card_is_sent_back(tmp_path):
 def _taught_map(status_c="taught"):
     nodes = [dict(n) for n in PLAN["nodes"]]
     nodes[1]["status"] = status_c
-    return {"nodes": nodes, "edges": PLAN["edges"]}
+    return {"nodes": nodes, "edges": PLAN["edges"], "story": PLAN["story"]}
 
 
 def test_an_idea_turns_taught_only_after_its_transfer_check_passes(tmp_path):
@@ -473,3 +479,52 @@ def test_maths_counts_as_one_word_toward_the_limit(tmp_path):
     s.send("ok")
     msg = s.send("Answer: sin 3x (confidence 60%)")
     assert msg.card.kind == "check" and not any("120 words" in r for r in model.tool_results())
+
+
+# ---------------------------------------------------------------- one story from the start to the goal
+
+def test_the_first_map_tells_the_route_to_the_goal(tmp_path):
+    no_route = {k: v for k, v in PLAN.items() if k != "story"}
+    tutor, model = make(tmp_path, reply(probe()), reply(DONE), reply(("plan", no_route), ("plan", PLAN), SAY))
+    s = tutor.open(LEARN)
+    s.send(None)
+    msg = s.send("Answer: Two functions added (confidence 90%)")
+    assert msg.plan["story"] == PLAN["story"]
+    assert any(r.startswith("ERROR") and "story" in r for r in results(tutor, s))
+
+
+def test_each_idea_to_learn_says_which_question_it_answers(tmp_path):
+    no_why = {**PLAN, "nodes": [{k: v for k, v in n.items() if k != "why"} for n in PLAN["nodes"]]}
+    tutor, model = make(tmp_path, reply(probe()), reply(DONE), reply(("plan", no_why), ("plan", PLAN), SAY))
+    s = tutor.open(LEARN)
+    s.send(None)
+    s.send("Answer: Two functions added (confidence 90%)")
+    errors = [r for r in results(tutor, s) if r.startswith("ERROR")]
+    assert errors and "why" in errors[0] and "A function takes" not in errors[0]  # known ideas need no reason
+
+
+def test_the_route_stays_when_the_map_is_updated_without_it(tmp_path):
+    tutor, model, s = lesson(
+        tmp_path, reply(predict()), reply(teach(), check()),
+        reply(("plan", {k: v for k, v in _taught_map().items() if k != "story"}), BRIDGE, predict("g")))
+    s.send("ok")
+    s.send("Answer: sin 3x (confidence 60%)")
+    msg = s.send("Answer: sin(x^2) (confidence 80%)")
+    assert msg.plan["story"] == PLAN["story"]
+
+
+def test_a_new_idea_opens_with_a_bridge_from_the_last_one(tmp_path):
+    tutor, model, s = lesson(
+        tmp_path, reply(predict()), reply(teach(), check()),
+        reply(("plan", _taught_map()), predict("g")),                  # no bridge: refused
+        reply(BRIDGE, predict("g")))
+    s.send("ok")
+    s.send("Answer: sin 3x (confidence 60%)")
+    msg = s.send("Answer: sin(x^2) (confidence 80%)")
+    assert msg.card.kind == "predict" and msg.text == BRIDGE[1]["text"]
+    assert any(r.startswith("REFUSED") and "bridge" in r for r in model.tool_results())
+
+
+def test_the_first_idea_needs_no_bridge_because_the_map_introduced_it(tmp_path):
+    tutor, model, s = lesson(tmp_path, reply(predict()))
+    assert s.send("ok").card.kind == "predict"
