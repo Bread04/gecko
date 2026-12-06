@@ -49,8 +49,9 @@ def check(node="c", transfer=True, choices=("sin(x^2)", "sin x + x^2")):
 NEW_CASE = ("e^(3x)", "e^3 + x")  # a second check on the same idea uses a new example
 
 
-def teach(text="Feeding 3x into sin gives sin 3x: the inside runs first."):
-    return ("say", {"text": text})
+def teach(text="Feeding 3x into sin gives sin 3x: the inside runs first.", approach="worked numbers"):
+    """Teaching inside a step names how it teaches, so a missed step can be taught a different way."""
+    return ("say", {"text": text, "approach": approach})
 
 
 def results(tutor, s) -> list[str]:
@@ -431,7 +432,8 @@ def test_the_idea_learning_now_needs_its_foundations_held(tmp_path):
 def test_a_new_step_opens_on_the_idea_learning_now(tmp_path):
     tutor, model, s = lesson(tmp_path, reply(predict("g")), reply(predict()))
     s.send("ok")
-    assert tutor.store.load(s.id).cycle == {"node": "c", "stage": "predicted"}
+    cycle = tutor.store.load(s.id).cycle
+    assert (cycle["node"], cycle["stage"]) == ("c", "predicted")
     assert any(r.startswith("REFUSED") and "learning now" in r for r in model.tool_results())
 
 

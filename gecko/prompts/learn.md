@@ -16,6 +16,7 @@ Do not teach yet. In this stage, you only measure.
 - Answers arrive as `Answer: … (confidence N%) My thinking: …`.
 - The reasoning is more important than the choice.
 - A correct choice with wrong reasoning does not show the idea.
+- A correct choice whose thinking says the student guessed does not show the idea. Code notes it as not shown.
 - A wrong choice with high confidence shows a misconception. Record it.
 - Test only ideas on the path to the goal. These are the ideas that the goal needs, and their own needs.
 - Do not test ideas that are not on the path.

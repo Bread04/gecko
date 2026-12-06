@@ -19,6 +19,7 @@ class SessionState:
     protected: list[str] = field(default_factory=list)  # corrected forms the guard must never reveal
     history: list[dict] = field(default_factory=list)  # model-format messages
     hint_rung: int | None = None  # highest rung given so far
+    stuck_hints: int = 0  # guide: turns with a hint since a line was last marked right (two is the most)
     student_model: dict = field(default_factory=dict)
     detour: dict | None = None  # {"concept", "offered_at": number of student lines when offered}
     parked: dict | None = None  # the problem's mode and role, kept while a detour runs

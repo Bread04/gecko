@@ -9,6 +9,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from gecko.core.lesson import APPROACHES
+
 STUDENT_FACING = {"say", "ask", "hint", "mark", "conclude", "offer_detour", "plan"}
 CARD_PRIVATE = ("answer", "model_answer", "verify")  # kept by Gecko, never shown to the student
 
@@ -56,7 +58,9 @@ ASK = _ask("Put a question card to the student. Probe, predict and check cards a
 CORE_TOOLS: dict[str, Tool] = {"ask:probe": ASK_PROBE, "ask:teach": ASK_TEACH} | {
     t.name: t
     for t in [
-        Tool("say", "Show a message to the student. The only way plain words reach them.", obj(["text"], text=S)),
+        Tool("say", "Show a message to the student. The only way plain words reach them. While teaching a step, "
+                    "set 'approach': how this teaching shows the step.",
+             obj(["text"], text=S, approach={"type": "string", "enum": APPROACHES})),
         ASK,
         Tool("hint", "Give a hint at one rung of the ladder: 0 point attention, 1 name pattern, 2 narrow the "
                      "family, 3 name the idea, 4 outline the move. Never more than one rung above the last hint.",

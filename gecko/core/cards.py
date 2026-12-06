@@ -22,6 +22,9 @@ DONT_KNOW = re.compile(r"^\s*(answer:\s*)?i\s+don'?t\s+know\b", re.IGNORECASE)
 ANSWER = re.compile(r"^\s*answer:\s*(?P<pick>.*?)\s*(?:\(confidence\s+(?P<conf>\d{1,3})\s*%\))?\s*"
                     r"(?:my thinking:\s*(?P<thinking>.*))?\s*$", re.IGNORECASE | re.DOTALL)
 THINKING = re.compile(r"my thinking:\s*(?P<thinking>.*)$", re.IGNORECASE | re.DOTALL)
+# Thinking that says the pick was not reasoned: a right choice found this way shows nothing (loophole 1)
+GUESSED = re.compile(r"\bguess|\brandom|\bno (idea|clue)\b|\bidk\b|\b(don'?t|do not|didn'?t) (really )?"
+                     r"(understand|get|know)\b|\bconfus|\bno sense\b", re.IGNORECASE)
 CONFIDENCE = re.compile(r"\(confidence\s+(\d{1,3})\s*%\)", re.IGNORECASE)
 
 
@@ -102,7 +105,7 @@ def grade(card: dict, student_text: str) -> dict:
     text = student_text or ""
     ev = {k: card[k] for k in ("kind", "prompt", "choices", "concept", "node", "transfer", "role")}
     ev.update(answer=card["answer"], picked=None, correct=None, confidence=None, thinking="",
-              dont_know=False, skipped=False, misconception=False)
+              dont_know=False, skipped=False, misconception=False, guessed=False)
     thinking = THINKING.search(text)
     ev["thinking"] = thinking.group("thinking").strip() if thinking else ""
     conf = CONFIDENCE.search(text)
@@ -121,6 +124,7 @@ def grade(card: dict, student_text: str) -> dict:
         return ev
     ev["picked"] = match
     ev["correct"] = norm(match) == norm(card["answer"])
+    ev["guessed"] = ev["correct"] and bool(GUESSED.search(ev["thinking"]))
     ev["misconception"] = (not ev["correct"] and ev["confidence"] is not None
                            and ev["confidence"] >= MISCONCEPTION_CONFIDENCE)
     return ev
@@ -136,6 +140,9 @@ def note(ev: dict) -> str:
     if ev["skipped"]:
         return (f"(Gecko's own note: they did not pick a choice on the {ev['kind']} card. Count it as not "
                 "answered: reply to what they wrote, then ask again if you still need to know.)")
+    if ev["guessed"]:
+        return (f"(Gecko's own note, marked by code: the right choice on the {ev['kind']} card, but their thinking "
+                f"says they guessed: \"{ev['thinking']}\". Count the idea as not shown, the same as a miss.)")
     mark = "✓ right" if ev["correct"] else f"✗ wrong (the right choice was \"{ev['answer']}\")"
     conf = f", confidence {ev['confidence']}%" if ev["confidence"] is not None else ", no confidence given"
     extra = " A sure wrong answer: treat it as a misconception and name it." if ev["misconception"] else ""

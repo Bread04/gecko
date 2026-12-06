@@ -105,12 +105,12 @@ def test_hints_climb_one_rung_at_a_time_across_turns(tmp_path):
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION)), reply(hint(2)), reply(hint(0)),  # turn 1: jump refused, H0 ok
-        reply(hint(1)),                                                          # turn 2: H1 ok
+        reply(("mark", {"line": 1, "status": "ok"}), hint(1)),                  # turn 2: a right line, H1 ok
         reply(hint(3)), reply(hint(2)),                                          # turn 3: H3 refused, H2 ok
     )
     s = tutor.open(GUIDE)
     assert s.send(None).hint_rung == 0
-    assert s.send("I'm stuck.").hint_rung == 1
+    assert s.send("u = x^2, v = sin(3x)").hint_rung == 1
     assert s.send("Still stuck.").hint_rung == 2
     blocks = [r for r in model.tool_results() if r.startswith("BLOCKED")]
     assert len(blocks) == 2 and all("one rung" in b for b in blocks)
@@ -127,7 +127,9 @@ def test_an_unverified_problem_gets_questions_and_low_hints_but_no_marks(tmp_pat
         reply(("commit_solution", NO_CHECK)),
         reply(("mark", {"line": 1, "status": "error"})),
         reply(("say", {"text": "I can't verify this one, so let's reason it through together."})),
-        reply(hint(0)), reply(hint(1)), reply(hint(2)), reply(hint(1, "Count the oxygens on each side.")),
+        reply(hint(0)), reply(hint(1)), reply(hint(2)),  # H2 is past an unverified problem's last rung
+        reply(hint(1, "Count the oxygens.")),            # and two hints have not moved them: no third
+        reply(("say", {"text": "Count the oxygens on each side."})),
     )
     s = tutor.open(UNVERIFIED)
     first = s.send(None)
@@ -138,6 +140,7 @@ def test_an_unverified_problem_gets_questions_and_low_hints_but_no_marks(tmp_pat
     results = model.tool_results()
     assert any("unverified" in r.lower() and "mark" in r.lower() for r in results)
     assert any("unverified" in r.lower() and "rung" in r.lower() for r in results)
+    assert any("two hints" in r for r in results)
 
 
 def test_maths_named_any_everyday_way_still_gets_the_checker(tmp_path):
@@ -735,12 +738,13 @@ def test_hints_that_keep_climbing_make_gecko_check_the_foundations(tmp_path):
     tutor, model = make(
         tmp_path,
         reply(("commit_solution", SOLUTION), ("say", {"text": "What do you see?"})),
-        reply(hint(0)), reply(hint(1)), reply(hint(2)), reply(("say", {"text": "Let's step back."})),
+        reply(hint(0)), reply(hint(1)), reply(("mark", {"line": 3, "status": "ok"}), ("say", {"text": "Yes."}), hint(2)),
+        reply(("say", {"text": "Let's step back."})),
     )
     s = tutor.open(GUIDE)
     s.send(None)
-    for _ in range(3):
-        s.send("I'm stuck, can I have a hint?")
+    for text in ("I'm stuck, can I have a hint?", "Still stuck, a hint?", "u = x^2, v = sin(3x)"):
+        s.send(text)
         assert "foundation" not in _sent(model).lower()
     s.send("Still stuck, another hint please.")
     assert "foundation" in _sent(model).lower()

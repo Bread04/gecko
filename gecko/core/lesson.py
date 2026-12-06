@@ -5,6 +5,14 @@
     card_out_of_order(args, cycle, plan, shown) -> str | None    why a teacher card breaks the cycle
     after_card(cycle, args)                     -> dict           the cycle once the card is shown
     after_answer(cycle, progress, ev)           -> dict | None    the cycle once code has marked the answer
+    after_confusion(cycle)                      -> dict | None    the cycle once the student says they are lost
+    bad_teaching(args, cycle)                   -> str | None     why a teaching say is sent back (its approach)
+    owes_step_back(cycle)                       -> bool           a third miss: a prerequisite must join the map
+    missing_step_back(args, previous, cycle)    -> str | None     why a map does not step back far enough
+
+Decision rules (hardened design): a first miss is repaired with a smaller step; a second miss, or a student
+who says they don't understand, needs a different way of teaching; a third miss steps back to a prerequisite.
+A right pick that the student says was a guess counts as a miss, never as a pass.
 
 A map idea holds several reasoning steps. Each step runs predict -> teach -> check. An idea turns
 `taught` only when every step on it has passed its check and the last passed check was a transfer
@@ -157,21 +165,85 @@ def card_out_of_order(args: dict, cycle: dict | None, plan: dict | None, shown: 
     return f"while teaching, ask predict or check cards (or recall / explain), not {args['kind']}"
 
 
+APPROACHES = ["worked numbers", "algebra", "picture", "contrast", "analogy", "plain words"]
+SWITCH_AFTER = 2  # misses on one step before it must be taught a different way
+STEP_BACK_AFTER = 3  # misses on one step before a prerequisite joins the map
+
+
+def _step(node: str, stage: str, cycle: dict | None) -> dict:
+    """The open step, keeping what it has learned about this student (misses, ways tried) while on one idea."""
+    keep = cycle if cycle and cycle.get("node") == node else {}
+    return {"node": node, "stage": stage, "misses": keep.get("misses", 0),
+            "approaches": list(keep.get("approaches", [])), "switch": keep.get("switch", False)}
+
+
 def after_card(cycle: dict | None, args: dict) -> dict:
     if args["kind"] == "predict":
-        return {"node": args["node"], "stage": "predicted"}
-    return {"node": args["node"], "stage": "checking"}  # a transfer check may open a step at this stage
+        return _step(args["node"], "predicted", cycle)
+    return _step(args["node"], "checking", cycle)  # a transfer check may open a step at this stage
 
 
 def after_answer(cycle: dict | None, progress: dict, ev: dict) -> dict | None:
-    """Code moves the step on: a passed check closes it, a miss keeps it open for a repair."""
+    """Code moves the step on: a passed check closes it, a miss (or a guess) keeps it open for a repair."""
     if not cycle or cycle["stage"] != "checking" or ev["kind"] not in CHECK_KINDS:
         return cycle
     p = progress.setdefault(cycle["node"], {"passed": 0, "open": False, "last_transfer": False})
-    if ev["correct"] is True:
+    if ev["correct"] is True and not ev.get("guessed"):
         p.update(passed=p["passed"] + 1, open=False, last_transfer=bool(ev["transfer"]))
         return None
-    if ev["correct"] is False:
+    if ev["correct"] is False or ev.get("guessed"):
         p["open"] = True
-        return {"node": cycle["node"], "stage": "repair"}
+        step = _step(cycle["node"], "repair", cycle)
+        step["misses"] += 1
+        step["switch"] = step["switch"] or step["misses"] >= SWITCH_AFTER
+        return step
     return cycle  # a free answer not judged yet: the grade tool moves it on
+
+
+def after_confusion(cycle: dict | None) -> dict | None:
+    """The student says they are lost inside a step: teach it again, a different way."""
+    if not cycle:
+        return cycle
+    stage = "repair" if cycle["stage"] == "checking" else cycle["stage"]
+    step = _step(cycle["node"], stage, cycle)
+    step["switch"] = True
+    return step
+
+
+def owes_step_back(cycle: dict | None) -> bool:
+    return bool(cycle) and cycle.get("misses", 0) >= STEP_BACK_AFTER
+
+
+def bad_teaching(args: dict, cycle: dict | None) -> str | None:
+    """Teaching inside an open step names its approach; after a second miss it must be a new one."""
+    if not cycle or cycle["stage"] not in ("predicted", "repair") or owes_step_back(cycle):
+        return None
+    approach = args.get("approach")
+    if approach not in APPROACHES:
+        return ("teaching inside a step names its approach: set approach to one of "
+                f"{', '.join(APPROACHES)}, so a step the student misses can be taught a different way")
+    if cycle.get("switch") and approach in cycle["approaches"]:
+        return ("the student has not got this step the way you taught it, so teach it a different way. Already "
+                f"tried: {', '.join(cycle['approaches'])}. Choose another approach from {', '.join(APPROACHES)}")
+    return None
+
+
+def after_teaching(cycle: dict, args: dict) -> dict:
+    step = _step(cycle["node"], cycle["stage"], cycle)
+    if args.get("approach") in APPROACHES and args["approach"] not in step["approaches"]:
+        step["approaches"].append(args["approach"])
+        step["switch"] = False
+    return step
+
+
+def missing_step_back(args: dict, previous: dict | None, cycle: dict | None) -> str | None:
+    """After a third miss, the map gains a prerequisite of the stuck idea, and teaching starts there."""
+    if not owes_step_back(cycle):
+        return None
+    old = {n["id"] for n in (previous or {}).get("nodes", [])}
+    status = {n["id"]: n["status"] for n in args["nodes"]}
+    new = {e["from"] for e in args["edges"] if e["to"] == cycle["node"] and e["from"] not in old}
+    if not any(status.get(i) == "now" for i in new):
+        return ("the student missed this step three times, so step back: add a new prerequisite idea with an "
+                f"edge into '{cycle['node']}', mark it now, and mark '{cycle['node']}' gap")
+    return None

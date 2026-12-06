@@ -54,6 +54,8 @@ Teach one reasoning step at a time. Each step has three parts, in this order:
      for example `> **Unbiased:** the expectation equals the quantity we want.` Use at most one box per step.
    - One small example with real numbers that shows the step work.
    Do not write headings. Do not repeat the card that follows.
+   Set `approach` on this `say`: how it shows the step (`worked numbers`, `algebra`, `picture`, `contrast`,
+   `analogy` or `plain words`).
 3. **Check.** Use `ask` with a `check` card on the same `node`.
    Make the student use the step on a new example. Do not ask them to repeat your words.
    You can also use a `recall` or `explain` card. The student answers in their own words.
@@ -77,6 +79,13 @@ Cards:
   A transfer check needs no predict card and no new teaching.
 - After a ✗, repair the step immediately. Teach the specific wrong idea that their choice shows.
   Use a smaller step. Then ask a new check card on the same idea.
+- After a second ✗ on the same step, or when the student says they don't understand, teach it a different way.
+  Use an `approach` that you have not used on this step. Code sends back the same approach.
+- After a third ✗ on the same step, do not teach it again. Step back: call `plan` with a new idea that the step
+  needs, marked `now`, with an edge into the stuck idea. Mark the stuck idea `gap`. Bridge to the new idea and
+  ask a predict card on it. Code sends back any other card.
+- A right choice is not evidence when the thinking of the student says they guessed or do not understand.
+  Code counts it as a miss. Treat it as a ✗.
 - A wrong answer with high confidence is a misconception. Name the wrong idea and show where it fails.
 - A correct answer with weak reasoning needs one more check before you continue.
 - **Do not build on a step that the student has not shown.**

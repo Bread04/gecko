@@ -61,6 +61,12 @@ NEED_FOUNDATION = ("(Gecko's own note, not from the student: {why}. They may be 
                    "step. If it is only the wording, explain what the hint or the question means: that is free and "
                    "never a leak. If the idea underneath is new to them, stop climbing the hint ladder: offer a "
                    "detour with offer_detour, naming the one concept they lack.)")
+# A student lost inside a Learn step (not a card pick): the step is taught again, a different way
+LOST = re.compile(r"\b(don'?t|do not|didn'?t|can'?t|still don'?t) (really )?(understand|get|follow)\b|\bconfus"
+                  r"|\blost\b|\bno sense\b|\bno idea\b", re.IGNORECASE)
+STEP_BACK = ("REFUSED: the student has missed this step three times, so step back instead of teaching it again. "
+             "Call plan with a new prerequisite idea that leads into this one, marked now (this one goes back to "
+             "gap). Then bridge to it with say and ask a predict card on it.")
 MAX_STEPS = 8
 MAX_BLOCKS = 3  # guard blocks per turn before the fallback line is sent instead
 MAX_WARMUP = 3  # warm-up probes before a guided problem: a quick check, not a test
@@ -133,9 +139,15 @@ class GeckoTutor:
             state.awaiting_grade = graded["kind"] in cards.FREE_KINDS and not graded["dont_know"]
             if graded["role"] == "teacher":
                 state.cycle = lesson.after_answer(state.cycle, state.progress, graded)
+        lost = (state.role == "teacher" and state.cycle and student_text is not None
+                and (not graded or graded["skipped"]) and LOST.search(student_text))
+        if lost:
+            state.cycle = lesson.after_confusion(state.cycle)
         incoming = _incoming(state, student_text)
         if graded:
             incoming += "\n\n" + cards.note(graded)
+        if state.role == "teacher" and (graded or lost):
+            incoming += _step_note(state, bool(lost))
         why = _missing_foundation(state, student_text)
         if why:
             incoming += "\n\n" + NEED_FOUNDATION.format(why=why)
@@ -211,6 +223,8 @@ class GeckoTutor:
                     continue
                 break  # something was shown and nothing was blocked: the turn is done
 
+        if any(name == "hint" for name, _ in shown):
+            state.stuck_hints += 1
         rungs = [a["rung"] for name, a in shown if name == "hint"]
         if rungs:  # raised once per turn, so every hint this turn is judged against the level it started at
             state.hint_rung = max(rungs + ([] if state.hint_rung is None else [state.hint_rung]))
@@ -254,9 +268,16 @@ class GeckoTutor:
         if state.awaiting_grade and call.name in STUDENT_FACING:
             return GRADE_FIRST.format(kind=state.evidence[-1]["kind"])
         if call.name == "plan":
-            broken = lesson.broken_map(args, state.plan, state.progress, state.view.get("notes") or "")
+            broken = (lesson.broken_map(args, state.plan, state.progress, state.view.get("notes") or "")
+                      or lesson.missing_step_back(args, state.plan, state.cycle))
             if broken:
                 return f"ERROR: {broken}. Fix the map and call plan again."
+        if call.name == "say" and state.role == "teacher":
+            if lesson.owes_step_back(state.cycle) and args.get("approach"):
+                return STEP_BACK
+            bad = lesson.bad_teaching(args, state.cycle)
+            if bad:
+                return f"REFUSED: {bad}."
         if call.name == "ask":
             bad = cards.bad_card(args, pack)
             if bad:
@@ -264,6 +285,8 @@ class GeckoTutor:
             if any(name == "ask" for name, _ in shown):
                 return ONE_CARD
             if state.role == "teacher":
+                if lesson.owes_step_back(state.cycle):
+                    return STEP_BACK
                 why = lesson.card_out_of_order(args, state.cycle, state.plan, shown, state.progress)
                 if why:
                     return f"REFUSED: {why}."
@@ -288,10 +311,16 @@ class GeckoTutor:
                 state.plan = {"nodes": args["nodes"], "edges": args["edges"],
                               "story": args.get("story") or (state.plan or {}).get("story", "")}
                 args["story"] = state.plan["story"]  # a later map that leaves the route out keeps the first one
+                if lesson.owes_step_back(state.cycle):
+                    state.cycle = None  # the stuck step waits, still open, until its prerequisite is taught
+            if call.name == "say" and state.role == "teacher" and state.cycle:
+                state.cycle = lesson.after_teaching(state.cycle, args)
             if call.name == "ask" and args["kind"] in cards.CHOICE_KINDS | cards.FREE_KINDS:
                 state.card = cards.pending(args, state.role)  # the right answer stays here, never on screen
                 if state.role == "teacher":
                     state.cycle = lesson.after_card(state.cycle, args)
+            if call.name == "mark" and args["status"] == "ok":
+                state.stuck_hints = 0  # a line marked right: the hints moved them
             if call.name == "mark" and args.get("correction"):
                 state.protected.append(args["correction"])  # private; the guard protects it from now on
             if call.name == "offer_detour":
@@ -394,6 +423,22 @@ def _grade(state: SessionState, args: dict) -> str:
     return f"Recorded: {_mark(ev)}. Now reply to the student."
 
 
+def _step_note(state: SessionState, lost: bool) -> str:
+    """What the Teacher reads about the open step once code has moved it: which decision rule now applies."""
+    cycle = state.cycle
+    if not cycle:
+        return ""
+    if lesson.owes_step_back(cycle):
+        return ("\n\n(Gecko's own note: a third miss on this step. Do not teach it again: step back with plan, "
+                "adding the prerequisite it rests on, marked now.)")
+    if cycle.get("switch"):
+        why = "the student says they don't understand" if lost else "a second miss on this step"
+        tried = ", ".join(cycle.get("approaches") or []) or "none named yet"
+        return (f"\n\n(Gecko's own note: {why}. Teach it a different way: set approach on say to one you have "
+                f"not tried here (tried: {tried}).)")
+    return ""
+
+
 def _needs_bridge(state: SessionState, node: str, shown: list) -> bool:
     """A new idea after the first one opens by linking back. The first idea was introduced with the map."""
     teaching = [e for e in state.evidence if e.get("role") == "teacher"]
@@ -440,6 +485,7 @@ def _missing_foundation(state: SessionState, student_text: str | None) -> str | 
 
 
 def _end_detour(state: SessionState) -> str:
+    state.stuck_hints = 0
     if not state.parked:
         return "REFUSED: no detour is running."
     state.mode, state.role = state.parked["mode"], state.parked["role"]

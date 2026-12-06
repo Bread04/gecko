@@ -10,6 +10,7 @@ from gecko.core.session import SessionState
 from gecko.packs.base import VERIFIED, Solution, SubjectPack, protected_answer
 
 PROBLEM_MODES = {"guide", "check", "conversation"}
+MAX_STUCK_HINTS = 2  # hints in a row with no line marked right: after these, Gecko teaches instead
 
 
 def visible_text(name: str, args: dict) -> str:
@@ -31,6 +32,10 @@ def review(name: str, args: dict, state: SessionState, pack: SubjectPack) -> str
         if state.verified is False and args["rung"] > 1:
             return ("BLOCKED: this is an unverified problem, so hints stop at rung 1. Ask a question instead, or "
                     "tell the student what you cannot check.")
+        if state.role == "guide" and state.stuck_hints >= MAX_STUCK_HINTS:
+            return ("BLOCKED: two hints have not moved the student, so a third will not either. Stop the hint "
+                    "ladder: explain the idea behind this step directly with say (the idea, never the result), or "
+                    "offer a detour with offer_detour if the idea is new to them.")
 
     if name == "mark" and state.verified is False and args["status"] in ("ok", "error", "carried"):
         return ("BLOCKED: this is an unverified problem, so you may not mark work right or wrong. Use 'unsure', "
