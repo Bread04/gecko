@@ -20,7 +20,11 @@ PLAN = {"nodes": [{"id": "f", "idea": "What a function does", "says": "A functio
         "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}],
         "story": "You know what a function does. Feed one into another and you get sin(3x); the chain rule "
                  "says how fast that changes. We follow sin(3x) the whole way.",
-        "example": "y = sin(3x): how fast does y change when x changes?"}
+        "example": "y = sin(3x): how fast does y change when x changes?",
+        "track": [{"id": "build", "asks": "How is sin(3x) built from two simpler functions?"},
+                  {"id": "rate", "asks": "How fast does sin(3x) change when x changes?"}]}
+TRACK = PLAN["track"]
+STAGE_OF = {"c": "build", "g": "rate"}  # the stage of the running example each idea's page develops
 DONE = ("probe_done", {"strands": [{"strand": "chain rule", "floor": "what a function does",
                                      "ceiling": "composite functions"}]})
 SAY = ("say", {"text": "Here is the path from what you know."})
@@ -67,7 +71,8 @@ def page(node="c", notes=NOTES, approach="worked numbers", **extra):
     """A lesson page: the question it answers, the idea in notes, a worked example on the running example,
     and the wrong ideas students hold about it."""
     return ("teach", {"node": node, "title": "Composite functions", "question": QUESTION, "notes": notes,
-                      "example": WORKED, "misconceptions": WRONG, "approach": approach, **extra})
+                      "example": WORKED, "misconceptions": WRONG, "approach": approach,
+                      "stage": STAGE_OF.get(node, "build"), **extra})
 
 
 def repair(text="Smaller: first work out the inside, then put it into the outside.", approach="worked numbers",

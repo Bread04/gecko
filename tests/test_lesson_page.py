@@ -220,3 +220,12 @@ def test_a_map_idea_is_a_short_name_and_its_statement_goes_in_says():
     assert broken_map(_map(idea="Scaling by $\sqrt n$"), None, {}, "") is None  # a piece of maths is one word
     said = broken_map(_map(says=""), None, {}, "")
     assert said and "'says'" in said
+
+
+def test_a_derivation_step_may_name_its_move_and_the_part_that_changed():
+    from gecko.core.tools import TEACH
+    item = TEACH.parameters["properties"]["derivation"]["items"]["properties"]
+    assert {"line", "why", "move", "changed"} <= set(item)
+    named = [{**DERIVATION[0], "move": "Start from the definition", "changed": "\frac{P(A \cap B)}{P(A)}"},
+             {**DERIVATION[1], "move": "Multiply out", "changed": "P(B \mid A)\,P(A)"}]
+    assert why(args(derivation=named)) is None

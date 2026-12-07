@@ -259,6 +259,11 @@
   .links .chip .katex { font-size:1em; }
   .route { margin:0 0 14px; padding:9px 11px; border:1px solid var(--line); border-radius:6px; background:#1a1a1a; font:12px/1.5 var(--g-sans); color:var(--soft); }
   .route .label { display:block; color:var(--accent); margin-bottom:3px; }
+  .track { list-style:none; margin:6px 0 0; padding:0; }
+  .track li { padding:2px 0 2px 18px; position:relative; }
+  .track li::before { content:"○"; position:absolute; left:0; }
+  .track li.done { color:var(--soft); opacity:.75; } .track li.done::before { content:"✓"; color:var(--accent); }
+  .track li.next { color:var(--text, #eee); } .track li.next::before { content:"●"; color:var(--accent); }
   .pager { display:flex; justify-content:space-between; gap:10px; margin-top:12px; }
   .pager button { font:11px var(--g-mono); color:var(--muted); padding:2px 0; } .pager button:hover { color:var(--ink); }
   .pager button[disabled] { visibility:hidden; }
@@ -294,7 +299,7 @@
   .page ul, .page ol { margin:0 0 14px; padding-left:22px; } .page li { margin:0 0 5px; }
   .page .mdtable { width:100%; border-collapse:collapse; margin:4px 0 16px; font-size:.92em; }
   .page .mdtable th, .page .mdtable td { padding:6px 10px; border:1px solid var(--line2); text-align:left; vertical-align:top; }
-  .page .mdtable th { font:600 11px var(--g-mono); letter-spacing:.06em; text-transform:uppercase; }
+  .page .mdtable th { font:600 14px var(--g-sans); }  /* never uppercase: it would change the maths (m is not M) */
   .page .skipnote { margin:0 0 16px; padding:8px 12px; border:1px dashed #c99a12; border-radius:6px; background:rgba(226,176,7,.08); }
   .page .skipnote .label { display:block; color:#c99a12; margin-bottom:2px; }
   .lp.notes .page .seclabel { color:#6b5312; } .lp.notes .page p { margin:0 0 12px; }
@@ -306,8 +311,20 @@
   .gapnote { margin:0 0 18px; padding:10px 14px; border:1px dashed #c99a12; border-radius:8px; background:rgba(226,176,7,.07); font-size:14.5px; line-height:1.6; }
   .gapnote .label { display:block; color:#e2b007; margin-bottom:3px; }
   /* why the result must be true: one line of maths per step, its reason beside it */
-  .deriv { margin:6px 0 4px; } .deriv .dl { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:14px; align-items:center; padding:6px 0; border-top:1px solid #e2d8c4; }
-  .deriv .dl:first-child { border-top:0; } .deriv .dw { font:13.5px/1.5 var(--g-sans); color:#6a5d45; }
+  .deriv { margin:6px 0 4px; }
+  .deriv .d-aim { padding:10px 14px; border:1px dashed var(--line2); border-radius:8px; margin:0 0 14px; }
+  .deriv .d-aim .label { display:block; margin-bottom:2px; } .deriv .d-end { opacity:.6; overflow-x:auto; overflow-y:hidden; }
+  .deriv .d-steps { list-style:none; margin:0; padding:0; }
+  .deriv .dl { display:block; padding:12px 0 14px; border-top:1px solid var(--line); }
+  .deriv .dl:first-child { border-top:0; padding-top:2px; }
+  .deriv .d-head { display:flex; align-items:center; gap:10px; }
+  .deriv .d-n { flex:none; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font:600 12px var(--g-sans); color:#1b1b1b; background:#e3b341; }
+  .deriv .d-move { font:600 14px var(--g-sans); color:var(--ink); }
+  .deriv .d-math { overflow-x:auto; overflow-y:hidden; padding:2px 0 2px 32px; }
+  .deriv .d-math .katex-display { margin:.5em 0; text-align:left; } .deriv .d-math .katex-display > .katex { text-align:left; }
+  .deriv .dw { padding-left:32px; font:14px/1.55 var(--g-sans); color:var(--soft); }
+  .deriv .d-key { display:flex; align-items:center; gap:8px; margin-top:6px; font:12px var(--g-sans); color:var(--muted); }
+  .deriv .d-swatch { width:10px; height:10px; border-radius:2px; background:#e3b341; }
   .lp.notes .dhead { font:600 17px/1.3 var(--g-serif); color:#6b5312; margin:6px 0 4px; }
   /* the result: shown once, the one highlight on the page */
   .lp.result { background:#fffaf0; color:#26231e; border:2px solid #c99a12; }
@@ -326,8 +343,10 @@
   .tree .sl input { width:100%; accent-color:#c99a12; } .tree .sl .v { text-align:right; font-variant-numeric:tabular-nums; }
   .tree svg { width:100%; height:auto; display:block; margin:8px 0 4px; }
   .tree .sum { font-size:14px; line-height:1.6; color:#26231e; } .tree .sum .katex { color:#1d1b17; }
-  .lp.notes .page .mdtable th, .lp.notes .page .mdtable td { border-color:#d9cfbb; } .lp.notes .page .mdtable th { background:#ebe3d2; color:#5c4a17; }
-  .lp.notes .page .mdtable tbody tr:nth-child(even) { background:#efe8da; }
+  .lp.notes .page .mdtable th, .lp.notes .page .mdtable td { border-color:var(--line2); color:var(--ink); background:transparent; }
+  .lp.notes .page .mdtable th { background:var(--panel); color:var(--soft); }
+  .lp.notes .page .mdtable tbody tr:nth-child(even) td { background:rgba(255,255,255,.035); }
+  .lp.notes .page .mdtable td { font-variant-numeric:tabular-nums; }
   .lp.notes .page .skipnote { background:#fbf1d3; border-color:#c99a12; } .lp.notes .page .skipnote .label { color:#8a6d1c; }
   .lp.notes .symhead, .lp.result .symhead { font:600 10.5px var(--g-mono); letter-spacing:.1em; text-transform:uppercase; color:#8a6d1c; margin:4px 0 4px; }
   .symbols { width:100%; border-collapse:collapse; margin:2px 0 12px; font-size:14px; }
@@ -631,6 +650,7 @@ function renderLesson() {
   $("lesson").style.height = "auto";
   $("lesson").innerHTML = (plan.story ? `<div class="route"><span class="label">The route</span>${math(texify(plan.story, current.subject))}</div>` : "") +
     (plan.example ? `<div class="route"><span class="label">Running example</span>${math(texify(plan.example, current.subject))}</div>` : "") +
+    trackHtml(plan.track, current.stages_done || [], current.subject) +
     `<div class="mm" id="graphbox"><svg id="graphsvg"></svg>` + rows.map(r => `<div class="row">${r.map(id => {
       const n = byId[id], held = ["known", "taught"].includes(n.status);
       const cls = [n.status, have.has(id) ? "has" : "", id === viewing ? "viewing" : ""].join(" ");
@@ -967,6 +987,32 @@ document.addEventListener("input", e => {
 });
 const MISTAKE_LABEL = {concept: "What the idea means", procedure: "The steps, one at a time", slip: "A smaller step", foundation: "A step back"};
 const supplement = (label, content, expanded = false) => `<details class="supplement" ${expanded ? "open" : ""}><summary>${esc(label)}</summary><div class="supplement-body">${content}</div></details>`;
+// A derivation as a route: where it ends first, then numbered steps, each named, its new part lit up,
+// the maths on its own line (wide maths scrolls, never covers the words) and the reason underneath.
+const CHANGED = "#e3b341";
+function braced(x) { let d = 0; for (const ch of x) { if (ch === "{") d++; if (ch === "}" && --d < 0) return false; } return d === 0; }
+function litUp(line, changed) {  // colour the part of the line that is new; leave the line alone if it cannot be found
+  const l = String(line || "").trim().replace(/^\$+|\$+$/g, ""), c = String(changed || "").trim().replace(/^\$+|\$+$/g, "");
+  if (/\$/.test(l)) return String(line);  // words with maths inside: shown as written
+  if (!c || c === l || !braced(c)) return l;
+  const at = l.indexOf(c);
+  if (at >= 0) return l.slice(0, at) + `\\textcolor{${CHANGED}}{${c}}` + l.slice(at + c.length);
+  const loose = s => s.replace(/\s+/g, ""), lc = loose(c);  // the model may space it differently
+  if (!lc || !loose(l).includes(lc)) return l;
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j <= l.length; j++)
+    if (loose(l.slice(i, j)) === lc && braced(l.slice(i, j))) return l.slice(0, i) + `\\textcolor{${CHANGED}}{${l.slice(i, j)}}` + l.slice(j);
+  return l;
+}
+function derivationHTML(lines, R, dm, t) {
+  const end = R.statement || lines[lines.length - 1].line;
+  let h = `<div class="deriv"><div class="d-aim"><span class="label">Where this ends</span><div class="d-end">${dm(end)}</div></div><ol class="d-steps">`;
+  lines.forEach((d, i) => {
+    const lit = litUp(d.line, d.changed);
+    h += `<li class="dl"><div class="d-head"><span class="d-n">${i + 1}</span><span class="d-move">${esc(d.move || "Step " + (i + 1))}</span></div>
+      <div class="d-math">${dm(lit)}</div><div class="dw">${t(d.why)}</div></li>`;
+  });
+  return h + `</ol>${lines.some(d => d.changed) ? `<div class="d-key"><span class="d-swatch"></span>the part that changed in each step</div>` : ""}</div>`;
+}
 function lessonHTML(L, subject) {  // one lesson page, each part with its own job: question, notes, result, example, mistakes
   const t = x => math(texify(String(x || ""), subject));
   const dm = x => { const v = String(x || "").trim(); return math(/\$/.test(v) ? v.replace(/^\$([^$]+)\$$/, "$$$$$1$$$$") : "$$" + v + "$$"); };
@@ -979,12 +1025,11 @@ function lessonHTML(L, subject) {  // one lesson page, each part with its own jo
   if (L.visual && L.visual.kind === "die_mean") h += GeckoLearning.visual();
   h += `</div>`;
   let extra = "";
-  if ((L.derivation || []).length) extra += supplement("Why does this work?", `<div class="deriv">${L.derivation.map(d =>
-      `<div class="dl"><div>${dm(d.line)}</div><div class="dw">${t(d.why)}</div></div>`).join("")}</div>`);
   const R = L.result || {};
+  if ((L.derivation || []).length) extra += supplement("Why does this work?", derivationHTML(L.derivation, R, dm, t));
   if (L.symbols && L.symbols.length) extra += supplement("Explain the symbols", symbolsHTML(L.symbols, t));
   if (R.statement) h += `<div class="lp result"><span class="label">${{definition: "Definition", derived: "Result", rule: "Rule"}[R.kind] || "Result"}</span>
-      <div class="stmt">${dm(R.statement)}</div>${R.conditions ? `<div class="cond">${t("Holds when " + R.conditions.replace(/^(holds )?when\s+/i, ""))}</div>` : ""}
+      <div class="stmt">${dm(R.statement)}</div>${R.conditions ? `<div class="cond">${t(conditionText(R.conditions))}</div>` : ""}
       </div>`;
   const ex = L.example;
   if (ex && (ex.steps || []).length) extra += supplement("Show a worked example", `<div class="lp worked">
@@ -1062,6 +1107,10 @@ function learnReplyHTML(s) {
     : replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false);
 }
 
+function conditionText(c) {  // "None: ..." from the model means the rule needs no conditions
+  const rest = String(c).replace(/^(holds )?when\s+/i, "").trim(), none = rest.match(/^(none|always|no conditions?)\b[\s:.,;\-]*/i);
+  return none ? "Needs no extra conditions" + (rest.slice(none[0].length) ? ". " + rest.charAt(none[0].length).toUpperCase() + rest.slice(none[0].length + 1) : ".") : "Holds when " + rest;
+}
 function gradedMark(g) {  // code's mark on a card answer, never the model's
   if (!g) return "";
   if (g.correct === true) return `<span class="mk ok">✓ right</span>`;
@@ -1247,6 +1296,12 @@ function wire() {
   };
 }
 
+function trackHtml(track, done, subject) {  // ADR 0009: where the running example has got to
+  if (!track || !track.length) return "";
+  const next = track.find(s => !done.includes(s.id));
+  return `<div class="route"><span class="label">Where the example goes (${track.filter(s => done.includes(s.id)).length} of ${track.length})</span><ol class="track">` +
+    track.map(s => `<li class="${done.includes(s.id) ? "done" : s === next ? "next" : ""}">${math(texify(s.asks, subject))}</li>`).join("") + `</ol></div>`;
+}
 function open(s) { workspaceView = "session"; current = s; selected = null; viewPage = null; rtab = "map"; renderSessions(); renderTop(); renderDoc(); renderServices(); renderRight(); }
 
 async function call(path, body) {
@@ -1261,7 +1316,7 @@ async function call(path, body) {
     const newMap = data.plan && JSON.stringify(data.plan) !== JSON.stringify(s.plan);
     s.liveMode = data.mode; s.role = data.role; s.detour = data.detour; s.plan = data.plan; s.warmup = data.warmup;
     s.trail = data.trail || []; s.probe = data.probe;
-    s.progress = data.progress || {}; if (data.knowledge) knowledge = data.knowledge;
+    s.progress = data.progress || {}; s.stages_done = data.stages_done || []; if (data.knowledge) knowledge = data.knowledge;
     const newlyAgreed = data.learning_goal && !s.learningGoal;
     s.learningGoal = data.learning_goal || null;
     if (newlyAgreed) { const title = s.learningGoal.outcome.replace(/\s+/g, " ").trim(); s.title = title.length > 60 ? title.slice(0,57) + "…" : title; }
@@ -1348,7 +1403,7 @@ function renderKnowledge() {
 // notes file first taught. Drag dots, drag the background to pan, scroll to zoom; layout is saved, meaning is not
 // changed by it. Colour comes from the evidence record, which is kept apart from the graph.
 let kgMode = "graph", kgQuery = "", kgPoll = null, kgExpanded = false, kgPicked = null;
-addEventListener("keydown", e => { if (e.key === "Escape" && kgExpanded && window.kgSetExpanded) window.kgSetExpanded(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && kgExpanded && window.kgSetExpanded) window.kgSetExpanded(false); });
 function graphHTML() {
   const ideas = taughtGraph.ideas || [];
   return `<h2 class="workspace-heading graph-heading">Ideas from your lessons</h2>

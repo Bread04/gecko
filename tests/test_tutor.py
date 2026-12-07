@@ -770,7 +770,9 @@ PLAN = {"nodes": [{"id": "f", "idea": "What a function does", "says": "A functio
                    "why": "How fast does a function inside a function change?"}],
         "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}],
         "story": "From what a function does, to a function inside a function, to how fast that changes.",
-        "example": "y = sin(3x): how fast does y change when x changes?"}
+        "example": "y = sin(3x): how fast does y change when x changes?",
+        "track": [{"id": "build", "asks": "How is sin(3x) built from two simpler functions?"},
+                  {"id": "rate", "asks": "How fast does sin(3x) change when x changes?"}]}
 
 
 def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
@@ -779,7 +781,7 @@ def test_learn_shows_a_lesson_map_and_moves_from_probing_to_teaching(tmp_path):
         reply(probe()),
         reply(DONE),
         reply(("plan", PLAN), ("say", {"text": "Here's the path from what you know."})),
-        reply(("teach", {"node": "c", "title": "Composite functions", "approach": "worked numbers",
+        reply(("teach", {"node": "c", "stage": "build", "title": "Composite functions", "approach": "worked numbers",
                          "question": "How do you build sin(3x) from two simpler functions?",
                          "misconceptions": [{"wrong": "sin(3x) = 3 sin x", "why": "3 goes in before sin acts"}],
                          "notes": "A composite function feeds the output of one function into another.",
@@ -1012,6 +1014,8 @@ NOTES_MAP = {"nodes": [{"id": "a", "idea": "the product rule", "says": "the prod
                         "why": "How does that give the formula in the notes?"}],
              "story": "From the product rule, integrate both sides, then rearrange into the formula.",
              "example": "The integral of x e^x, worked by parts.",
+             "track": [{"id": "undo", "asks": "What do you get integrating both sides of the product rule?"},
+                       {"id": "formula", "asks": "How does that rearrange into the formula for x e^x?"}],
              "edges": [{"from": "a", "to": "c"}, {"from": "b", "to": "c"}]}
 
 

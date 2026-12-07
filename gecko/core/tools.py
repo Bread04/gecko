@@ -66,7 +66,8 @@ TEACH = Tool(
     "as a question the student wants answered. 'notes': one focused explanation in a representation that suits "
     "this student, usually concrete before abstract; markdown, maths in $...$. 'tree' (optional): a two-stage chance "
     "tree the student can explore. 'derivation' (when the result is derived, not defined): each line from a "
-    "known fact to the result, with its reason. 'result': the formal statement, shown once, with 'kind' and the "
+    "known fact to the result, with its reason, 'move' (the step's name in 1 to 4 words, such as 'Take the limit') "
+    "and 'changed' (the part of the line that is new, copied exactly from it, highlighted on screen).'result': the formal statement, shown once, with 'kind' and the "
     "'conditions' it needs. 'symbols': optional definitions available on demand. 'example' (optional): "
     "a worked example, each step with what is done and why, and 'meaning': what the result says. "
     "'misconceptions' (optional): up to 3 relevant wrong ideas and why each fails, especially for repair. "
@@ -74,13 +75,14 @@ TEACH = Tool(
     "Select parts that add understanding; never repeat calculations to fill headings. 'gap' (an idea the lecture notes "
     "skip): what the notes leave out and why it is needed. 'approach': how this page teaches. 'bridge' (every "
     "idea after the first): what the last idea gave, what is still missing, and how this idea fills it. "
-    "'mistake' (a repair page after a missed check): what went wrong.",
+    "'mistake' (a repair page after a missed check): what went wrong. 'stage': the stage of the running "
+    "example's track this page develops, the current one or the next; a finished stage is never worked out again.",
     obj(["node", "title", "question", "notes", "approach"], node=S, title=S,
-        question=S, notes=S, bridge=S, gap=S,
+        question=S, notes=S, bridge=S, gap=S, stage=S,
         visual=obj(["kind"], kind={"type": "string", "enum": ["die_mean"]}),
         tree=obj(["a", "b", "p_a", "p_b_given_a", "p_b_given_not_a"], a=S, b=S, a_name=S, b_name=S, p_a=N,
                  p_b_given_a=N, p_b_given_not_a=N),
-        derivation={"type": "array", "items": obj(["line", "why"], line=S, why=S)},
+        derivation={"type": "array", "items": obj(["line", "why"], line=S, why=S, move=S, changed=S)},
         result=obj(["statement", "kind"], statement=S, conditions=S,
                    kind={"type": "string", "enum": ["definition", "derived", "rule"]}),
         symbols={"type": "array", "items": obj(["symbol", "meaning"], symbol=S, meaning=S, term=S)},
@@ -123,14 +125,17 @@ CORE_TOOLS: dict[str, Tool] = {"ask:goal": ASK_GOAL, "ask:probe": ASK_PROBE, "as
                      "but never write it down, and 'line': the number of the notes line the idea explains. Every idea still to learn "
                      "has 'why': the question it answers, which the idea before it leaves open. The first map has a "
                      "'story': the route from what they hold to the goal, and 'example': the running example, one "
-                     "concrete problem in full that every page comes back to (it stays pinned on screen). Send the "
+                     "concrete problem in full that every page comes back to (it stays pinned on screen), and 'track': "
+                     "the questions the running example answers in turn on the way to the goal, 2 to 8 stages "
+                     "each with an 'id' (a short slug) and 'asks'. A later map may leave story, example and track "
+                     "out (they carry on) or add stages after the finished ones. Send the "
                      "whole map every time you update it.",
              obj(["nodes", "edges"],
                  nodes={"type": "array", "items": obj(["id", "idea", "status"], id=S, idea=S,
                         status={"type": "string", "enum": ["known", "check", "gap", "now", "taught", "goal"]},
                         skipped={"type": "boolean"}, line={"type": "integer"}, why=S, says=S)},
                  edges={"type": "array", "items": obj(["from", "to"], **{"from": S, "to": S})}, story=S,
-                 example=S)),
+                 example=S, track={"type": "array", "items": obj(["id", "asks"], id=S, asks=S)})),
         Tool("start_detour", "Start the detour you offered, only after the student said yes. Call it on its own: "
                              "Learn mode on that concept takes over at once and speaks next. Pass 'concept' when the student "
                              "asked in their own words to learn it (no card was offered).", obj([], concept=S)),

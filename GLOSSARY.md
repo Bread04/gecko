@@ -163,6 +163,14 @@ _Avoid_: Dependency, prerequisite list
 One claim, for example "the derivative of sin(kx) is k cos(kx)". Its short name ("Derivative of sin(kx)") is a label, not its identity: one claim under two names is one idea, and two claims with similar names are two. An idea in the knowledge graph is not evidence that the student holds it. On a lesson map an idea shows by its name; the claim itself heads its page.
 _Avoid_: Fact, node, proposition, card
 
+**Chapter**:
+Every Learn session on the same notes in the same subject (without notes, on the same goal). It keeps the running example, the story, the track and the finished stages, so a returning student carries on where they stopped (ADR 0009). It keeps no evidence about the student; that stays in the knowledge record.
+_Avoid_: Course, unit, series
+
+**Track** (of the running example):
+The questions the running example answers in turn on the way to the goal, set on the first lesson map. Each is a **stage**. Every page develops the current stage or the next. A stage finishes when the check on its page passes and is never worked out again (ADR 0009).
+_Avoid_: Steps, milestones, plan
+
 **Untested premise**:
 An idea the goal rests on that the probe neither showed the student holds nor showed they lack: it lies between a strand's floor and its ceiling. On the lesson map it is marked check until one check card settles it: a pass makes it known, a miss a gap to teach. Nothing is built on it before then.
 _Avoid_: Gap, assumed, probably known

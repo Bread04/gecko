@@ -126,6 +126,7 @@ class GeckoTutor:
         state = SessionState(id=self.store.new_id(str(view.get("id", "s"))), mode=mode, role=ROLE_FOR_MODE[mode],
                              subject=view.get("subject", ""), view=dict(view))
         state.learning_goal = view.get("learning_goal")  # a structured goal already agreed by a caller
+        state.stages_done = list((view.get("chapter") or {}).get("done", []))  # ADR 0009: the chapter carries on
         asked = view.get("notes") or view.get("session_goal")  # notes, or a request typed with no notes
         if mode == "learn" and asked and not state.learning_goal and not view.get("review_concept"):
             state.role = "goal_setter"  # agree the outcome first; a clear request is agreed at once
@@ -157,6 +158,7 @@ class GeckoTutor:
             state.awaiting_grade = graded["kind"] in cards.FREE_KINDS and not graded["dont_know"]
             if graded["role"] == "teacher":
                 state.cycle = lesson.after_answer(state.cycle, state.progress, graded)
+                _finish_stage(state)
         lost = (state.role == "teacher" and state.cycle and student_text is not None
                 and (not graded or graded["skipped"]) and LOST.search(student_text))
         if lost:
@@ -304,11 +306,23 @@ class GeckoTutor:
             return GRADE_FIRST.format(kind=state.evidence[-1]["kind"])
         settled = []
         if call.name == "plan":
+            chapter = state.view.get("chapter") or {}
+            if not state.plan and chapter:  # a returning student: the chapter's example and story carry on
+                if args.get("example") and args["example"].strip() != chapter.get("example", "").strip():
+                    return ("ERROR: this lesson continues a chapter, and its running example stays: "
+                            f"{chapter.get('example')}. Keep that running example (leave example out of the "
+                            "map) and call plan again.")
+                for key in ("story", "example", "track"):
+                    if not args.get(key) and chapter.get(key):
+                        args[key] = chapter[key]
             settled = lesson.settle_map(args)
             broken = (lesson.broken_map(args, state.plan, state.progress, state.view.get("notes") or "")
                       or lesson.unchecked_premises(args, state.plan, state.probe, settled=bool(settled))
                       or lesson.missing_step_back(args, state.plan, state.cycle)
-                      or prior.reteaches_solid(args, state.view.get("record"), state.subject))
+                      or prior.reteaches_solid(args, state.view.get("record"), state.subject)
+                      or (state.mode == "learn" and not state.parked  # a detour is one idea: no example to grow
+                          and not _goal_reached(state, args)  # the lesson is over: nothing left to grow
+                          and lesson.bad_track(args, state.plan or chapter, state.stages_done)))
             if broken:
                 done = f" (Code already settled: {'; '.join(settled)}.)" if settled else ""
                 return f"ERROR: {broken}.{done} Fix the map and call plan again."
@@ -317,7 +331,8 @@ class GeckoTutor:
                 return "REFUSED: one page per turn. The student reads this one and answers its check first."
             if lesson.owes_step_back(state.cycle):
                 return STEP_BACK
-            bad = lesson.bad_page(args, state.cycle, state.plan, state.pages, _words)
+            bad = (lesson.bad_page(args, state.cycle, state.plan, state.pages, _words)
+                   or lesson.bad_stage(args, (state.plan or {}).get("track"), state.stages_done))
             if bad:
                 return f"REFUSED: {bad}."
             if lesson._stage(state.cycle, args["node"]) == "repair" and args.get("mistake") == "foundation":
@@ -380,8 +395,10 @@ class GeckoTutor:
                 before = state.plan or {}
                 state.plan = {"nodes": args["nodes"], "edges": args["edges"],
                               "story": args.get("story") or before.get("story", ""),
-                              "example": args.get("example") or before.get("example", "")}
-                args.update(story=state.plan["story"], example=state.plan["example"])  # a later map keeps them
+                              "example": args.get("example") or before.get("example", ""),
+                              "track": args.get("track") or before.get("track", [])}
+                args.update(story=state.plan["story"], example=state.plan["example"],
+                            track=state.plan["track"])  # a later map keeps them
                 if lesson.owes_step_back(state.cycle):
                     state.cycle = None  # the stuck idea waits, still open, until its prerequisite is taught
                 if settled:
@@ -440,7 +457,12 @@ class GeckoTutor:
             return None
         ideas = {n["id"]: n for n in (state.plan or {}).get("nodes", [])}
         idea = ideas.get(args.get("node"), {})
+        track = (state.plan or {}).get("track") or []
+        stage = next((s for s in track if s["id"] == args.get("stage")), None)
         context = {"subject": state.subject, "example": (state.plan or {}).get("example", ""),
+                   "stage": (f"{stage['asks']} (already worked out on the example: "
+                             + ("; ".join(s["asks"] for s in track if s["id"] in state.stages_done) or "nothing yet")
+                             + ")") if stage else "",
                    "idea": f"{idea.get('idea', '')} (it answers: {idea.get('why', '')})",
                    "objective": json.dumps(state.learning_goal, ensure_ascii=False) if state.learning_goal else "",
                    "holds": "; ".join(n["idea"] for n in ideas.values() if n["status"] in ("known", "taught")),
@@ -548,7 +570,21 @@ def _grade(state: SessionState, args: dict) -> str:
     state.awaiting_grade = False
     if ev["role"] == "teacher":
         state.cycle = lesson.after_answer(state.cycle, state.progress, ev)
+        _finish_stage(state)
     return f"Recorded: {_mark(ev)}. Now reply to the student."
+
+
+def _goal_reached(state: SessionState, args: dict) -> bool:
+    goal = next((n["id"] for n in args.get("nodes", []) if n.get("status") == "goal"), None)
+    return bool(goal and state.progress.get(goal, {}).get("passed"))
+
+
+def _finish_stage(state: SessionState) -> None:
+    """A stage of the running example finishes when the check on the page that developed it passes (ADR 0009)."""
+    cycle = state.cycle or {}
+    stage = cycle.get("track_stage")
+    if cycle.get("stage") == "passed" and stage and stage not in state.stages_done:
+        state.stages_done = lesson.finished((state.plan or {}).get("track"), state.stages_done + [stage])
 
 
 def _step_note(state: SessionState, lost: bool) -> str:
@@ -745,6 +781,18 @@ def _opening(state: SessionState) -> str:
     if v.get("graph"):  # R5: what earlier lessons taught, from the graph; not evidence of what the student knows
         lines.append("Taught in earlier lessons (the knowledge graph; what was taught, not what is known; the record "
                      "says what is known): " + "; ".join(v["graph"]))
+    if v.get("chapter"):  # ADR 0009: the running example carries on from earlier sessions on these notes
+        c = v["chapter"]
+        done = [s for s in c.get("track", []) if s["id"] in c.get("done", [])]
+        ahead = [s for s in c.get("track", []) if s["id"] not in c.get("done", [])]
+        lines.append("This lesson continues a chapter from earlier sessions on these notes. Running example: "
+                     f"{c.get('example')}. Story: {c.get('story')}. Stages the student has already worked out on "
+                     "it (never work them out again; build on them): "
+                     + ("; ".join(f"{s['id']} ({s['asks']})" for s in done) or "none")
+                     + ". Next: " + ("; ".join(f"{s['id']} ({s['asks']})" for s in ahead)
+                                     or "every stage is finished: extend the track with the next question")
+                     + ". The first map keeps this example and track (leave them out of plan, or add stages). "
+                     "Stage ids are for your tool calls only: to the student, name a stage by its question.")
     if v.get("review_concept"):
         lines.append("This is an unaided revisit of: " + v["review_concept"]
                      + ". Ask a fresh probe on that concept, using that exact name in concept, and ask for reasoning "
@@ -831,7 +879,7 @@ def _assemble(shown: list[tuple[str, dict]]) -> TutorMessage:
                             prompt=f"Want to learn {a['concept']} first, then come back to this problem?")
         elif name == "plan":
             msg.plan = {"nodes": a["nodes"], "edges": a["edges"], "story": a.get("story", ""),
-                        "example": a.get("example", "")}
+                        "example": a.get("example", ""), "track": a.get("track", [])}
         elif name == "teach":
             msg.lesson = dict(a)
         elif name == "conclude":

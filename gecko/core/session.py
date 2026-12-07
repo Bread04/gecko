@@ -32,6 +32,7 @@ class SessionState:
     cycle: dict | None = None  # the idea being taught: {node, stage: paged / checking / repair / passed, misses, ...}
     progress: dict = field(default_factory=dict)  # per map idea: {passed, open, last_transfer}
     pages: list = field(default_factory=list)  # learn: every lesson page shown, in order (a check may not copy one)
+    stages_done: list = field(default_factory=list)  # learn: running-example stages finished (ADR 0009)
     learning_goal: dict | None = None  # agreed session outcome and independent success check; not mastery evidence
     cost_usd: float = 0.0
 

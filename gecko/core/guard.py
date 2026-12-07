@@ -19,7 +19,8 @@ def visible_text(name: str, args: dict) -> str:
         return "\n".join(p for p in strings(args) if p)
     parts = [args.get("text", ""), args.get("prompt", ""), args.get("concept", ""), *args.get("choices", []),
              *(n.get(k, "") for n in args.get("nodes", []) for k in ("idea", "says", "why")),
-             args.get("story", ""), args.get("example", "")]  # every word of a map is on screen
+             args.get("story", ""), args.get("example", ""),
+             *(s.get("asks", "") for s in args.get("track") or [])]  # every word of a map is on screen
     return "\n".join(p for p in parts if p)
 
 

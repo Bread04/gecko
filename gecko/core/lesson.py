@@ -227,6 +227,77 @@ def settle_map(args: dict) -> list[str]:
     return notes
 
 
+MAX_STAGES = 8  # questions the running example answers on the way to the goal
+SLUG = re.compile(r"^[a-z0-9]+(?:[-_][a-z0-9]+)*$")
+
+
+def finished(track: list | None, done: list) -> list:
+    """The stages behind the example: every stage up to the last one finished. A stage passed over (settled by a
+    premise check, or simply not needed) is behind the example too, so no page goes back to it."""
+    ids = [s["id"] for s in track or []]
+    last = max((ids.index(s) for s in done if s in ids), default=-1)
+    return ids[:last + 1]
+
+
+def bad_track(args: dict, previous: dict | None, done: list) -> str | None:
+    """The running example's track (ADR 0009): the questions it answers in turn on the way to the goal. A map
+    without one keeps the last; a finished stage stays as it was. `previous` is the last map or the chapter."""
+    track = args.get("track") or (previous or {}).get("track")
+    if not track:
+        return ("give the running example a track: 2 to " f"{MAX_STAGES}" " stages, each with an 'id' (a short "
+                "slug such as 'joint') and 'asks': the next question the running example answers, in order from "
+                "what the student holds to the goal. Every page then develops one stage, so the example grows "
+                "instead of being worked out again")
+    ids = [str(s.get("id") or "") for s in track]
+    if not all(SLUG.match(i) for i in ids):
+        return "each stage needs an 'id': a short lowercase slug such as 'joint' or 'all-positives'"
+    if len(set(ids)) != len(ids):
+        return "a stage id appears twice on the track: give each stage its own id"
+    if any(not str(s.get("asks") or "").strip() for s in track):
+        return "each stage 'asks' the question the running example answers at that point"
+    old = {s["id"]: s for s in (previous or {}).get("track") or []}
+    behind = finished((previous or {}).get("track"), done)
+    if [s["id"] for s in track[:len(behind)]] != behind or any(
+            track[i]["asks"] != old[s]["asks"] for i, s in enumerate(behind)):
+        return ("the finished stages stay at the start of the track as they were: "
+                + "; ".join(f"{s} ({old[s]['asks']})" for s in behind)
+                + ". Change or add only the stages still to come")
+    if len(track) == len(behind):
+        return ("every stage on this track is finished, so the next page has nowhere to take the example: keep "
+                "the stages still to come, or add the next question it answers on the way to the goal")
+    if not 2 <= len(track) <= MAX_STAGES:
+        return f"the track has {len(track)} stages; give 2 to {MAX_STAGES}, each a step the example takes"
+    return None
+
+
+def bad_stage(args: dict, track: list | None, done: list) -> str | None:
+    """A page develops the running example's current stage or the next one: never a finished stage again, and
+    never a jump past what the student has seen."""
+    if not track:
+        return None
+    ids = [s["id"] for s in track]
+    done = finished(track, done)
+    stage = args.get("stage")
+    if not stage:
+        return (f"name the 'stage' of the running example this page develops: one of {', '.join(ids)}. "
+                "Each page takes the example one step further")
+    if stage not in ids:
+        return f"'{stage}' is not on the track. The stages are: {', '.join(ids)}"
+    if stage in done:
+        ahead = [i for i in ids if i not in done]
+        return (f"the stage '{stage}' is finished: the student has already worked it out on the running example. "
+                + (f"Develop the next stage instead ({ahead[0]}: {track[ids.index(ahead[0])]['asks']}). Do not "
+                   "work out a finished stage again" if ahead else
+                   "Every stage is finished: extend the track with plan before another page"))
+    open_ = [i for i in ids if i not in done]
+    if not open_:
+        return "every stage of the track is finished: extend the track with plan (the next question the example answers)"
+    if stage not in open_[:2]:
+        return (f"the stage '{stage}' jumps ahead: develop the current stage ({open_[0]}: "
+                f"{track[ids.index(open_[0])]['asks']}) or the one after it")
+    return None
+
+
 def checked(p: dict | None) -> bool:
     """A premise to check passed its check card, with no miss since."""
     return bool(p and p.get("passed", 0) >= 1 and not p.get("open"))
@@ -476,11 +547,12 @@ def _step(node: str, stage: str, cycle: dict | None) -> dict:
     keep = cycle if cycle and cycle.get("node") == node else {}
     return {"node": node, "stage": stage, "misses": keep.get("misses", 0),
             "approaches": list(keep.get("approaches", [])), "switch": keep.get("switch", False),
-            "foundation": keep.get("foundation", False)}
+            "foundation": keep.get("foundation", False), "track_stage": keep.get("track_stage")}
 
 
 def after_page(cycle: dict | None, args: dict) -> dict:
     step = _step(args["node"], "paged", cycle)
+    step["track_stage"] = args.get("stage")  # the stage of the running example this page develops
     if args.get("approach") in APPROACHES and args["approach"] not in step["approaches"]:
         step["approaches"].append(args["approach"])
     step["switch"] = False

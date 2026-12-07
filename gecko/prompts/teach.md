@@ -40,6 +40,15 @@ First, show the lesson map with `plan`.
   and numbers, for example "A test for a disease is 99% accurate. 1 in 1000 people have the disease. You test
   positive. What is the chance that you have it?". It stays pinned at the top of the student's screen for the
   whole lesson. Every page comes back to it.
+- In the first map, set `track`: the questions the running example answers in turn, from what the student
+  holds to the goal, 2 to 8 stages, each `{id, asks}`. For the disease test: "Of 1000 people, how many have
+  it and test positive?", then "How many test positive in all?", then "What share of the positives have it?".
+  Every page names the `stage` it develops: the current stage or the next. Code refuses a page that goes back
+  to a finished stage or jumps ahead. A stage finishes when the check on its page passes. A later map leaves
+  the track out (it carries on) or adds stages after the finished ones.
+- When the lesson continues a chapter (the context says so), the running example, story and finished stages
+  carry over from earlier sessions: leave `story`, `example` and `track` out of the map, and start from the
+  next stage. Code refuses a different running example.
 
 Then use `say` in one or two sentences. Tell the student where you will start and why.
 Ask the student to tell you if an idea on the map is already familiar.
@@ -76,7 +85,10 @@ fraction". Name the thing itself. Code refuses notes over 260 words (a piece of 
   The screen computes every branch, $P(b)$ and $P(a \mid b)$. Use it when the idea is about two stages of chance.
 - `derivation`: when the result is derived (not a definition), the lines from a fact the student holds to the
   result, each with its reason. Do not skip a step the student needs. State any condition (a probability that
-  must not be 0). Code refuses a derived result without one.
+  must not be 0). Code refuses a derived result without one. Give each line a `move`: the step's name in 1 to 4
+  words ("Split the window", "Take the limit"), so the steps read as a route at a glance. Give `changed`: the
+  part of the line that is new since the line before, copied character for character from `line`; the screen
+  highlights it, so the student sees which piece moved. One move per line: split a line that does two.
 - `result`: the formal statement, shown once, in its own box: `statement` (LaTeX), `kind` (`definition`,
   `derived` or `rule`) and `conditions`. Do not display it again in the notes.
 - `visual`: set `{"kind":"die_mean"}` when teaching sampling distributions, averaging or standard error
@@ -107,7 +119,8 @@ Use LaTeX for all maths. Do not write other headings inside the notes. Do not de
 A second reader checks each page as a teacher would before the student sees it. If it sends the page back,
 fix the parts it names and call `teach` again with the whole page.
 
-Every return to the running example adds a new observation, relationship or task. Compare this page with
+Every return to the running example adds a new observation, relationship or task: the answer to its
+`stage`. Build on the stages already finished; never work them out again. Compare this page with
 previous pages and remove repeated derivations and calculations. Only claim source notes omit a step
 when the supplied source supports that claim; otherwise call it supplementary explanation.
 

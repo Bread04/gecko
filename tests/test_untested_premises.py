@@ -23,7 +23,7 @@ def premise_map(d="check", c="now"):
     return {"nodes": [node("f", "What a function does", "known"), node("d", "Derivative of sin", d),
                       node("c", "Composite functions", c), node("g", "The chain rule", "goal")],
             "edges": [{"from": "f", "to": "c"}, {"from": "c", "to": "g"}, {"from": "d", "to": "g"}],
-            "story": PLAN["story"], "example": PLAN["example"]}
+            "story": PLAN["story"], "example": PLAN["example"], "track": PLAN["track"]}
 
 
 def premise_card(choices=("cos u", "-cos u")):
@@ -156,7 +156,7 @@ def poisson_map():
                       node("p", "Poisson formula for one count", "check"), node("x", "Stray premise", "check"),
                       node("g", "Poisson probabilities unaided", "goal")],
             "edges": [{"from": "k", "to": "a"}, {"from": "a", "to": "p"}, {"from": "p", "to": "g"}],
-            "story": PLAN["story"], "example": PLAN["example"]}
+            "story": PLAN["story"], "example": PLAN["example"], "track": PLAN["track"]}
 
 
 def test_a_check_resting_on_an_idea_still_to_learn_is_taught_and_the_map_is_shown(tmp_path):

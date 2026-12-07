@@ -38,6 +38,7 @@ from gecko.core.model import DeepSeekModel
 from gecko.core.graph import KnowledgeGraph
 from gecko.core import extract, known, prior
 from gecko.core.graph import claim_key
+from gecko.core.chapters import Chapters
 from gecko.core.knowledge import KnowledgeRecord
 from gecko.core.instructions import ROLES, SHARED
 from gecko.core.tools import STUDENT_FACING
@@ -49,6 +50,7 @@ HERE = Path(__file__).parent
 WEB = HERE / "web"
 DATA = Path(__file__).resolve().parents[2] / "evals" / "runs" / "playground-PROTOTYPE"
 knowledge = KnowledgeRecord(DATA / "knowledge.json")
+chapters = Chapters(DATA / "chapters.json")  # ADR 0009: a running example carried across sessions on the same notes
 graph = KnowledgeGraph(DATA / "graph.json")  # R5: ideas and chains taught, kept apart from the evidence
 tutor = GeckoTutor(DeepSeekModel(), data_dir=DATA, card_checker=DeepSeekModel(),  # R3b: a second call solves each card
                    page_reviewer=DeepSeekModel())  # and a third reads each lesson page as a teacher would
@@ -445,6 +447,9 @@ def app_call(path: str, body: dict) -> dict:
         settled = prior.solid(record)  # every solid idea, however old: it is never probed again (R5)
         view["record"] = settled + [item for item in record if item not in settled][:12]
         view["graph"] = [i["name"] for i in graph.view(view["subject"])["ideas"]][-40:]  # taught before, by name
+        view["chapter_key"] = Chapters.key(view)
+        if chapters.get(view["chapter_key"]):
+            view["chapter"] = chapters.get(view["chapter_key"])
         session, before, text = tutor.open(view), 0, None
     else:
         session, text = tutor.resume(body["id"]), body["text"]
@@ -453,6 +458,7 @@ def app_call(path: str, body: dict) -> dict:
     ms = int((time.perf_counter() - started) * 1000)
     state = tutor.store.load(session.id)
     progress = knowledge.observe(state)
+    chapters.observe(state)
     if extract.worth_reading(graph, state):  # enough new teaching: read it into the graph in the background
         read_session(state)
     else:
@@ -461,6 +467,7 @@ def app_call(path: str, body: dict) -> dict:
             "knowledge": progress, "progress": state.progress,
             "learning_goal": state.learning_goal,
             "mode": state.mode, "role": state.role, "plan": state.plan, "warmup": state.warmup,
+            "stages_done": state.stages_done,
             "probe": state.probe, "trail": [  # what the probes found, marked by code; never the right answers
                 {k: e[k] for k in ("concept", "prompt", "correct", "confidence", "dont_know", "skipped", "misconception")}
                 for e in state.evidence if e["kind"] == "probe" and e["role"] == "prober"],

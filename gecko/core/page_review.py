@@ -64,6 +64,7 @@ class Reviewed:
 def reviewer_view(args: dict, context: dict) -> str:
     parts = []
     for key, label in (("subject", "Subject"), ("example", "Running example of the lesson"),
+                       ("stage", "The next question this page takes the running example to"),
                        ("idea", "The idea this page teaches"), ("objective", "Agreed session outcome and success check"),
                        ("holds", "What the student already holds"),
                        ("source", "Source notes (numbered)"), ("previous", "Previous lesson pages"),
