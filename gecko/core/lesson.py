@@ -173,15 +173,70 @@ def _reaching(goal: str, before: dict) -> set[str]:
     return seen
 
 
+HELD = ("known", "taught")
+
+
+def settle_map(args: dict) -> list[str]:
+    """Code settles two things the model kept getting stuck on, before the map's rules are read, and says what
+    it changed. A premise to check that rests on an idea still to learn is no premise: it is taught as a gap,
+    and its own check card measures it. A premise to check that leads nowhere near the goal is left off.
+    When that leaves the idea marked now on foundations not held, now moves to the first idea that can start."""
+    nodes, edges = args.get("nodes") or [], args.get("edges") or []
+    ids = {n.get("id") for n in nodes}
+    if not any(n.get("status") == "goal" for n in nodes) or any(e.get("from") not in ids or e.get("to") not in ids
+                                                                 for e in edges):
+        return []  # a map broken in other ways gets the usual refusal
+    notes = []
+    before = {i: [] for i in ids}
+    for e in edges:
+        before[e["to"]].append(e["from"])
+    goal = next(n["id"] for n in nodes if n["status"] == "goal")
+    if _has_loop(list(ids), {i: [e["to"] for e in edges if e["from"] == i] for i in ids}):
+        return []
+    reaches = _reaching(goal, before)
+    stray = [n for n in nodes if n["status"] == "check" and n["id"] not in reaches]
+    if stray:
+        gone = {n["id"] for n in stray}
+        args["nodes"] = nodes = [n for n in nodes if n["id"] not in gone]
+        args["edges"] = edges = [e for e in edges if e["from"] not in gone and e["to"] not in gone]
+        before = {i: [p for p in ps if p not in gone] for i, ps in before.items() if i not in gone}
+        notes.append("left off the map, as they lead nowhere near the goal: " + "; ".join(n["idea"] for n in stray))
+    status = {n["id"]: n["status"] for n in nodes}
+    taught_now = []
+    changed = True
+    while changed:  # a check resting on a demoted check is demoted too
+        changed = False
+        for n in nodes:
+            if n["status"] == "check" and any(status[p] not in ("known", "check") for p in before[n["id"]]):
+                n["status"] = status[n["id"]] = "gap"
+                taught_now.append(n["idea"])
+                changed = True
+    if taught_now:
+        notes.append("turned from check into gap, as each rests on an idea still to learn, so it is taught and its "
+                     "check card measures it: " + "; ".join(taught_now))
+        if not any(s == "check" for s in status.values()):
+            for n in nodes:
+                if n["status"] == "now" and any(status[p] not in HELD for p in before[n["id"]]):
+                    n["status"] = status[n["id"]] = "gap"
+            if not any(s == "now" for s in status.values()):
+                start = next((n for n in nodes if n["status"] == "gap"
+                              and all(status[p] in HELD for p in before[n["id"]])), None)
+                if start:
+                    start["status"] = status[start["id"]] = "now"
+                    notes.append(f"'{start['idea']}' is now the idea taught first")
+    return notes
+
+
 def checked(p: dict | None) -> bool:
     """A premise to check passed its check card, with no miss since."""
     return bool(p and p.get("passed", 0) >= 1 and not p.get("open"))
 
 
-def unchecked_premises(args: dict, previous: dict | None, probe: dict | None) -> str | None:
-    """The first map after a probe that left something untested carries it as a premise to check."""
+def unchecked_premises(args: dict, previous: dict | None, probe: dict | None, settled: bool = False) -> str | None:
+    """The first map after a probe that left something untested carries it as a premise to check.
+    settled: the map marked premises to check, and code then taught or dropped them (settle_map)."""
     untested = [s["untested"] for s in (probe or {}).get("strands", []) if s.get("untested")]
-    if previous is not None or not untested or any(n["status"] == "check" for n in args["nodes"]):
+    if previous is not None or not untested or settled or any(n["status"] == "check" for n in args["nodes"]):
         return None
     return ("the probe left this untested: " + "; ".join(untested) + ". Untested is neither held nor a gap, so "
             "put each untested premise the goal rests on on the map as check (off the path, leave it out), and "

@@ -38,6 +38,8 @@ def subject_key(subject: str) -> str:
 
 
 FALLBACK = "Let's slow down for a moment. What have you tried so far, and where did it stop making sense?"
+LESSON_STUCK = ("I couldn't put the next step of your lesson together just then. Nothing you did caused this. "
+         "Press Try again and I'll have another go.")  # learn: a turn that showed nothing is Gecko's failure
 SPEAK_THROUGH_TOOLS = ("Nothing was shown to the student: plain text never reaches them. Use the say, ask, "
                        "hint or mark tools for anything the student should see.")
 NEED_POINTER = ("The marks were shown, but with no words. Add one short message with say: which line to look at "
@@ -267,7 +269,8 @@ class GeckoTutor:
             answered = True  # a re-check where every line holds and the last reaches the answer
         if shown and answered and not _concluded(shown):  # the student got there: close it for them
             shown.append(("conclude", {"outcome": "solved" if state.hint_rung is None else "solved_with_hints"}))
-        msg = _assemble(shown) if shown else TutorMessage(text=FALLBACK)
+        msg = (_assemble(shown) if shown else TutorMessage(text=LESSON_STUCK, retry=True) if state.mode == "learn"
+               else TutorMessage(text=FALLBACK))
         if shown and _reveals(msg, state, pack):  # last gate: the whole message, including text Gecko wrote itself
             msg = TutorMessage(text=FALLBACK)
         msg.cost_usd = cost
@@ -299,13 +302,16 @@ class GeckoTutor:
                     "answer, or what comes next.")
         if state.awaiting_grade and call.name in STUDENT_FACING:
             return GRADE_FIRST.format(kind=state.evidence[-1]["kind"])
+        settled = []
         if call.name == "plan":
+            settled = lesson.settle_map(args)
             broken = (lesson.broken_map(args, state.plan, state.progress, state.view.get("notes") or "")
-                      or lesson.unchecked_premises(args, state.plan, state.probe)
+                      or lesson.unchecked_premises(args, state.plan, state.probe, settled=bool(settled))
                       or lesson.missing_step_back(args, state.plan, state.cycle)
                       or prior.reteaches_solid(args, state.view.get("record"), state.subject))
             if broken:
-                return f"ERROR: {broken}. Fix the map and call plan again."
+                done = f" (Code already settled: {'; '.join(settled)}.)" if settled else ""
+                return f"ERROR: {broken}.{done} Fix the map and call plan again."
         if call.name == "teach":
             if any(name == "teach" for name, _ in shown):
                 return "REFUSED: one page per turn. The student reads this one and answers its check first."
@@ -378,6 +384,8 @@ class GeckoTutor:
                 args.update(story=state.plan["story"], example=state.plan["example"])  # a later map keeps them
                 if lesson.owes_step_back(state.cycle):
                     state.cycle = None  # the stuck idea waits, still open, until its prerequisite is taught
+                if settled:
+                    return "shown to the student. Code settled the map first: " + "; ".join(settled) + "."
             if call.name == "teach":
                 state.pages.append(dict(args))
                 state.cycle = lesson.after_page(state.cycle, args)

@@ -3,7 +3,7 @@
 Every rule of the core (tools-only output, solve first, the guard, the hint ladder, unverified
 problems, argument repair, sessions) is pinned down here as behaviour the student or harness can see.
 """
-from gecko.core.tutor import FALLBACK, GeckoTutor
+from gecko.core.tutor import FALLBACK, LESSON_STUCK, GeckoTutor
 
 from scripted_model import ScriptedModel, keyed, reply
 
@@ -51,7 +51,7 @@ def test_plain_model_text_never_reaches_the_student(tmp_path):
 def test_a_model_that_never_uses_tools_gets_the_fallback(tmp_path):
     tutor, _ = make(tmp_path, *[reply(text="blah") for _ in range(10)])
     msg = tutor.open(LEARN).send(None)
-    assert msg.text == FALLBACK
+    assert msg.text == LESSON_STUCK and msg.retry  # in a lesson, Gecko owns the failure and offers a retry
 
 
 # ---------------------------------------------------------------- slice 2: solve first, no leaks

@@ -1040,6 +1040,28 @@ function replyHTML(label, ph, btn, inCard) {
     ${current.liveMode === "learn" && current.role !== "goal_setter" ? `<div class="response-tools"><button id="explain-another">Explain another way</button><button id="ask-about-idea">Ask about this idea</button></div>` : ""}</div>`;
 }
 
+// Learn: when Gecko explains rather than asks, one button moves on; typing is there but not demanded
+let replyOpen = false;
+function needsReply(s) {
+  const last = s.transcript[s.transcript.length - 1];
+  if (!last || last.who !== "gecko" || s.role === "goal_setter" || s.role === "prober") return true;
+  const text = String(last.message.text || "").replace(/\s+$/, "");
+  return /\?["')\]*_]*$/.test(text) && !last.message.lesson;  // a question waits for an answer; a page or a statement does not
+}
+function continueHTML() {
+  return `<div class="card goon"><button class="btn primary" id="goon">Let's go →</button>
+    <button class="linkish" id="replyinstead">or reply to Gecko instead</button>
+    <div class="response-tools"><button id="explain-another">Explain another way</button><button id="ask-about-idea">Ask about this idea</button></div></div>`;
+}
+function learnReplyHTML(s) {
+  const last = s.transcript[s.transcript.length - 1];
+  if (!replyOpen && last && last.who === "gecko" && last.message.retry)  // Gecko failed to show anything: one button
+    return `<div class="card goon"><button class="btn primary" id="retry">Try again</button>
+      <button class="linkish" id="replyinstead">or tell Gecko something instead</button></div>`;
+  return !replyOpen && !needsReply(s) ? continueHTML()
+    : replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false);
+}
+
 function gradedMark(g) {  // code's mark on a card answer, never the model's
   if (!g) return "";
   if (g.correct === true) return `<span class="mk ok">✓ right</span>`;
@@ -1124,7 +1146,7 @@ function readingDoc(s) {
   if (key === live) {
     if (busy) h += `<p class="prose" style="color:var(--muted)">Gecko is thinking…</p>`;
     else if (asking) h += cardHTML(last.message.card);
-    else h += replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false);
+    else h += learnReplyHTML(s);
   } else if (byId[key] && byId[key].status === "taught") {
     h += `<div class="donebar"><span><span class="ok">✓ Demonstrated independently.</span> Revisit later to check retention.</span>${next ? `<button class="btn ghost" data-page="${esc(next.key)}">Next page ›</button>` : ""}</div>`;
   }
@@ -1154,7 +1176,7 @@ function renderDoc() {
   });
   if (busy) h += `<p class="prose" style="color:var(--muted)">Gecko is thinking…</p>`;
   else if (asking) h += cardHTML(last.message.card);
-  else h += s.mode === "learn" ? replyHTML("Your reply", "Answer Gecko, ask about a line of your notes, or say which bit loses you…", "Send", false)
+  else h += s.mode === "learn" ? learnReplyHTML(s)
     : replyHTML(s.mode === "check" ? "Reply" : "Your next line or reply", s.mode === "check" ? "Ask about a mark, or explain a line…" : "Write your next step, answer Gecko's question, or say you're stuck…", "Send", false);
   $("doc").innerHTML = h;
   renderReading();
@@ -1211,7 +1233,12 @@ function wire() {
   if ($("hint")) $("hint").onclick = () => send("I'm stuck. Can I have a hint?");
   if ($("lost")) $("lost").onclick = () => send("I don't understand what that means.");
   if ($("explain-another")) $("explain-another").onclick = () => send("I don't understand this idea yet. Please explain it another way.");
-  if ($("ask-about-idea")) $("ask-about-idea").onclick = () => { $("say").focus(); $("say").placeholder = "Which part would you like Gecko to explain?"; };
+  if ($("retry")) $("retry").onclick = () => send("Please try again.", "Try again");
+  if ($("goon")) $("goon").onclick = () => send("Let's go: carry on to the next step.", "Let's go");
+  if ($("replyinstead")) $("replyinstead").onclick = () => { replyOpen = true; renderDoc(); $("say") && $("say").focus(); };
+  if ($("ask-about-idea")) $("ask-about-idea").onclick = () => {
+    if (!$("say")) { replyOpen = true; renderDoc(); }
+    $("say").focus(); $("say").placeholder = "Which part would you like Gecko to explain?"; };
   if ($("skipwarm")) $("skipwarm").onclick = () => send("Skip the warm-up, I know these.");
   if ($("recheck")) $("recheck").onclick = () => {
     const edits = current.lines.map((t, i) => t !== current.sent[i] ? `line ${i + 1}: ${t.trim()}` : null).filter(Boolean);
@@ -1282,6 +1309,7 @@ function start() {
 }
 function send(text, shown) {
   if (busy || !current || current.id.startsWith("pending-")) return;
+  replyOpen = false;  // each new message from Gecko starts with the one-button way on
   current.transcript.push({who:"student", text: shown || text});
   call("/app/send", {id:current.id, text});
 }

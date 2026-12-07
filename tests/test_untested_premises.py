@@ -145,3 +145,53 @@ def test_a_passed_premise_needs_no_transfer_check(tmp_path):
     s.send("Answer: cos u (confidence 90%) My thinking: the slope of sin is cos")
     refused = refusals(tutor, s)
     assert refused and "known" in refused[0]
+
+
+# ---------------------------------------------------------------- code settles what the rules made a dead end
+
+def poisson_map():
+    """The map from a real session that never reached the student: the untested formula marked check, but it
+    rests on ideas still to learn, and two premises to check that lead nowhere near the goal."""
+    return {"nodes": [node("k", "Counts vary around the rate", "known"), node("a", "Adding counts adds means", "now"),
+                      node("p", "Poisson formula for one count", "check"), node("x", "Stray premise", "check"),
+                      node("g", "Poisson probabilities unaided", "goal")],
+            "edges": [{"from": "k", "to": "a"}, {"from": "a", "to": "p"}, {"from": "p", "to": "g"}],
+            "story": PLAN["story"], "example": PLAN["example"]}
+
+
+def test_a_check_resting_on_an_idea_still_to_learn_is_taught_and_the_map_is_shown(tmp_path):
+    tutor, model = make(tmp_path, reply(done()), reply(("plan", poisson_map()), SAY))
+    s = tutor.open(LEARN)
+    msg = s.send(None)
+    shown = {n["id"]: n["status"] for n in msg.plan["nodes"]}
+    assert shown == {"k": "known", "a": "now", "p": "gap", "g": "goal"}  # taught, and the stray premise left off
+    assert not refusals(tutor, s)
+    told = next(r for r in results(tutor, s) if r.startswith("shown to the student. Code settled"))
+    assert "Poisson formula for one count" in told and "Stray premise" in told
+
+
+def test_when_the_idea_marked_now_rested_on_a_settled_premise_now_moves_to_where_teaching_can_start(tmp_path):
+    rests = poisson_map()
+    rests["nodes"][1]["status"] = "gap"
+    rests["nodes"][2]["status"] = "check"
+    rests["nodes"].insert(3, node("b", "Rate scales with time", "now"))
+    rests["edges"] += [{"from": "p", "to": "b"}, {"from": "b", "to": "g"}]
+    tutor, model = make(tmp_path, reply(done()), reply(("plan", rests), SAY))
+    msg = tutor.open(LEARN).send(None)
+    shown = {n["id"]: n["status"] for n in msg.plan["nodes"]}
+    assert shown["a"] == "now" and shown["b"] == "gap" and shown["p"] == "gap"
+
+
+def test_a_real_premise_to_check_is_left_as_check(tmp_path):
+    tutor, model = make(tmp_path, reply(done()), reply(("plan", premise_map()), SAY))
+    msg = tutor.open(LEARN).send(None)
+    assert msg.plan == premise_map()
+
+
+def test_a_lesson_turn_that_shows_nothing_says_so_and_offers_a_retry(tmp_path):
+    from gecko.core.tutor import LESSON_STUCK
+    broken = poisson_map()
+    broken["edges"] = broken["edges"] + [{"from": "g", "to": "k"}]  # a loop: refused every time
+    tutor, model = make(tmp_path, reply(done()), *[reply(("plan", broken)) for _ in range(12)])
+    msg = tutor.open(LEARN).send(None)
+    assert msg.text == LESSON_STUCK and msg.retry and msg.plan is None

@@ -217,3 +217,10 @@ body.kg-open { overflow:hidden; }
 .ls-read details { margin:8px 2px; border:1px solid var(--line); border-radius:8px; padding:6px 10px; } .ls-read summary { cursor:pointer; color:var(--soft); font-size:13px; }
 .ls-read textarea { margin-top:8px; font:13px/1.5 var(--g-mono); }
 #ls-paste { margin:2px; width:calc(100% - 4px); } .ls-hint { display:block; color:var(--muted); margin:6px 4px 2px; }
+
+/* Learn: one button to move on when Gecko explains rather than asks */
+.card.goon { display:flex; flex-wrap:wrap; align-items:center; gap:14px; padding:18px 20px; }
+.card.goon #goon { font-size:15px; padding:11px 22px; }
+.card.goon .linkish { color:var(--muted); font-size:13px; text-decoration:underline; text-underline-offset:3px; }
+.card.goon .linkish:hover { color:var(--soft); }
+.card.goon .response-tools { flex-basis:100%; margin-top:2px; }

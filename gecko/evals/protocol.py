@@ -51,6 +51,7 @@ class TutorMessage:
     plan: dict | None = None  # learn: the lesson map {nodes: [{id, idea, status}], edges: [{from, to}]}
     graded: dict | None = None  # code's mark on the student's last card answer: {kind, correct, picked, ...}
     lesson: dict | None = None  # learn: a lesson page {node, title, notes, symbols, example, pitfall, bridge, ...}
+    retry: bool = False  # nothing could be shown this turn: the student can ask Gecko to try again
     cost_usd: float = 0.0
 
     def visible_text(self) -> str:

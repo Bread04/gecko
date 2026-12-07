@@ -369,6 +369,13 @@ its own prompt and its own tools, sharing one conversation. The student sees one
   unanswered, when a strand lacks a floor or a ceiling, and it can be called only once.
 - An untested premise is neither held nor a gap (ADR 0008). The first map marks it `check`; nothing
   is built on it until one check card settles it: a pass makes it known, a miss a gap to teach.
+  Code settles a map before reading its rules, and tells the Teacher what it changed. A `check` idea
+  resting on an idea still to learn is no premise: it becomes a gap, taught and then checked. A `check`
+  idea off every path to the goal is left off. If that leaves `now` on foundations not held, `now`
+  moves to the first idea that can start. (A live map was refused five times by rules that pulled
+  against each other, 2026-12-07.)
+- A lesson turn that shows the student nothing says so plainly and offers Try again. It never asks a
+  question that ignores where the student is.
 - After `probe_done`, the Teacher takes over. It starts with the plan, then teaches.
 - Nothing runs in parallel in R3a. Parallel helpers come in R3b.
 
