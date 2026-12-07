@@ -120,7 +120,7 @@ A check card that uses an idea in a situation the teaching did not show. An idea
 A card that tests whether the student already holds a concept, used to find where their understanding ends.
 
 **Concept**:
-One idea a goal depends on, such as "chain rule" or "voltage divider".
+The name a check or plan uses for one idea a goal depends on, such as "chain rule" or "voltage divider". The learner evidence keeps answers under concepts; each concept names at most one idea in the knowledge graph, and several concepts can name the same idea. The newest evidence under any of them says what is known about that idea.
 _Avoid_: Topic, skill
 
 **Gap**:

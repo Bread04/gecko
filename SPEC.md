@@ -445,10 +445,21 @@ Ideas taken from LearnHarness's design notes (ideas only, §9).
   "you need A **and** B" versus "A **or** B is enough". Lesson maps use the same rule.
 - Every idea and chain links back to where it came from: the session and message, or the notes.
 - The graph is built after a lesson, from what Gecko taught. It does not depend on the lesson map.
-  (Built 2026-12-06, `gecko/core/graph.py`: an idea joins the graph when it turns taught, keyed by its claim,
-  with the chain of ideas it was built on in that lesson. Stored as `graph.json` beside the evidence. For now
-  the chain is read from the lesson map's edges into the idea at the moment it turns taught, so this line is
-  only half met: the graph outlives the map, but its chains still come from it.)
+  (Built 2026-12-07, `gecko/core/extract.py` and `gecko/core/graph.py`. After a lesson, in the background, an
+  extractor reads only what the student was shown (lesson pages without their worked-example arithmetic, and
+  spoken text; never the student's words or refused drafts) and records each claim and each set of premises
+  that together reach a conclusion. An identity auditor sees the new claims beside those already held, never
+  the chains, and links the same claim in other words. Code then merges: a chain with a missing end is
+  dropped, repeats merge, and a chain made redundant by a shorter route to the same conclusion is dropped.
+  Read teaching is fingerprinted per message, so nothing is read twice and a failed read is retried. The
+  map-based fallback in `observe` remains only for running without a model.)
+- Notes can be imported straight into the graph; each idea points to its notes line. Deleting a source (a
+  lesson or notes) removes only what that source alone supported; deleting an idea removes the chains that
+  use it. Neither touches the learner evidence.
+- The graph view: one dot per idea, arrows from premise to conclusion, and a junction where premises are
+  needed together; a glow groups what each lesson or notes file first taught; search; a chains list by
+  source; layout is saved apart from meaning. The Prober and Teacher are told the names of ideas earlier
+  lessons taught, marked as taught, not known.
 
 **The learner evidence.**
 - Kept apart from the graph. An idea being in the graph is not evidence that the student knows it.
@@ -460,7 +471,10 @@ Ideas taken from LearnHarness's design notes (ideas only, §9).
   (marked known) instead of teaching it again. Only solid ideas are skipped: an idea taught but not yet
   recalled at a later session is checked again, since that check is the delayed recall that can make it
   solid. A review of the idea is the one probe allowed on it. An idea matches by any name it was met
-  under or by its claim (from the graph). (Built 2026-12-06, `gecko/core/prior.py`: code sends back the
+  under or by its claim (from the graph). The evidence keeps answers under concept names and the graph keeps
+  claims: each concept links to one idea (by name in code, otherwise by a model matcher whose decision is kept,
+  `gecko/core/known.py`), and every reader (solid checks, the Prober's record, the graph's colours) goes through
+  that one link. When several concepts name one idea, its newest evidence decides. (Built 2026-12-06, `gecko/core/prior.py`: code sends back the
   probe card or the map; the Prober and Teacher are told which ideas are solid.)
 
 **Spaced review.**

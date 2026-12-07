@@ -31,7 +31,7 @@ def test_a_taught_idea_enters_the_graph_with_the_chain_it_was_built_on(tmp_path)
     g = KnowledgeGraph(tmp_path / "graph.json")
     g.observe(session(progress={"a": TAUGHT, "m": TAUGHT}))
     mean = by_name(g, "Variance of the sample mean")
-    assert mean["claim"].startswith("$\\mathrm{Var}(\\bar X_n)") and mean["sources"] == [{"session": "one", "message": 7}]
+    assert mean["claim"].startswith("$\\mathrm{Var}(\\bar X_n)") and mean["sources"] == [{"session": "one", "message": 7, "via": "map"}]
     chain = next(c for c in g.view()["chains"] if c["conclusion"] == mean["id"])
     assert set(chain["premises"]) == {by_name(g, "Variance scales by the square")["id"],
                                       by_name(g, "Variances of independent variables add")["id"]}
@@ -40,7 +40,7 @@ def test_a_taught_idea_enters_the_graph_with_the_chain_it_was_built_on(tmp_path)
 def test_an_idea_not_yet_taught_is_not_recorded_as_taught(tmp_path):
     g = KnowledgeGraph(tmp_path / "graph.json")
     assert g.observe(session(progress={"m": HALF})) == []
-    assert g.view() == {"ideas": [], "chains": []}
+    assert g.view() == {"ideas": [], "chains": [], "sources": []}
 
 
 def test_the_graph_holds_no_evidence_about_the_student(tmp_path):

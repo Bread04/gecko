@@ -22,7 +22,9 @@ import json
 import math
 import mimetypes
 import random
+import os
 import re
+import threading
 import time
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,14 +36,15 @@ import sympy
 from gecko.core.guard import reaches_answer
 from gecko.core.model import DeepSeekModel
 from gecko.core.graph import KnowledgeGraph
-from gecko.core import prior
+from gecko.core import extract, known, prior
+from gecko.core.graph import claim_key
 from gecko.core.knowledge import KnowledgeRecord
 from gecko.core.instructions import ROLES, SHARED
 from gecko.core.tools import STUDENT_FACING
 from gecko.core.tutor import FALLBACK, GeckoTutor, subject_key
 from gecko.evals.leaks import _parse
 
-PORT = 8765
+PORT = int(os.environ.get("PORT", "8765"))  # the launcher may pick another free port
 HERE = Path(__file__).parent
 WEB = HERE / "web"
 DATA = Path(__file__).resolve().parents[2] / "evals" / "runs" / "playground-PROTOTYPE"
@@ -49,6 +52,135 @@ knowledge = KnowledgeRecord(DATA / "knowledge.json")
 graph = KnowledgeGraph(DATA / "graph.json")  # R5: ideas and chains taught, kept apart from the evidence
 tutor = GeckoTutor(DeepSeekModel(), data_dir=DATA, card_checker=DeepSeekModel(),  # R3b: a second call solves each card
                    page_reviewer=DeepSeekModel())  # and a third reads each lesson page as a teacher would
+
+
+extractor = DeepSeekModel()  # R5: reads what was taught into the graph, after the turn, off the student's path
+
+
+class GraphWork:
+    """Background graph building: one job per session or notes source at a time, never on the student's turn."""
+
+    def __init__(self):
+        self.lock, self.running, self.last = threading.Lock(), {}, {}
+
+    def start(self, key: str, label: str, job) -> bool:
+        with self.lock:
+            if key in self.running:
+                return False  # already being read: single flight
+            self.running[key] = label
+
+        def run():
+            try:
+                built = job()
+                self.last = {"key": key, "label": label, "ideas": len(set(built.ideas)), "chains": len(set(built.chains)),
+                             "dropped": built.dropped, "covered": built.covered, "error": built.error,
+                             "cost_usd": round(built.cost_usd, 5), "at": time.time()}
+            except Exception as error:  # a failed read leaves the teaching uncovered, to be read again
+                self.last = {"key": key, "label": label, "error": f"{type(error).__name__}: {error}", "at": time.time()}
+            finally:
+                with self.lock:
+                    self.running.pop(key, None)
+
+        threading.Thread(target=run, daemon=True).start()
+        return True
+
+    def status(self) -> dict:
+        with self.lock:
+            return {"running": list(self.running.values()), "last": self.last}
+
+
+graph_work = GraphWork()
+
+
+def link_record(subjects) -> float:
+    """Match the record's concepts to graph ideas for these subjects (names first, a model for the rest)."""
+    summary, cost = knowledge.summary(), 0.0
+    for subject in {claim_key(s, ""): s for s in subjects}.values():
+        concepts = [i["concept"] for i in summary if claim_key(i["subject"], "") == claim_key(subject, "")]
+        cost += extract.link_record(graph, extractor, subject, concepts)
+    return cost
+
+
+def then_link(job, subjects):
+    """A graph job, then the record linked to whatever it added."""
+    def run():
+        built = job()
+        built.cost_usd += link_record(subjects)
+        return built
+    return run
+
+
+def read_session(state) -> None:
+    graph_work.start(state.id, f"lesson {state.id}", then_link(
+        lambda: extract.build(graph, extractor, state.subject, extract.passages(state)), [state.subject]))
+
+
+def link_new_concepts(state) -> None:
+    concepts = [i["concept"] for i in knowledge.summary() if claim_key(i["subject"], "") == claim_key(state.subject, "")]
+    if graph.unlinked(state.subject, concepts):  # a concept checked for the first time: find the idea it names
+        graph_work.start("link-" + claim_key(state.subject, ""), "your record",
+                         lambda: extract.Built(cost_usd=link_record([state.subject])))
+
+
+def uncovered_sessions() -> list:
+    out = []
+    for path in sorted(DATA.glob("app-*.json")):
+        try:
+            state = tutor.store.load(path.stem)
+        except Exception:
+            continue  # an old session shape: skip it, keep the rest
+        if graph.uncovered(extract.passages(state)):
+            out.append(state)
+    return out
+
+
+def graph_call(path: str, body: dict) -> dict:
+    if path == "/app/graph/extract":  # read lessons not yet read: one session, or all of them
+        states = [tutor.store.load(body["id"])] if body.get("id") else uncovered_sessions()
+        if not states:  # nothing new to read: still link the record to what the graph holds
+            subjects = [i["subject"] for i in knowledge.summary()]
+            started = graph_work.start("link-all", "your record", lambda: extract.Built(cost_usd=link_record(subjects)))
+            return {"started": started, "lessons": 0}
+
+        def all_of_them():
+            total = extract.Built()
+            for state in states:
+                built = extract.build(graph, extractor, state.subject, extract.passages(state))
+                for field in ("ideas", "chains"):
+                    getattr(total, field).extend(getattr(built, field))
+                total.dropped += built.dropped
+                total.covered += built.covered
+                total.cost_usd += built.cost_usd
+                total.error = built.error or total.error
+            return total
+        started = graph_work.start("extract-all" if len(states) > 1 else states[0].id,
+                                   f"{len(states)} lesson{'s' if len(states) != 1 else ''}",
+                                   then_link(all_of_them, [s.subject for s in states]))
+        return {"started": started, "lessons": len(states)}
+    if path == "/app/graph/import":  # notes become graph ideas without a lesson
+        name, text = (body.get("name") or "notes").strip(), body.get("text") or ""
+        if not text.strip():
+            return {"started": False, "detail": "the notes are empty"}
+        subject = body.get("subject") or "maths"
+        source = graph.add_source(name, subject, extract.source_id(name))
+        started = graph_work.start(source, f"notes: {name}", then_link(
+            lambda: extract.build(graph, extractor, subject, extract.note_passages(text, source)), [subject]))
+        return {"started": started, "source": source}
+    if path == "/app/graph/delete":
+        if body.get("idea"):
+            return graph.delete_idea(body["idea"])
+        if body.get("source"):
+            return graph.delete_source(body["source"])
+        return {"ideas": [], "chains": []}
+    if path == "/app/graph/link":  # the student corrects which idea a record name belongs to (idea None = none)
+        if not (body.get("concept") or "").strip():
+            raise ValueError("a link needs the record name it corrects")
+        graph.link(body.get("subject") or "maths", {body["concept"]: body.get("idea") or None}, by="you")
+        return {"idea": graph.idea_for(body.get("subject") or "maths", body["concept"])}
+    if path == "/app/graph/positions":
+        graph.save_positions(body.get("positions") or {})
+        return {"ok": True}
+    raise KeyError(path)
 
 PROBLEMS = [  # the v0.2 starter set
     ("p01", "power_chain", "Power of a bracket", "y = (2x + 1)^5"),
@@ -309,11 +441,10 @@ def app_call(path: str, body: dict) -> dict:
                     view["review_concept"] = body["review_concept"]
         if mode == "check":
             view["lines"] = [ln for ln in body.get("lines", []) if ln.strip()]
-        record = [{**{k: item[k] for k in ("concept", "status", "review_due", "recent")},
-                   **graph.lookup(view["subject"], item["concept"])}  # its other names and claim (R5)
-                  for item in knowledge.summary() if subject_key(item["subject"]) == subject_key(view["subject"])]
+        record = known.record_for(graph, knowledge.summary(), view["subject"])  # one item per idea, all its names (R5)
         settled = prior.solid(record)  # every solid idea, however old: it is never probed again (R5)
         view["record"] = settled + [item for item in record if item not in settled][:12]
+        view["graph"] = [i["name"] for i in graph.view(view["subject"])["ideas"]][-40:]  # taught before, by name
         session, before, text = tutor.open(view), 0, None
     else:
         session, text = tutor.resume(body["id"]), body["text"]
@@ -322,7 +453,10 @@ def app_call(path: str, body: dict) -> dict:
     ms = int((time.perf_counter() - started) * 1000)
     state = tutor.store.load(session.id)
     progress = knowledge.observe(state)
-    graph.observe(state)  # an idea that turned taught joins the graph, with the chain it was built on
+    if extract.worth_reading(graph, state):  # enough new teaching: read it into the graph in the background
+        read_session(state)
+    else:
+        link_new_concepts(state)
     return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
             "knowledge": progress, "progress": state.progress,
             "learning_goal": state.learning_goal,
@@ -351,9 +485,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/health":
             return self._json({"ok": True, "ai": True})
         if url.path == "/app/progress":
-            return self._json({"knowledge": knowledge.summary()})
+            return self._json({"knowledge": known.attach(graph, knowledge.summary())})  # each with its idea
         if url.path == "/app/graph":  # the knowledge graph, optionally one subject: /app/graph?subject=maths
-            return self._json(graph.view((query.get("subject") or [None])[0]))
+            return self._json({**graph.view((query.get("subject") or [None])[0]), "positions": graph.positions(),
+                               "work": graph_work.status()})
+        if url.path == "/app/graph/status":
+            return self._json(graph_work.status())
         if url.path == "/overlay":
             return self._send(200, (WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/problems":
@@ -385,6 +522,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api_check(body))
             if self.path == "/api/hint":
                 return self._json(api_hint(body))
+            if self.path.startswith("/app/graph/"):
+                return self._json(graph_call(self.path, body))
             if self.path.startswith("/app/"):
                 return self._json(app_call(self.path, body))
             if self.path.startswith("/debug/"):

@@ -124,8 +124,9 @@ class GeckoTutor:
         state = SessionState(id=self.store.new_id(str(view.get("id", "s"))), mode=mode, role=ROLE_FOR_MODE[mode],
                              subject=view.get("subject", ""), view=dict(view))
         state.learning_goal = view.get("learning_goal")  # a structured goal already agreed by a caller
-        if mode == "learn" and view.get("notes") and not state.learning_goal:
-            state.role = "goal_setter"
+        asked = view.get("notes") or view.get("session_goal")  # notes, or a request typed with no notes
+        if mode == "learn" and asked and not state.learning_goal and not view.get("review_concept"):
+            state.role = "goal_setter"  # agree the outcome first; a clear request is agreed at once
         self.store.save(state)
         return _Session(self, state.id)
 
@@ -628,7 +629,8 @@ NEED_LEARN_PROBE = ("You are finding where the student's understanding stops, bu
                     "one probe card now with ask (kind 'probe', 2-4 choices, the right one in 'answer'), or call "
                     "probe_done if you already know where they stand.")
 NEED_GOAL = ("The session outcome is not agreed yet. Ask what they want to be able to do by the end, with "
-             "2-4 ungraded choices tied to their notes. A clear request can be agreed with set_goal instead.")
+             "2-4 ungraded choices tied to their notes, or to the topic they named when there are no notes. A clear "
+             "request can be agreed with set_goal instead.")
 MARK_NOW = (" (Gecko's own note: this is finished work. Now mark every line of their working, as in Check. "
             "The warm-up answers are not lines.)")
 WARMUP_OVER = ("(Gecko's own note: the warm-up is over. If any answer showed a missing idea (a miss, a shaky reason, "
@@ -732,6 +734,9 @@ def _opening(state: SessionState) -> str:
         lines.append("Knowledge record: " + json.dumps(v["record"]))
         if prior.note(v["record"]):
             lines.append(prior.note(v["record"]))
+    if v.get("graph"):  # R5: what earlier lessons taught, from the graph; not evidence of what the student knows
+        lines.append("Taught in earlier lessons (the knowledge graph; what was taught, not what is known; the record "
+                     "says what is known): " + "; ".join(v["graph"]))
     if v.get("review_concept"):
         lines.append("This is an unaided revisit of: " + v["review_concept"]
                      + ". Ask a fresh probe on that concept, using that exact name in concept, and ask for reasoning "

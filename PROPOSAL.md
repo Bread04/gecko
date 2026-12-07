@@ -107,12 +107,20 @@ calculus, where code can prove each line right or wrong; and their lecturers.
 | **General AI chatbots** (e.g. ChatGPT, Gemini) | Available any time; explain anything | Give the full answer by default, which cut unaided exam scores by 17% in the Turkey trial; can be wrong in maths; separate window; nothing for the lecturer |
 | **Step-by-step solver apps** (e.g. Photomath, Symbolab) | Fast, accurate worked solutions | Built to show the solution, not to find the student's own slip; mostly maths, not circuits |
 | **AI tutors that avoid giving answers** (e.g. Khanmigo) | Socratic questions | Wait for the student to ask (help in only 17% of sessions with a mistake); work inside their own content, not the student's own notes or handwriting [TBD — team to verify current features] |
+| **Open-source AI learning harnesses** (e.g. LearnHarness) | A strong teaching method: questions first to find what the learner knows, then one reasoning step at a time; a lasting knowledge graph of what was taught; free and runs on the learner's own computer | A separate chat app where the learner picks what to learn, not help on their own course notes or working; does not mark a student's written working line by line; no view for lecturers [TBD — team to verify current features] |
 | **Human tutoring** | Personal, high quality | Costly; not available at 11 pm before a deadline |
 
 **Our difference.** GUIDEAi is the only option we know of that, together: **marks the exact slip on
 the student's own page**; **makes the student answer before it teaches**; **checks every result with
 code**; **plans spaced review from the exam date**; and **tells the lecturer where notes lose
 students**.
+
+GUIDEAi's way of teaching a new idea (ask first, then teach one step at a time, then test it on a new
+case) builds on the published design of LearnHarness, an open-source project; the code is our own. That
+method is not our difference: LearnHarness is a general tool for any learner and any topic, while GUIDEAi
+works inside one university course. It starts from the lecturer's notes and the student's own working;
+code checks each step; it schedules reviews around the exam; and it shows the lecturer, anonymously,
+which page of the notes loses the class.
 
 [TBD — check this claim with a short search before submitting.]
 

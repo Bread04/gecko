@@ -495,7 +495,7 @@ const save = () => {
   localStorage.setItem(KEY, JSON.stringify(sessions));
 };
 let current = null, busy = false, filter = "all", draft = {mode:"guide"}, selected = null;
-let workspaceView = "form", knowledge = [], knowledgeError = "";
+let workspaceView = "form", knowledge = [], knowledgeError = "", taughtGraph = {ideas:[], chains:[]};
 const PROGRESS_LABEL = {exploring:"Exploring", practised:"Practised with help", independent:"Demonstrated independently", revisited:"Revisited successfully"};
 
 function renderSessions() {
@@ -697,7 +697,109 @@ function newSession(mode) {
   current = null; selected = null; draft = {mode, subject:"maths", problem:"", lines:"", notes:"", focus:"", sessionGoal:"", read:null};
   rtab = "map"; renderForm(); renderReading(); renderSessions(); renderTop(); renderServices(); renderRight();
 }
+// Learn's start: one box to say what you want to learn, files and screenshots attached to it, and suggestions.
+// What the student types is their requested outcome (session_goal); attached or pasted text is the notes.
+// A request that is not specific enough is clarified by Gecko itself, with a few choices (prompts/goal.md).
+let learnTab = "suggested";
+const LEARN_IDEAS = [
+  {icon:"∑", text:"Explain the chain rule from scratch, with an example I can check", subject:"maths"},
+  {icon:"?", text:"Why a positive medical test can still mean you're probably healthy", subject:"maths"},
+  {icon:"σ", text:"Why averaging many measurements makes them less spread out", subject:"maths"},
+  {icon:"Ω", text:"How a voltage divider sets the output voltage", subject:"physics"},
+  {icon:"∫", text:"Derive integration by parts from the product rule", subject:"maths"},
+];
+function learnNotes() { return [...(draft.files || []).map(f => f.text), draft.pasted || ""].filter(t => t.trim()).join("\n\n"); }
+function renderLearnStart() {
+  draft.files = draft.files || []; draft.pasted = draft.pasted ?? (draft.notes || ""); draft.sessionGoal = draft.sessionGoal || "";
+  const files = draft.files.map((f, i) => `<span class="ls-file"><span class="ls-file-icon">${f.kind === "image" ? "▣" : "≡"}</span>${esc(f.name)}<small>${f.lines} line${f.lines === 1 ? "" : "s"}</small><button data-drop-file="${i}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join("");
+  const examples = EXAMPLES.map((e, i) => e.mode === "learn" ? {i, e} : null).filter(Boolean);
+  const tabs = [["suggested", "Suggested"], ["files", "Files & screenshots"], ["paste", "Paste notes"]];
+  const body = {
+    suggested: LEARN_IDEAS.map((s, i) => `<button class="ls-row" data-idea="${i}"><span class="ls-icon">${s.icon}</span><span>${esc(s.text)}</span><span class="ls-go">→</span></button>`).join("")
+      + examples.map(({i, e}) => `<button class="ls-row" data-ex="${i}"><span class="ls-icon">≡</span><span>Sample lecture notes · ${esc(e.label.replace(/^notes · /, ""))}</span><span class="ls-go">→</span></button>`).join("")
+      + `<button class="ls-row" id="explore-dice"><span class="ls-icon">◔</span><span>Explore averaging · a visual lesson</span><span class="ls-go">→</span></button>`,
+    files: `<div class="drop ls-drop" id="drop">Drop or paste screenshots, photos of notes, or text files here, or <button type="button" class="upload-choose" id="choose-file">choose files</button>.
+      <small>Images are read into text you can check. Text, Markdown and LaTeX files are read as they are. PDFs are not supported yet: take screenshots of the pages.</small></div>
+      ${draft.files.length ? `<div class="ls-read">${draft.files.map((f, i) => `<details><summary>${esc(f.name)} · what Gecko read</summary><textarea data-file-text="${i}" rows="6">${esc(f.text)}</textarea></details>`).join("")}</div>` : ""}`,
+    paste: `<textarea id="ls-paste" rows="9" placeholder="Paste a page of lecture notes, slides or a textbook">${esc(draft.pasted)}</textarea>
+      <small class="ls-hint">Gecko teaches from these notes and points out steps they skip.</small>`,
+  }[learnTab];
+  $("doc").innerHTML = `<div class="form ls">
+    <h2 class="ls-title">What do you want to <em>learn</em> today?</h2>
+    <p class="lead">Say it in a sentence, add your notes if you have them. If it's broad, Gecko will ask a quick question to pin down your goal.</p>
+    <div class="ls-box" id="ls-box">
+      ${files ? `<div class="ls-files">${files}</div>` : ""}
+      <textarea id="ls-prompt" rows="2" placeholder="e.g. help me understand Bayes' theorem for my stats exam">${esc(draft.sessionGoal)}</textarea>
+      <div class="ls-tools">
+        <button class="ls-tool" id="ls-attach" title="Attach files or screenshots" aria-label="Attach files or screenshots">⊕</button>
+        <label class="ls-subject"><span>Subject</span><input id="f-subject" value="${esc(draft.subject)}" placeholder="maths" list="ls-subjects" aria-label="Subject"></label>
+        <datalist id="ls-subjects"><option value="maths"><option value="physics"><option value="chemistry"><option value="coding"><option value="economics"><option value="history"></datalist>
+        <span class="ls-notes-count">${learnNotes().trim() ? `${learnNotes().split("\n").filter(l => l.trim()).length} lines of notes` : ""}</span>
+        <button class="ls-send" id="f-start" aria-label="Start learning" title="Start (Enter)">↑</button>
+      </div>
+      <input type="file" id="file" aria-label="Choose files" accept="image/*,.txt,.md,.markdown,.tex,.csv,text/plain" multiple hidden>
+    </div>
+    <span id="f-badge"></span>
+    <p id="form-error" class="form-error" role="alert"></p>
+    <div class="ls-panel">
+      <div class="ls-tabs" role="tablist">${tabs.map(([k, label]) => `<button role="tab" aria-selected="${learnTab === k}" class="${learnTab === k ? "on" : ""}" data-tab="${k}">${label}${k === "files" && draft.files.length ? ` · ${draft.files.length}` : ""}${k === "paste" && draft.pasted.trim() ? " · added" : ""}</button>`).join("")}</div>
+      <div class="ls-body">${body}</div>
+    </div>
+  </div>`;
+  const prompt = $("ls-prompt");
+  const grow = () => { prompt.style.height = "auto"; prompt.style.height = Math.min(220, prompt.scrollHeight) + "px"; };
+  const sync = () => {
+    draft.subject = $("f-subject").value.trim(); draft.sessionGoal = prompt.value; draft.notes = learnNotes(); draft.focus = "";
+    const b = $("f-badge"); b.className = "badge " + (isChecked(draft.subject) ? "checked" : "safe");
+    b.textContent = !draft.subject || isChecked(draft.subject) ? "" : "Gecko can discuss this subject, but cannot independently verify its answers.";
+    renderTop(); };
+  prompt.oninput = () => { grow(); sync(); }; $("f-subject").oninput = sync; grow(); sync();
+  prompt.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); start(); } };
+  $("f-start").onclick = start;
+  $("ls-attach").onclick = () => $("file").click();
+  $("file").onchange = () => { addLearnFiles([...$("file").files]); $("file").value = ""; };
+  $("ls-box").ondragover = e => { e.preventDefault(); $("ls-box").classList.add("over"); };
+  $("ls-box").ondragleave = () => $("ls-box").classList.remove("over");
+  $("ls-box").ondrop = e => { e.preventDefault(); $("ls-box").classList.remove("over"); addLearnFiles([...e.dataTransfer.files]); };
+  document.querySelectorAll("[data-drop-file]").forEach(b => b.onclick = () => { draft.files.splice(+b.dataset.dropFile, 1); renderLearnStart(); });
+  document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { learnTab = b.dataset.tab; renderLearnStart(); });
+  document.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => { const s = LEARN_IDEAS[+b.dataset.idea];
+    draft.sessionGoal = s.text; draft.subject = s.subject; renderLearnStart(); $("ls-prompt").focus(); });
+  document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { const e = EXAMPLES[+b.dataset.ex];
+    Object.assign(draft, {subject:e.subject, pasted:e.notes || "", files:[], sessionGoal:e.focus ? `Understand ${e.focus}` : "", read:null});
+    learnTab = "paste"; renderLearnStart(); renderServices(); });
+  if ($("explore-dice")) $("explore-dice").onclick = showExplore;
+  if ($("choose-file")) $("choose-file").onclick = () => $("file").click();
+  if ($("drop")) { const d = $("drop");
+    d.ondragover = e => { e.preventDefault(); d.classList.add("over"); }; d.ondragleave = () => d.classList.remove("over");
+    d.ondrop = e => { e.preventDefault(); d.classList.remove("over"); addLearnFiles([...e.dataTransfer.files]); }; }
+  document.querySelectorAll("[data-file-text]").forEach(t => t.oninput = () => { draft.files[+t.dataset.fileText].text = t.value; sync(); });
+  if ($("ls-paste")) $("ls-paste").oninput = e => { draft.pasted = e.target.value; sync(); };
+}
+async function addLearnFiles(list) {
+  const error = message => { if ($("form-error")) $("form-error").textContent = message; };
+  for (const file of list) {
+    if (!file) continue;
+    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") { error(`${file.name}: PDFs are not supported yet. Take screenshots of the pages instead.`); continue; }
+    try {
+      let text, kind = "text";
+      if (file.type.startsWith("image/")) {
+        kind = "image"; busy = true; renderTop(); if ($("ls-box")) $("ls-box").classList.add("reading");
+        const fd = new FormData(); fd.append("image", file);
+        const r = await fetch("/app/read", {method:"POST", body:fd}); const data = await r.json();
+        busy = false; renderTop();
+        if (data.error) throw new Error(data.error);
+        text = data.notes || [data.problem, ...(data.lines || []).map(l => l.text)].filter(Boolean).join("\n");
+        if (!draft.subject && data.subject) draft.subject = data.subject;
+      } else text = await file.text();
+      if (!text.trim()) throw new Error("nothing readable was found");
+      draft.files.push({name: file.name || "screenshot.png", kind, text, lines: text.split("\n").filter(l => l.trim()).length});
+    } catch (e) { busy = false; renderTop(); error(`${file.name || "That file"}: ${e.message}`); }
+  }
+  if (draft.mode === "learn" && !current) { learnTab = draft.files.length ? "files" : learnTab; const kept = $("form-error") ? $("form-error").textContent : ""; renderLearnStart(); if (kept) $("form-error").textContent = kept; }
+}
 function renderForm() {
+  if (draft.mode === "learn") return renderLearnStart();
   const learn = draft.mode === "learn";
   const HEAD = {check:["Check my working", "Gecko marks your lines and points at the first slip. It never writes the answer for you."],
     guide:["Guide me through a problem", "Start from a blank page. Gecko asks questions and gives the smallest hint when you stall."],
@@ -740,7 +842,8 @@ function renderForm() {
   $("f-start").onclick = start;
   $("doc").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) start(); };
 }
-document.addEventListener("paste", e => { if (current) return; const f = [...e.clipboardData.files].find(f => f.type.startsWith("image/")); if (f) readImage(f); });
+document.addEventListener("paste", e => { if (current) return; const f = [...e.clipboardData.files].find(f => f.type.startsWith("image/")); if (!f) return;
+  if (draft.mode === "learn" && workspaceView !== "knowledge") { e.preventDefault(); addLearnFiles([f]); } else readImage(f); });
 async function readImage(file) {
   if (!file) return;
   const fd = new FormData(); fd.append("image", file);
@@ -1154,12 +1257,12 @@ function start() {
   const d = draft;
   const invalid = (id, message) => { if ($("form-error")) $("form-error").textContent = message; if ($(id)) $(id).focus(); };
   if (d.mode === "learn") {
-    if (!(d.notes || "").trim() && !d.goal) { invalid("f-notes", "Add your notes or choose an example to start."); return; }
+    if (!(d.notes || "").trim() && !d.goal && !(d.sessionGoal || "").trim()) { invalid("ls-prompt", "Say what you want to learn, or attach your notes."); return; }
     workspaceView = "session";
     const head = ((d.sessionGoal || "").trim() || (d.focus || "").trim() || d.goal || d.notes.trim().split("\n")[0]).replace(/\s+/g, " ");
     current = {id:"pending-" + Date.now(), title: head.length > 60 ? head.slice(0, 57) + "…" : head, mode:"learn", subject:d.subject || "maths",
-               liveMode:"learn", role:d.notes ? "goal_setter" : "prober", sessionGoal:d.sessionGoal || "",
-               problem:"", notes:d.notes, focus:d.focus.trim(), lines:[], sent:[], marks:[], transcript:[], traces:[], status:"waiting",
+               liveMode:"learn", role:(d.notes || d.sessionGoal) && !d.review_concept ? "goal_setter" : "prober", sessionGoal:d.sessionGoal || "",
+               problem:"", notes:d.notes || "", focus:(d.focus || "").trim(), lines:[], sent:[], marks:[], transcript:[], traces:[], status:"waiting",
                updated:Date.now(), read:d.read, readUsedOnTurn: d.read ? 0 : -1, safe:!isChecked(d.subject)};
     sessions.unshift(current); renderSessions();
     call("/app/open", {mode:"learn", subject:current.subject, notes:d.notes, focus:current.focus, session_goal:d.sessionGoal || "", goal:d.goal, review_concept:d.review_concept});
@@ -1189,6 +1292,8 @@ async function loadKnowledge() {
     const response = await fetch("/app/progress");
     if (!response.ok) throw new Error("Progress could not be loaded. Try again after restarting Gecko.");
     knowledge = (await response.json()).knowledge || []; knowledgeError = "";
+    const graphResponse = await fetch("/app/graph");  // R5: what was taught, kept apart from the evidence
+    if (graphResponse.ok) taughtGraph = await graphResponse.json();
   } catch (error) { knowledgeError = error.message; }
   if (workspaceView === "knowledge") renderKnowledge();
 }
@@ -1204,25 +1309,262 @@ function showKnowledge() {
   renderTop(); renderReading(); renderSessions(); renderKnowledge(); loadKnowledge();
 }
 function renderKnowledge() {
-  const list = knowledge.slice().sort((a,b) => Number(b.review_due) - Number(a.review_due) || b.last_seen - a.last_seen);
-  $("doc").innerHTML = `<h2 class="workspace-heading">Your understanding, over time</h2>
-    <p class="record-intro">This record belongs to the student using this local prototype. It tracks assessed answers across sessions. Reading a page or saying “ok” does not advance it.</p>
-    ${knowledgeError ? `<p class="form-error" role="alert">${esc(knowledgeError)}</p><button class="btn ghost" id="retry-progress">Try again</button>` : ""}
-    ${!list.length && !knowledgeError ? `<div class="record-empty"><h3>Your first idea starts here</h3><p>Complete a check in a lesson to begin building your record.</p><button class="btn primary" id="first-lesson">Learn from my notes</button></div>` : ""}
-    ${list.map((item, index) => `<article class="record-card"><span class="label">${esc(item.subject)}${item.review_due ? ` · <span class="due">Ready to revisit</span>` : ""}</span>
-      <h3>${math(texify(item.concept,item.subject))}</h3><div class="learning-progress ${item.status}"><strong>${PROGRESS_LABEL[item.status] || "Exploring"}</strong></div>
-      <p>${item.attempts} assessed answer${item.attempts === 1 ? "" : "s"} · last seen ${new Date(item.last_seen*1000).toLocaleDateString()}</p>
-      <button class="btn ghost" data-review="${index}">Revisit without hints</button>
-      ${supplement("See the evidence", item.recent.map(event => `<div class="recent-evidence"><span class="label">${event.guessed ? "Guessed · not demonstrated" : event.retention_check ? "Unaided revisit" : event.independent ? "Independent transfer check" : event.correct ? "Correct check" : "Not yet"}</span>
-        <p>${math(event.prompt)}</p>${event.picked ? `<p>Your answer: ${math(event.picked)}</p>` : ""}${event.thinking ? `<p>Your reasoning: ${math(event.thinking)}</p>` : ""}${event.confidence !== null ? `<small>Reported confidence: ${esc(event.confidence)}% · recorded separately from correctness</small>` : ""}</div>`).join(""))}</article>`).join("")}`;
-  if ($("first-lesson")) $("first-lesson").onclick = () => newSession("learn");
+  $("doc").innerHTML = (knowledgeError ? `<p class="form-error" role="alert">${esc(knowledgeError)}</p><button class="btn ghost" id="retry-progress">Try again</button>` : "") + graphHTML();
+  initKnowledgeGraph();
   if ($("retry-progress")) $("retry-progress").onclick = loadKnowledge;
-  document.querySelectorAll("[data-review]").forEach(button => button.onclick = () => {
-    const item = list[Number(button.dataset.review)];
-    draft = {mode:"learn", subject:item.subject, notes:"", focus:"", review_concept:item.concept, goal:`Revisit ${item.concept}. Check my understanding on a fresh question before showing an explanation.`, read:null};
-    start();
-  });
   document.querySelector(".doc").scrollTop = 0;
+}
+// R5 knowledge graph, drawn like a note graph. Each dot is one idea (a claim); an arrow runs from a premise to
+// the idea it leads to. When several premises lead to an idea only together, their lines meet at a small
+// junction first, so "A and B give C" never looks like "A gives C". A soft glow groups the ideas each lesson or
+// notes file first taught. Drag dots, drag the background to pan, scroll to zoom; layout is saved, meaning is not
+// changed by it. Colour comes from the evidence record, which is kept apart from the graph.
+let kgMode = "graph", kgQuery = "", kgPoll = null, kgExpanded = false, kgPicked = null;
+addEventListener("keydown", e => { if (e.key === "Escape" && kgExpanded && window.kgSetExpanded) window.kgSetExpanded(false); });
+function graphHTML() {
+  const ideas = taughtGraph.ideas || [];
+  return `<h2 class="workspace-heading graph-heading">Ideas from your lessons</h2>
+    <p class="record-intro">Each dot is one idea; an arrow runs from an idea to one it helps build, and lines that meet at a small dot mean those ideas are needed together. Glows group what each lesson taught. Colour shows what your answers have demonstrated. Click the graph to expand it.</p>
+    <div class="kg-stage" id="kg-stage"><div class="kg-bar"><input id="kg-search" placeholder="Search ideas…" value="${esc(kgQuery)}" autocomplete="off">
+      <button class="btn ghost" id="kg-toggle">${kgMode === "graph" ? "Chains" : "Graph"}</button>
+      <button class="btn ghost" id="kg-import">Import notes…</button>
+      <button class="btn ghost" id="kg-read" title="Read lessons not yet in the graph">Read past lessons</button>
+      <span id="kg-work" class="kg-work"></span></div>
+    <div id="kg-importbox" class="kg-importbox" hidden>
+      <div class="kg-row"><input id="kg-name" placeholder="Name, e.g. Week 3 lecture"><input id="kg-subject" placeholder="Subject" value="maths">
+        <label class="btn ghost kg-file">Choose file<input type="file" id="kg-file" accept=".md,.txt,.tex,text/plain" hidden></label></div>
+      <textarea id="kg-text" rows="6" placeholder="Paste notes, or choose a text or Markdown file"></textarea>
+      <div class="kg-row"><span class="label">Gecko reads the notes into ideas and chains, each pointing back to its line.</span><button class="btn primary" id="kg-go">Import</button></div></div>
+    ${ideas.length ? `<div class="kgraph" ${kgMode === "graph" ? "" : "hidden"}><canvas id="kgraph"></canvas>
+      <div class="kg-legend"><span><i class="solid"></i>Solid</span><span><i class="shown"></i>Shown on your own</span><span><i class="other"></i>Not yet shown</span></div>
+      <div class="kg-help">scroll to zoom · drag to move</div>
+      <button class="btn ghost kg-expand" id="kg-expand" title="Expand the graph">Expand</button></div>
+      <div id="kg-chains" class="kg-chains" ${kgMode === "chains" ? "" : "hidden"}></div>
+      <div id="kg-detail" class="kg-detail">Click an idea to read it.</div>`
+      : `<div class="record-empty"><p>No ideas yet. Each lesson is read into ideas after it, or import notes, or read your past lessons.</p></div>`}</div>`;
+}
+const SYMBOL = {sigma:"σ", mu:"μ", sqrt:"√", cap:"∩", cup:"∪", mid:"|", to:"→", infty:"∞", sum:"Σ", int:"∫", lambda:"λ",
+  theta:"θ", pi:"π", le:"≤", ge:"≥", neq:"≠", approx:"≈", cdot:"·", times:"×", alpha:"α", beta:"β"};
+function plainName(text) {  // a canvas label cannot typeset maths: show it as plain symbols
+  return String(text || "").replace(/\$([^$]*)\$/g, "$1").replace(/\\bar\s*\{?\s*([A-Za-z])\s*\}?/g, "$1\u0304")
+    .replace(/\\([a-zA-Z]+)/g, (_, name) => SYMBOL[name] ?? "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+}
+function sourceKey(s) { return s ? (s.session || s.source || "") : ""; }
+function sourceLabel(s) {
+  if (!s) return "Unknown source";
+  if (s.source) { const src = (taughtGraph.sources || []).find(x => x.id === s.source);
+    return `Notes: ${src ? src.name : s.source}${s.notes_line ? `, line ${s.notes_line}` : ""}`; }
+  const lesson = sessions.find(x => x.id === s.session);
+  return `Lesson: ${lesson ? lesson.title : s.session}`;
+}
+async function reloadGraph() {
+  const r = await fetch("/app/graph"); if (r.ok) taughtGraph = await r.json();
+  if (workspaceView === "knowledge") renderKnowledge();
+}
+async function graphPost(path, body) {
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  const out = await r.json(); if (!r.ok) throw new Error(out.detail || "The graph could not be changed."); return out;
+}
+function showWork(work) {
+  const box = $("kg-work"); if (!box || !work) return;
+  const last = work.last || {};
+  box.textContent = work.running.length ? `Reading ${work.running.join(", ")}…`
+    : last.error ? `Last read: ${last.error}` : last.label ? `Read ${last.label}: ${last.ideas} ideas, ${last.chains} chains` : "";
+  if (work.running.length && !kgPoll) kgPoll = setInterval(async () => {
+    const r = await fetch("/app/graph/status"); if (!r.ok) return; const status = await r.json();
+    if (!status.running.length) { clearInterval(kgPoll); kgPoll = null; taughtGraph.work = status; await reloadGraph(); }
+    else showWork(status);
+  }, 3000);
+}
+function initKnowledgeGraph() {
+  if (!$("kg-search")) return;
+  const ideas = taughtGraph.ideas || [], chains = taughtGraph.chains || [];
+  showWork(taughtGraph.work);
+  if (kgExpanded) { $("kg-stage").classList.add("expanded"); document.body.classList.add("kg-open"); }
+  window.kgSetExpanded = on => { kgExpanded = on; document.body.classList.toggle("kg-open", on); renderKnowledge(); };  // chains view
+  $("kg-toggle").onclick = () => { kgMode = kgMode === "graph" ? "chains" : "graph"; renderKnowledge(); };
+  $("kg-import").onclick = () => { $("kg-importbox").hidden = !$("kg-importbox").hidden; };
+  $("kg-file").onchange = e => { const f = e.target.files[0]; if (!f) return;
+    if (!$("kg-name").value) $("kg-name").value = f.name;
+    f.text().then(text => { $("kg-text").value = text; }); };
+  $("kg-go").onclick = async () => {
+    try { const out = await graphPost("/app/graph/import", {name: $("kg-name").value || "Notes", subject: $("kg-subject").value || "maths", text: $("kg-text").value});
+      if (!out.started) throw new Error(out.detail || "Those notes are already being read.");
+      $("kg-importbox").hidden = true; const r = await fetch("/app/graph/status"); showWork(await r.json());
+    } catch (error) { $("kg-work").textContent = error.message; } };
+  $("kg-read").onclick = async () => {
+    try { const out = await graphPost("/app/graph/extract", {});
+      if (!out.started) { $("kg-work").textContent = out.detail || "Already reading."; return; }
+      const r = await fetch("/app/graph/status"); showWork(await r.json());
+    } catch (error) { $("kg-work").textContent = error.message; } };
+  if (!ideas.length) return;
+
+  const entryOf = idea => {  // the server links each record concept to its idea; the newest evidence speaks for it
+    const linked = knowledge.filter(k => k.idea === idea.id).sort((a, b) => b.last_seen - a.last_seen);
+    return linked[0] || null;
+  };
+  const status = idea => (entryOf(idea) || {}).status || "";
+  const css = getComputedStyle(document.body), ink = css.getPropertyValue("--ink").trim() || "#eee";
+  const muted = css.getPropertyValue("--muted").trim() || "#888", accent = css.getPropertyValue("--accent").trim() || "#e0b84f";
+  const COLOUR = {revisited: accent, independent: "#7fb6a4"}, HUES = [280, 190, 40, 330, 120, 220, 0, 160];
+  const saved = taughtGraph.positions || {};
+  const clusterOf = {}, clusters = [];
+  ideas.forEach(idea => { const key = sourceKey(idea.sources[0]) || "none";
+    if (!(key in clusterOf)) { clusterOf[key] = clusters.length; clusters.push({key, source: idea.sources[0]}); } });
+  const nodes = ideas.map((idea, i) => { const c = clusterOf[sourceKey(idea.sources[0]) || "none"], a = c * 2.4, p = saved[idea.id];
+    return {idea, x: p ? p[0] : Math.cos(a) * 160 + Math.cos(i) * 30, y: p ? p[1] : Math.sin(a) * 160 + Math.sin(i) * 30,
+            vx: 0, vy: 0, status: status(idea), cluster: c, links: new Set()}; });
+  const byId = Object.fromEntries(nodes.map(n => [n.idea.id, n]));
+  const routes = chains.map(c => ({chain: c, premises: c.premises.map(p => byId[p]).filter(Boolean), conclusion: byId[c.conclusion]}))
+    .filter(r => r.conclusion && r.premises.length);
+  routes.forEach(r => r.premises.forEach(p => { p.links.add(r.conclusion); r.conclusion.links.add(p); }));
+  nodes.forEach(n => n.r = 3.5 + Math.min(7, n.links.size * 1.4));
+  const matches = n => kgQuery && [n.idea.name, n.idea.claim, ...n.idea.names].join(" ").toLowerCase().includes(kgQuery.toLowerCase());
+  let picked = null;
+  const show = n => {
+    picked = n; kgPicked = n.idea.id; const idea = n.idea, subject = idea.subject;
+    const sameSubject = k => k.subject.toLowerCase().replace(/^math(ematic)?s?$/, "maths") === subject.toLowerCase().replace(/^math(ematic)?s?$/, "maths");
+    const calls = knowledge.filter(k => k.idea === idea.id), others = knowledge.filter(k => sameSubject(k) && k.idea !== idea.id);
+    const ideaName = id => { const other = byId[id]; return other ? plainName(other.idea.name) : ""; };
+    const ways = routes.filter(r => r.conclusion === n).map(r => r.premises.map(p => `<button class="kg-link" data-id="${p.idea.id}">${math(texify(p.idea.name, subject))}</button>`).join(" <em>and</em> "));
+    const builds = routes.filter(r => r.premises.includes(n)).map(r => `<button class="kg-link" data-id="${r.conclusion.idea.id}">${math(texify(r.conclusion.idea.name, subject))}</button>`);
+    const label = {revisited: "Solid: Gecko starts from it and does not test it again", independent: "Shown on your own; a later revisit makes it solid"}[n.status] || "Not yet shown on your own";
+    $("kg-detail").innerHTML = `<span class="label">${esc(subject)} · ${esc(label)}</span><h3>${math(texify(idea.name, subject))}</h3>
+      ${idea.claim && idea.claim !== idea.name ? `<p>${math(idea.claim)}</p>` : ""}
+      ${(idea.statements || []).length ? `<p class="aka">Also stated as: ${idea.statements.map(s => math(s)).join(" · ")}</p>` : ""}
+      ${ways.length ? `<p><span class="label">Built on</span> ${ways.join(" <span class='label'>or</span> ")}</p>` : ""}
+      ${builds.length ? `<p><span class="label">Helps build</span> ${[...new Set(builds)].join(", ")}</p>` : ""}
+      ${idea.names.length ? `<p class="aka">Also met as: ${idea.names.map(esc).join(", ")}</p>` : ""}
+      <p class="kg-sources">${idea.sources.filter((s, i, all) => all.findIndex(o => sourceLabel(o) === sourceLabel(s)) === i).map(s => s.session && sessions.find(x => x.id === s.session)
+        ? `<button class="kg-src" data-session="${esc(s.session)}">${esc(sourceLabel(s))}</button>` : `<span>${esc(sourceLabel(s))}</span>`).join("")}</p>
+      ${entryOf(idea) && entryOf(idea).review_due ? `<p class="kg-due">Ready to revisit</p>` : ""}
+      <div class="kg-names"><span class="label">Your record calls this</span>
+        ${calls.length ? calls.map((k, i) => `<span class="kg-name">${math(texify(k.concept, subject))}<button data-unlink="${i}" title="This record name is not this idea" aria-label="Unlink ${esc(k.concept)}">×</button></span>`).join("")
+          : `<span class="kg-none">no record name yet</span>`}
+        ${others.length ? `<select id="kg-relink" aria-label="Link a record name to this idea"><option value="">Link a record name to this idea…</option>
+          ${others.map((k, i) => `<option value="${i}">${esc(plainName(k.concept))}${k.idea ? ` (now: ${esc(ideaName(k.idea))})` : " (no idea yet)"}</option>`).join("")}</select>` : ""}</div>
+      <div class="kg-actions">${entryOf(idea) ? `<button class="btn ghost" id="kg-revisit">Revisit without hints</button>` : ""}<button class="btn ghost" id="kg-learn">Learn what this leads to</button><button class="btn ghost danger" id="kg-delete">Delete idea</button></div>`;
+    $("kg-detail").querySelectorAll(".kg-link").forEach(b => b.onclick = () => byId[b.dataset.id] && show(byId[b.dataset.id]));
+    const relink = async (k, to) => {  // the student's correction: kept, and never re-matched by the model
+      try { await graphPost("/app/graph/link", {subject: k.subject, concept: k.concept, idea: to}); await loadKnowledge(); }
+      catch (error) { $("kg-detail").insertAdjacentHTML("beforeend", `<p class="form-error">${esc(error.message)}</p>`); } };
+    $("kg-detail").querySelectorAll("[data-unlink]").forEach(b => b.onclick = () => relink(calls[Number(b.dataset.unlink)], null));
+    if ($("kg-relink")) $("kg-relink").onchange = e => { if (e.target.value !== "") relink(others[Number(e.target.value)], idea.id); };
+    $("kg-detail").querySelectorAll(".kg-src").forEach(b => b.onclick = () => { const s = sessions.find(x => x.id === b.dataset.session); if (s && !busy) { setExpanded(false); open(s); } });
+    if ($("kg-revisit")) $("kg-revisit").onclick = () => { const entry = entryOf(idea); setExpanded(false);
+      draft = {mode:"learn", subject: entry.subject, notes:"", focus:"", review_concept: entry.concept, read:null,
+               goal:`Revisit ${entry.concept}. Check my understanding on a fresh question before showing an explanation.`}; start(); };
+    $("kg-learn").onclick = () => { setExpanded(false); draft = {mode:"learn", subject, notes:"", focus:"", read:null,
+      goal:`Build on what I know: ${plainName(idea.claim || idea.name)}. Teach me what this leads to next.`}; start(); };
+    $("kg-delete").onclick = async () => { if (!confirm(`Delete "${plainName(idea.name)}" and the chains that use it? Your answers and progress are kept.`)) return;
+      await graphPost("/app/graph/delete", {idea: idea.id}); await reloadGraph(); };
+  };
+  $("kg-search").oninput = e => { kgQuery = e.target.value.trim(); if (kgMode === "chains") renderChains(); };
+  $("kg-search").onkeydown = e => { if (e.key !== "Enter") return; const hit = nodes.find(matches); if (hit) { show(hit); centre(hit); } };
+  function renderChains() {
+    const groups = {};
+    routes.forEach(r => { const key = sourceKey(r.chain.sources[0]) || "none"; (groups[key] = groups[key] || {source: r.chain.sources[0], rows: []}).rows.push(r); });
+    const lone = nodes.filter(n => !n.links.size);
+    const q = kgQuery.toLowerCase(), keep = r => !q || [r.conclusion, ...r.premises].some(n => matches(n));
+    $("kg-chains").innerHTML = Object.entries(groups).map(([key, g]) => { const rows = g.rows.filter(keep); if (!rows.length) return "";
+      return `<section><div class="kg-chead"><span class="label">${esc(sourceLabel({...g.source, notes_line: null}))}</span>
+        <button class="btn ghost danger kg-drop" data-source="${esc(key)}">Remove from graph</button></div>
+        ${rows.map(r => `<div class="kg-chain">${r.premises.map(p => `<button class="kg-link" data-id="${p.idea.id}">${math(texify(p.idea.name, p.idea.subject))}</button>`).join(` <span class="label">and</span> `)}
+          <span class="kg-arrow">⇒</span> <button class="kg-link" data-id="${r.conclusion.idea.id}">${math(texify(r.conclusion.idea.name, r.conclusion.idea.subject))}</button></div>`).join("")}</section>`; }).join("")
+      + (lone.filter(n => !q || matches(n)).length ? `<section><div class="kg-chead"><span class="label">Ideas not yet linked</span></div><div class="kg-lone">${lone.filter(n => !q || matches(n)).map(n => `<button class="kg-link" data-id="${n.idea.id}">${math(texify(n.idea.name, n.idea.subject))}</button>`).join("")}</div></section>` : "");
+    $("kg-chains").querySelectorAll(".kg-link").forEach(b => b.onclick = () => byId[b.dataset.id] && show(byId[b.dataset.id]));
+    $("kg-chains").querySelectorAll(".kg-drop").forEach(b => b.onclick = async () => {
+      if (!confirm("Remove what this source added to the graph? Ideas also taught elsewhere stay. Your answers and progress are kept.")) return;
+      await graphPost("/app/graph/delete", {source: b.dataset.source}); await reloadGraph(); });
+  }
+  if (kgMode === "chains") { renderChains(); return; }
+
+  const canvas = $("kgraph"), ctx = canvas.getContext("2d");
+  function setExpanded(on) {
+    kgExpanded = on; const stage = $("kg-stage"); if (!stage) return;
+    stage.classList.toggle("expanded", on); document.body.classList.toggle("kg-open", on);
+    $("kg-expand").textContent = on ? "Close" : "Expand";
+    const detail = $("kg-detail"), wrap = canvas.parentElement;
+    if (on) wrap.appendChild(detail); else wrap.after(detail);
+    const [oldW, oldH] = [w, h]; size(); ox += (w - oldW) / 2; oy += (h - oldH) / 2;  // keep the same middle in view
+    if (picked) centre(picked);
+  }
+  window.kgSetExpanded = setExpanded;
+  $("kg-expand").onclick = () => setExpanded(!kgExpanded);
+  let w = 0, h = 0, scale = Math.min(1.3, Math.max(0.35, 1.3 * Math.sqrt(40 / nodes.length))), ox = 0, oy = 0, heat = Object.keys(saved).length >= nodes.length ? 0.15 : 1;
+  let hover = null, drag = null, pan = null, savedOnce = false;
+  function size() { const box = canvas.parentElement.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    w = box.width; h = kgExpanded ? box.height : 520; canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.height = h + "px"; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  size(); ox = w / 2; oy = h / 2;
+  const centre = n => { ox = w / 2 - n.x * scale; oy = h / 2 - n.y * scale; };
+  const junction = r => { const mx = r.premises.reduce((s, p) => s + p.x, 0) / r.premises.length, my = r.premises.reduce((s, p) => s + p.y, 0) / r.premises.length;
+    return [mx * 0.45 + r.conclusion.x * 0.55, my * 0.45 + r.conclusion.y * 0.55]; };
+  function save() { graphPost("/app/graph/positions", {positions: Object.fromEntries(nodes.map(n => [n.idea.id, [Math.round(n.x), Math.round(n.y)]]))}).catch(() => {}); }
+  function step() {
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i], b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y; const d2 = dx * dx + dy * dy || 0.01, d = Math.sqrt(d2);
+      const f = (a.cluster === b.cluster ? 900 : 2200) / d2 * heat; dx /= d; dy /= d;
+      a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+    }
+    routes.forEach(r => r.premises.forEach(a => { const b = r.conclusion, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - 75) * 0.02 * heat;
+      a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f; }));
+    const centres = clusters.map((_, c) => { const m = nodes.filter(n => n.cluster === c); return [m.reduce((s, n) => s + n.x, 0) / m.length, m.reduce((s, n) => s + n.y, 0) / m.length]; });
+    nodes.forEach(n => { const [cx, cy] = centres[n.cluster];
+      n.vx += (cx - n.x) * 0.006 * heat - n.x * 0.003 * heat; n.vy += (cy - n.y) * 0.006 * heat - n.y * 0.003 * heat;
+      if (n !== drag) { n.x += n.vx; n.y += n.vy; } n.vx *= 0.8; n.vy *= 0.8; });
+    heat = Math.max(0.01, heat * 0.994);
+    if (!savedOnce && heat < 0.05) { savedOnce = true; save(); }
+    return centres;
+  }
+  function arrow(x1, y1, x2, y2, r) {
+    const d = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / d, uy = (y2 - y1) / d, tx = x2 - ux * (r + 2), ty = y2 - uy * (r + 2), s = 5 / scale;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - ux * s - uy * s * 0.6, ty - uy * s + ux * s * 0.6); ctx.lineTo(tx - ux * s + uy * s * 0.6, ty - uy * s - ux * s * 0.6); ctx.closePath(); ctx.fill();
+  }
+  function draw(centres) {
+    ctx.clearRect(0, 0, w, h); ctx.save(); ctx.translate(ox, oy); ctx.scale(scale, scale);
+    clusters.forEach((cl, c) => { const m = nodes.filter(n => n.cluster === c); if (m.length < 2) return; const [cx, cy] = centres[c];
+      const rad = Math.max(...m.map(n => Math.hypot(n.x - cx, n.y - cy))) + 60, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      g.addColorStop(0, `hsla(${HUES[c % HUES.length]}, 45%, 45%, 0.16)`); g.addColorStop(1, `hsla(${HUES[c % HUES.length]}, 45%, 45%, 0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 7); ctx.fill(); });
+    const focus = hover || picked, near = n => focus && (n === focus || focus.links.has(n)), searching = !!kgQuery;
+    routes.forEach(r => { const lit = focus && (r.conclusion === focus || r.premises.includes(focus));
+      ctx.strokeStyle = ctx.fillStyle = lit ? accent : muted; ctx.globalAlpha = (focus || searching) && !lit ? 0.12 : lit ? 0.95 : 0.45; ctx.lineWidth = (lit ? 1.6 : 1) / scale;
+      if (r.premises.length === 1) return arrow(r.premises[0].x, r.premises[0].y, r.conclusion.x, r.conclusion.y, r.conclusion.r);
+      const [jx, jy] = junction(r);
+      r.premises.forEach(p => { ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(jx, jy); ctx.stroke(); });
+      arrow(jx, jy, r.conclusion.x, r.conclusion.y, r.conclusion.r);
+      ctx.beginPath(); ctx.arc(jx, jy, 2.2 / scale, 0, 7); ctx.fill(); });
+    nodes.forEach(n => { const hit = matches(n); ctx.globalAlpha = (focus && !near(n)) || (searching && !hit) ? 0.18 : 1;
+      ctx.fillStyle = COLOUR[n.status] || "#b5b5b5"; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 7); ctx.fill();
+      if (n === picked || hit) { ctx.strokeStyle = hit ? accent : ink; ctx.lineWidth = 2 / scale; ctx.stroke(); }
+      if (near(n) || hit || scale > 1.6 || n.links.size >= (nodes.length > 80 ? 4 : 2)) {
+        const label = plainName(n.idea.name); ctx.fillStyle = ink; ctx.font = `${12 / scale}px system-ui, sans-serif`; ctx.textAlign = "center";
+        ctx.fillText(label.length > 34 ? label.slice(0, 33) + "…" : label, n.x, n.y + n.r + 13 / scale); } });
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+  function frame() { if (!canvas.isConnected) return; draw(step()); requestAnimationFrame(frame); }
+  const world = e => { const b = canvas.getBoundingClientRect(); return [(e.clientX - b.left - ox) / scale, (e.clientY - b.top - oy) / scale]; };
+  const hit = e => { const [x, y] = world(e); return nodes.find(n => Math.hypot(n.x - x, n.y - y) <= n.r + 4 / scale) || null; };
+  let pressed = null;
+  canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); const n = hit(e); pressed = [e.clientX, e.clientY];
+    if (n) { drag = n; drag.moved = false; } else pan = [e.clientX - ox, e.clientY - oy]; };
+  canvas.onpointermove = e => {
+    if (drag) { [drag.x, drag.y] = world(e); drag.vx = drag.vy = 0; drag.moved = true; heat = Math.max(heat, 0.25); return; }
+    if (pan) { ox = e.clientX - pan[0]; oy = e.clientY - pan[1]; return; }
+    hover = hit(e); canvas.style.cursor = hover ? "pointer" : "grab"; };
+  canvas.onpointerup = e => {
+    const still = pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 4;
+    if (!kgExpanded && still) { const n = drag; drag = null; pan = null; setExpanded(true); if (n) show(n); return; }
+    if (drag) { if (!drag.moved) show(drag); else save(); } drag = null; pan = null; };
+  canvas.onpointerleave = () => { hover = null; };
+  canvas.onwheel = e => { e.preventDefault(); const b = canvas.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+    const next = Math.min(5, Math.max(0.25, scale * Math.exp(-e.deltaY * 0.0015)));
+    ox = mx - (mx - ox) * next / scale; oy = my - (my - oy) * next / scale; scale = next; };
+  addEventListener("resize", () => { if (canvas.isConnected) size(); });
+  if (kgExpanded) setExpanded(true);
+  if (kgPicked && byId[kgPicked]) show(byId[kgPicked]);  // after a change, the same idea stays open
+  frame();
 }
 const DICE_NOTES = String.raw`Averaging independent fair dice
 Let $X$ be one fair six-sided die roll. $E[X]=3.5$ and $\operatorname{Var}(X)=35/12$.

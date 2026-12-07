@@ -167,3 +167,14 @@ def test_a_rejected_diagnostic_is_rephrased_without_weakening_the_checker(tmp_pa
     assert session.send(None).card.kind == "probe"
     assert sum(text.startswith("ERROR") for text in results(tutor, session)) == 2
     assert "Change the question" in str(model.requests[-1])
+
+
+def test_a_typed_request_without_notes_is_clarified_first_but_a_review_is_not(tmp_path):
+    from gecko.core.tutor import GeckoTutor
+    from scripted_model import ScriptedModel
+    tutor = GeckoTutor(ScriptedModel([]), data_dir=tmp_path)
+    typed = tutor.open({"id": "app", "kind": "learn", "subject": "maths", "notes": "", "session_goal": "bayes"})
+    assert tutor.store.load(typed.id).role == "goal_setter"
+    review = tutor.open({"id": "app", "kind": "learn", "subject": "maths", "notes": "", "session_goal": "",
+                         "goal": "Revisit x", "review_concept": "x"})
+    assert tutor.store.load(review.id).role == "prober"
