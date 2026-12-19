@@ -17,6 +17,7 @@ import json
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Callable
 
 from gecko.evals.baseline import compare, load_baseline, render_comparison, save_baseline
 from gecko.evals.cases import KINDS, load_cases
@@ -35,8 +36,9 @@ def _gecko(helpers: frozenset = frozenset()):
     from gecko.core.tutor import GeckoTutor
 
     run_dir = RUNS / datetime.now().strftime("%Y%m%d-%H%M%S")  # session files kept for replay/debugging
+    helper = lambda name: model.DeepSeekModel() if name in helpers else None  # noqa: E731
     return GeckoTutor(model.DeepSeekModel(), data_dir=run_dir,
-                      **{h: model.DeepSeekModel() for h in HELPERS if h in helpers})
+                      card_checker=helper("card_checker"), page_reviewer=helper("page_reviewer"))
 
 
 def _helpers(text: str) -> frozenset:
@@ -47,7 +49,7 @@ def _helpers(text: str) -> frozenset:
     return names
 
 
-TUTORS = {"dummy": DummyTutor, "gecko": _gecko}
+TUTORS: dict[str, Callable[..., Any]] = {"dummy": DummyTutor, "gecko": _gecko}
 
 
 def _ai_students() -> dict:
