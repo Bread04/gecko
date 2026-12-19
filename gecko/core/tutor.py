@@ -16,11 +16,12 @@ from pathlib import Path
 
 from dataclasses import asdict
 
-from gecko.core import card_check, cards, goals, lesson, page_review, prior, teacher_prep
+from gecko.core import card_check, cards, goals, lesson, page_review, planner, prior, teacher_prep
 from gecko.core.guard import leaks, reaches_answer, review, working
 from gecko.core.instructions import ROLE_FOR_MODE, ROLES, instructions
 from gecko.core.model import Model, ToolCall
 from gecko.core.session import SessionState, SessionStore
+from gecko.core.planner import Proposal
 from gecko.core.teacher_prep import Draft
 from gecko.core.tools import CORE_TOOLS, STUDENT_FACING, Toolbox, ToolError
 from gecko.evals.protocol import TutorMessage, strings
@@ -109,6 +110,8 @@ class _Session:
 
 CARD_PREPARED = ("The check card prepared with the page shown is ready: call use_prepared with what 'card' to ask it, "
                  "or write your own. It is checked like any card.")
+PROPOSED = ("A revised lesson map was proposed from the student's last answer. If it fits what you see, call "
+            "use_prepared with what 'map' to show it, or call plan yourself, or keep the map. It is checked like any map.")
 PREPARED = ("A page{card} for '{idea}' was prepared while the student answered. If you move on to it, mark the last "
             "idea taught and '{idea}' now with plan, then call use_prepared with what 'page'"
             "{card_hint}, or write your own. It is checked like any page.")
@@ -119,7 +122,7 @@ class GeckoTutor:
 
     def __init__(self, model: Model, data_dir: Path | str, packs: dict | None = None,
                  card_checker: Model | None = None, page_reviewer: Model | None = None,
-                 teacher_prep: Model | None = None):
+                 teacher_prep: Model | None = None, planner: Model | None = None):
         self.model = model
         self.store = SessionStore(Path(data_dir))
         self.packs = packs if packs is not None else {"maths": MathsPack()}
@@ -127,8 +130,10 @@ class GeckoTutor:
         self.card_checker = card_checker  # R3b: solves each card the subject checker cannot confirm
         self.page_reviewer = page_reviewer  # reads each lesson page as a teacher would, before the student
         self.teacher_prep = teacher_prep  # R3b: drafts the next idea's page and card while the student answers
-        self._jobs: dict[str, Future] = {}  # per session: a helper still drafting (ADR 0010, never waited on in a turn)
-        self._drafts: dict[str, Draft] = {}  # per session: a draft offered to the Teacher, kept while still wanted
+        self.planner = planner  # R3b: proposes a revised map from each graded answer, offered a turn later
+        self._jobs: dict[tuple[str, str], Future] = {}  # (session, helper): still drafting (ADR 0010, never awaited)
+        self._drafts: dict[str, Draft] = {}  # per session: a page draft offered to the Teacher, kept while still wanted
+        self._proposals: dict[str, Proposal] = {}  # per session: a proposed map offered this turn
         self._pool: ThreadPoolExecutor | None = None
         self._jobs_lock = threading.Lock()
 
@@ -140,24 +145,24 @@ class GeckoTutor:
         for job in jobs:
             job.exception()  # waits; a failed helper is simply no draft
 
-    def _start_helper(self, session_id: str, fn, *args) -> None:
+    def _start_helper(self, key: tuple[str, str], fn, *args) -> None:
         if self._pool is None:
-            self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="gecko-helper")
+            self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="gecko-helper")
         with self._jobs_lock:
-            self._jobs[session_id] = self._pool.submit(fn, *args)
+            self._jobs[key] = self._pool.submit(fn, *args)
 
-    def _finished_draft(self, session_id: str):
-        """The draft a helper finished for this session, or None if none was asked for or it is still running."""
+    def _finished(self, key: tuple[str, str]):
+        """What a helper finished for (session, helper), or None if none was asked for or it is still running."""
         with self._jobs_lock:
-            job = self._jobs.get(session_id)
+            job = self._jobs.get(key)
             if job is None or not job.done():
                 return None
-            del self._jobs[session_id]
+            del self._jobs[key]
         return None if job.exception() else job.result()
 
     def _setup(self, role: str, pack, session_id: str) -> tuple[Toolbox, str]:
         toolbox, system = _role_setup(role, pack)
-        if role == "teacher" and session_id in self._drafts:
+        if role == "teacher" and (session_id in self._drafts or session_id in self._proposals):
             toolbox.tools["use_prepared"] = teacher_prep.USE_PREPARED
         return toolbox, system
 
@@ -209,12 +214,16 @@ class GeckoTutor:
                 and (not graded or graded["skipped"]) and LOST.search(student_text))
         if lost:
             state.cycle = lesson.after_confusion(state.cycle)
-        fresh = self._finished_draft(state.id)
-        prep_cost = fresh.cost_usd if fresh else 0.0  # spent whether or not the bet came true
-        prepared = fresh or self._drafts.get(state.id)  # a draft from an earlier turn, not used yet
+        fresh = self._finished((state.id, "teacher_prep"))
+        proposal = self._finished((state.id, "planner"))
+        prep_cost = sum(h.cost_usd for h in (fresh, proposal) if h)  # spent whether or not it is used
+        prepared = fresh or self._drafts.get(state.id)  # a page draft from an earlier turn, not used yet
         self._drafts.pop(state.id, None)
+        self._proposals.pop(state.id, None)
         if prepared and not lost and teacher_prep.still_wanted(prepared, state):
             self._drafts[state.id] = prepared
+        if proposal and not lost and planner.offered(proposal, state.plan):
+            self._proposals[state.id] = proposal
         incoming = _incoming(state, student_text)
         if graded:
             incoming += "\n\n" + cards.note(graded)
@@ -226,6 +235,8 @@ class GeckoTutor:
             incoming += "\n\n" + PREPARED.format(idea=names.get(offer.node, offer.node),
                                                    card=" and its check card" if offer.card else "",
                                                    card_hint=" and then 'card'" if offer.card else "")
+        if state.id in self._proposals:
+            incoming += "\n\n" + PROPOSED
         if state.role == "teacher" and (graded or lost):
             incoming += _step_note(state, bool(lost))
         why = _missing_foundation(state, student_text)
@@ -324,8 +335,11 @@ class GeckoTutor:
             state.hint_rung = max(rungs + ([] if state.hint_rung is None else [state.hint_rung]))
         cost += self._side_cost + prep_cost
         state.cost_usd += cost
+        self._proposals.pop(state.id, None)  # a proposed map lasts one turn; a page draft is carried
         self.store.save(state)
         self._maybe_prepare(state, pack)
+        if graded and graded.get("role") == "teacher":
+            self._maybe_replan(state, pack, student_text or "")
         if _marks_without_words(shown):
             shown.append(("say", {"text": _pointer(shown, state)}))
         if state.role == "checker" and student_text is not None and _all_lines_hold(shown, state, pack):
@@ -500,6 +514,8 @@ class GeckoTutor:
 
     def _use_prepared(self, state: SessionState, toolbox: Toolbox, pack, what: str, shown: list) -> str:
         """Run the prepared page or card as an ordinary teach or ask call: every check applies (ADR 0010)."""
+        if what == "map":
+            return self._use_proposed(state, toolbox, pack, shown)
         d = self._drafts.get(state.id)
         if not d or not teacher_prep.usable(d, state.plan):
             return ("ERROR: nothing prepared fits the idea learning now. First mark the last idea taught and the "
@@ -519,6 +535,24 @@ class GeckoTutor:
             return result + " (The prepared one is dropped: write your own.)"
         return result
 
+    def _use_proposed(self, state: SessionState, toolbox: Toolbox, pack, shown: list) -> str:
+        p = self._proposals.pop(state.id, None)  # one try either way
+        if not planner.offered(p, state.plan) or p is None or p.plan is None:
+            return "ERROR: no proposed map fits the map shown. Call plan yourself if the map should change."
+        result = self._run(state, toolbox, pack, ToolCall(id="proposed", name="plan", raw_args=json.dumps(p.plan)),
+                           shown)
+        if result.startswith(("ERROR", "REFUSED")):
+            return result + " (The proposed map is dropped: call plan yourself if the map should change.)"
+        return result
+
+    def _maybe_replan(self, state: SessionState, pack, answer: str) -> None:
+        """After a graded answer in a lesson, let the Planner re-read the map behind the student's back."""
+        if not self.planner or state.role != "teacher" or not state.plan:
+            return
+        system = _role_setup("teacher", pack)[1]
+        self._start_helper((state.id, "planner"), planner.propose, self.planner, system,
+                           copy.deepcopy(state.history), copy.deepcopy(state.plan), answer)
+
     def _maybe_prepare(self, state: SessionState, pack) -> None:
         """At the end of a turn that left a transfer check waiting, draft the next idea behind the student's back."""
         card = state.card or {}
@@ -529,7 +563,7 @@ class GeckoTutor:
         if not teacher_prep.next_idea(state.plan, current):
             return  # the goal itself: nothing comes after it
         system = _role_setup("teacher", pack)[1]
-        self._start_helper(state.id, teacher_prep.draft, self.teacher_prep, system,
+        self._start_helper((state.id, "teacher_prep"), teacher_prep.draft, self.teacher_prep, system,
                            copy.deepcopy(state.history), copy.deepcopy(state.plan), current)
 
     def _independent_check(self, state: SessionState, pack, args: dict) -> str | None:

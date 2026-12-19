@@ -24,10 +24,10 @@ TO_LEARN = ("gap", "now", "goal")
 
 USE_PREPARED = Tool(
     "use_prepared",
-    "Show the page or check card prepared ahead of time for the idea learning now, instead of writing it. 'what': "
-    "'page' (after you have marked the last idea taught and this one now with plan), then 'card' for its check. "
-    "It is checked like any page or card; if it is sent back, write your own.",
-    obj(["what"], what={"type": "string", "enum": ["page", "card"]}))
+    "Show what a helper prepared ahead of time, instead of writing it yourself. 'what': 'map' for the proposed "
+    "lesson map; 'page' for the next idea's page (after you have marked the last idea taught and this one now with "
+    "plan), then 'card' for its check. It is checked like any map, page or card; if it is sent back, write your own.",
+    obj(["what"], what={"type": "string", "enum": ["map", "page", "card"]}))
 
 ASK = """You are preparing the Teacher's next turn ahead of time, while the student answers a transfer check on \
 '{current}'. Assume they pass, so '{current}' turns taught and the next idea is '{idea}' (node {node}). Call teach \

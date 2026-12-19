@@ -28,7 +28,7 @@ RUNS = Path(__file__).resolve().parents[2] / "evals" / "runs"
 BASELINES = Path(__file__).resolve().parents[2] / "evals" / "baselines"
 
 
-HELPERS = ("card_checker", "page_reviewer", "teacher_prep")  # R3b helpers the real tutor can run, each switched on by name
+HELPERS = ("card_checker", "page_reviewer", "teacher_prep", "planner")  # R3b helpers the real tutor can run, each switched on by name
 
 
 def _gecko(helpers: frozenset = frozenset()):
@@ -39,7 +39,7 @@ def _gecko(helpers: frozenset = frozenset()):
     helper = lambda name: model.DeepSeekModel() if name in helpers else None  # noqa: E731
     return GeckoTutor(model.DeepSeekModel(), data_dir=run_dir,
                       card_checker=helper("card_checker"), page_reviewer=helper("page_reviewer"),
-                      teacher_prep=helper("teacher_prep"))
+                      teacher_prep=helper("teacher_prep"), planner=helper("planner"))
 
 
 def _helpers(text: str) -> frozenset:

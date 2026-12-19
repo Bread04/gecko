@@ -52,10 +52,12 @@ DATA = Path(__file__).resolve().parents[2] / "evals" / "runs" / "playground-PROT
 knowledge = KnowledgeRecord(DATA / "knowledge.json")
 chapters = Chapters(DATA / "chapters.json")  # ADR 0009: a running example carried across sessions on the same notes
 graph = KnowledgeGraph(DATA / "graph.json")  # R5: ideas and chains taught, kept apart from the evidence
-TEACHER_PREP = read_env("GECKO_TEACHER_PREP") == "1"  # R3b feature flag, off until the evals show it helps
+TEACHER_PREP = read_env("GECKO_TEACHER_PREP") == "1"  # R3b feature flags, off until the evals show they help
+PLANNER = read_env("GECKO_PLANNER") == "1"
 tutor = GeckoTutor(DeepSeekModel(), data_dir=DATA, card_checker=DeepSeekModel(),  # R3b: a second call solves each card
                    page_reviewer=DeepSeekModel(),  # and a third reads each lesson page as a teacher would
-                   teacher_prep=DeepSeekModel() if TEACHER_PREP else None)  # drafts the next page in the background
+                   teacher_prep=DeepSeekModel() if TEACHER_PREP else None,  # drafts the next page in the background
+                   planner=DeepSeekModel() if PLANNER else None)  # proposes a revised map from each graded answer
 
 
 extractor = DeepSeekModel()  # R5: reads what was taught into the graph, after the turn, off the student's path

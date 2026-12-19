@@ -109,3 +109,8 @@ def test_the_helpers_flag_switches_on_exactly_the_helpers_named(monkeypatch, tmp
 def test_teacher_prep_can_be_switched_on_for_the_real_tutor(monkeypatch, tmp_path):
     tutor = _built_tutor(monkeypatch, tmp_path, ["--helpers", "teacher_prep"])
     assert tutor.teacher_prep is not None and tutor.page_reviewer is None
+
+
+def test_the_planner_can_be_switched_on_for_the_real_tutor(monkeypatch, tmp_path):
+    tutor = _built_tutor(monkeypatch, tmp_path, ["--helpers", "planner,teacher_prep"])
+    assert tutor.planner is not None and tutor.teacher_prep is not None and tutor.card_checker is None
