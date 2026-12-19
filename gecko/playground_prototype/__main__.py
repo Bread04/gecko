@@ -346,7 +346,8 @@ def api_graph(query: dict) -> dict:
             except Exception:
                 continue
             if math.isfinite(y) and abs(y) < 1e6:
-                xs.append(round(x, 3)); ys.append(y)
+                xs.append(round(x, 3))
+                ys.append(y)
     return {"x": xs, "y": ys}
 
 

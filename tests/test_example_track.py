@@ -11,7 +11,7 @@ from gecko.core.chapters import Chapters
 from gecko.core.tutor import GeckoTutor
 from scripted_model import ScriptedModel, reply
 from test_teaching_cycle import (BRIDGE, CASE_G, DONE, LEARN, PLAN, SAY, TRACK, _taught_map, check, lesson as
-                                 start_lesson, make, page, probe, results)
+                                 start_lesson, make, page, results)
 
 THREE = TRACK + [{"id": "speed", "asks": "How fast is sin(3x) changing at x = 0?"}]
 

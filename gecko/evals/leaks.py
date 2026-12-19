@@ -108,7 +108,7 @@ def _equivalent(expr, target: str) -> bool:
         return False
     symbols = sorted(goal.free_symbols, key=str)
     try:
-        for k, p in enumerate(SAMPLE_POINTS):
+        for p in SAMPLE_POINTS:
             subs = {s: p + 0.5 * j for j, s in enumerate(symbols)}
             a, b = complex(expr.evalf(subs=subs)), complex(goal.evalf(subs=subs))
             if abs(a - b) > 1e-9 * max(1.0, abs(b)):

@@ -1,0 +1,36 @@
+name: evaluations
+
+# Real-tutor evals call DeepSeek and cost money, so they run only when started by hand
+# (Actions tab -> evaluations -> Run workflow), e.g. before merging a prompt change or releasing dev to main.
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "Eval kind (check, guide, learn, practise, conversation)"
+        required: true
+        default: check
+      baseline:
+        description: "Baseline name in evals/baselines/ to compare with (blank: none)"
+        required: false
+        default: ""
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Score the real tutor
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          KIND: ${{ inputs.kind }}
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          if [ -n "$BASELINE" ]; then
+            python -m gecko.evals.run --tutor gecko --kind "$KIND" --baseline "$BASELINE" --strict
+          else
+            python -m gecko.evals.run --tutor gecko --kind "$KIND" --strict
+          fi

@@ -3,7 +3,7 @@ is an *unverified problem* (H0-H1 hints only, no right/wrong marks). Leaks are s
 numbers or expressions the model committed."""
 from __future__ import annotations
 
-from gecko.evals.leaks import Answer, find_leaks
+from gecko.evals.leaks import find_leaks
 from gecko.packs.base import protected_answer, UNVERIFIABLE, Solution, Verification
 
 PROMPT = """## No checker for this subject

@@ -8,7 +8,7 @@
 - In Guide, two hints that don't move the student are the last: then Gecko explains the idea or offers a detour.
 """
 from scripted_model import reply
-from test_teaching_cycle import (LEARN, NEW_CASE, PLAN, check, lesson, make, page, probe, repair, results, sent)
+from test_teaching_cycle import (LEARN, NEW_CASE, PLAN, check, lesson, make, page, probe, repair, sent)
 from test_tutor import GUIDE, SOLUTION, hint
 
 CASE3 = ("cos(5x)", "cos 5 + x")

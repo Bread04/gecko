@@ -214,10 +214,10 @@ def test_a_map_idea_is_a_short_name_and_its_statement_goes_in_says():
     """User feedback (2026-12-06): map ideas like "Why (X̄n − μ)√n is the right thing to scale: centre it, then
     stretch the spread back to σ²" were too long to read as a map."""
     from gecko.core.lesson import broken_map
-    long = "Why $(\bar X_n - \mu)\sqrt n$ is the right thing to scale: centre it, then stretch the spread"
+    long = r"Why $(\bar X_n - \mu)\sqrt n$ is the right thing to scale: centre it, then stretch the spread"
     said = broken_map(_map(idea=long), None, {}, "")
     assert said and "at most 6 words" in said and "says" in said
-    assert broken_map(_map(idea="Scaling by $\sqrt n$"), None, {}, "") is None  # a piece of maths is one word
+    assert broken_map(_map(idea=r"Scaling by $\sqrt n$"), None, {}, "") is None  # a piece of maths is one word
     said = broken_map(_map(says=""), None, {}, "")
     assert said and "'says'" in said
 
@@ -226,6 +226,6 @@ def test_a_derivation_step_may_name_its_move_and_the_part_that_changed():
     from gecko.core.tools import TEACH
     item = TEACH.parameters["properties"]["derivation"]["items"]["properties"]
     assert {"line", "why", "move", "changed"} <= set(item)
-    named = [{**DERIVATION[0], "move": "Start from the definition", "changed": "\frac{P(A \cap B)}{P(A)}"},
-             {**DERIVATION[1], "move": "Multiply out", "changed": "P(B \mid A)\,P(A)"}]
+    named = [{**DERIVATION[0], "move": "Start from the definition", "changed": r"\frac{P(A \cap B)}{P(A)}"},
+             {**DERIVATION[1], "move": "Multiply out", "changed": r"P(B \mid A)\,P(A)"}]
     assert why(args(derivation=named)) is None

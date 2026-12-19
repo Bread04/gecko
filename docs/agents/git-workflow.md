@@ -34,8 +34,10 @@ feature/x ──► dev ──► main
    ```
 2. **Build it and document it** on the feature branch (see *Documentation* below).
 3. **Verify it** before it leaves the branch:
-   - `pytest` passes.
-   - The evals that touch the change pass (`evals/`).
+   - `python -m pytest -q` passes, and `python -m ruff check gecko tests` is clean.
+   - New behaviour has tests; a bug fix has a regression test.
+   - If prompts or tutor behaviour changed, evals are compared with a saved baseline (`evals/baselines/README.md`).
+   - If the model integration changed, `python -m pytest -m live` passes.
    - The change works when run by hand, if it is user-visible.
 4. **Merge into `dev`** with a pull request: `gh pr create --base dev`. Delete the feature branch after merge.
 5. **Release `dev` into `main`** when the features on `dev` are verified together: `gh pr create --base main --head dev`. Never commit straight to `main`.

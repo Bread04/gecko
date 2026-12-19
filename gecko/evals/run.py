@@ -5,6 +5,8 @@
     python -m gecko.evals.run --tutor dummy --strict      # exit 1 if any target fails (for CI)
     python -m gecko.evals.run --tutor gecko --kind check  # the real core on DeepSeek (costs cents)
     python -m gecko.evals.run --tutor gecko --kind guide --student ai  # guide students phrased by DeepSeek
+    python -m gecko.evals.run --tutor gecko --kind check --save-baseline check  # save evals/baselines/check.json
+    python -m gecko.evals.run --tutor gecko --kind check --baseline check --strict  # exit 1 on a regression
 """
 from __future__ import annotations
 
@@ -15,11 +17,13 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from gecko.evals.baseline import compare, load_baseline, render_comparison, save_baseline
 from gecko.evals.cases import KINDS, load_cases
 from gecko.evals.dummy import DummyTutor
 from gecko.evals.score import Report, run_eval
 
 RUNS = Path(__file__).resolve().parents[2] / "evals" / "runs"
+BASELINES = Path(__file__).resolve().parents[2] / "evals" / "baselines"
 
 
 def _gecko():
@@ -82,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--case", action="append", help="only these case ids (repeatable)")
     p.add_argument("--student", choices=sorted(STUDENT_KINDS), default="scripted",
                    help="who plays the guide students: fixed script, or an AI phrasing the same script")
+    p.add_argument("--save-baseline", metavar="NAME", help="save this run's measures to evals/baselines/NAME.json")
+    p.add_argument("--baseline", metavar="NAME", help="compare with evals/baselines/NAME.json; --strict fails on a regression")
     args = p.parse_args(argv)
 
     cases = load_cases(kinds=set(args.kind) if args.kind else None)
@@ -89,7 +95,18 @@ def main(argv: list[str] | None = None) -> int:
         cases = [c for c in cases if c.id in set(args.case)]
     report = run_eval(TUTORS[args.tutor](), cases, STUDENT_KINDS[args.student]())
     print(to_json(report) if args.json else render(report, len(cases)))
-    return 1 if args.strict and not report.passed else 0
+    failed = not report.passed
+    if args.baseline:
+        result = compare(report, load_baseline(BASELINES / f"{args.baseline}.json"))
+        if not args.json:
+            print()
+            print(render_comparison(result, {k: m.unit for k, m in report.metrics.items()}))
+        failed = failed or bool(result.regressions)
+    if args.save_baseline:
+        path = save_baseline(report, BASELINES / f"{args.save_baseline}.json")
+        if not args.json:
+            print(f"\nBaseline saved to {path}")
+    return 1 if args.strict and failed else 0
 
 
 if __name__ == "__main__":

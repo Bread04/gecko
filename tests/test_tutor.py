@@ -3,6 +3,8 @@
 Every rule of the core (tools-only output, solve first, the guard, the hint ladder, unverified
 problems, argument repair, sessions) is pinned down here as behaviour the student or harness can see.
 """
+import json
+
 from gecko.core.tutor import FALLBACK, LESSON_STUCK, GeckoTutor
 
 from scripted_model import ScriptedModel, keyed, reply
@@ -260,7 +262,6 @@ def test_check_marks_every_line_and_never_shows_the_correction(tmp_path):
 
 
 # ---------------------------------------------------------------- slice 5: sloppy arguments, resume, cost
-import json
 
 
 def test_sloppy_model_arguments_are_repaired(tmp_path):

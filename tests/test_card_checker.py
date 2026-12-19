@@ -158,7 +158,7 @@ def test_two_statements_joined_by_and_are_not_one_maths_result():
 
 
 def test_variance_and_expectation_read_as_one_quantity_each():
-    """Live (app-afc365a2): $\mathrm{Var}(X)$ read as the letters V*a*r*X, and a verify using c failed with
+    r"""Live (app-afc365a2): $\mathrm{Var}(X)$ read as the letters V*a*r*X, and a verify using c failed with
     "name 'c' is not defined", so the Prober spent a whole turn on a right card it could never show."""
     choices = [r"$c^2\,\mathrm{Var}(X)$", r"$c\,\mathrm{Var}(X)$", r"$\dfrac{\mathrm{Var}(X)}{c^2}$"]
     assert PACK.check_card(choices[0], choices[1:], "c**2*Var(X)").status == VERIFIED

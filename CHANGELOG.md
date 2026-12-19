@@ -11,6 +11,10 @@ Work on `dev` that is not yet on `main`.
 - This changelog.
 - `.env.example`, listing the environment variables Gecko reads with no real values.
 - Branch prefixes `refactor/`, `test/` and `chore/`, and file-naming conventions, in the git workflow doc.
+- Eval baselines: `--save-baseline NAME` and `--baseline NAME` on `gecko.evals.run` save a run's measures and flag regressions against them (`evals/baselines/`).
+- Ruff lint (blocking) and mypy type check (report only) in a new `quality` CI workflow; coverage report in the test job.
+- A manual `evaluations` CI workflow that scores the real tutor, optionally against a baseline.
+- `AGENTS.md` (rules for coding agents), `CONTRIBUTING.md` (how to make a change safely) and a pull request template.
 - A general prototype app that shows how the services fit together, restyled as a dark study workspace.
 - Step back to missing foundations: notice, probe, map, teach, return.
 - A fundamentals warm-up before Learn and Check.
@@ -23,9 +27,13 @@ Work on `dev` that is not yet on `main`.
 - A running example that grows along a track and carries across a chapter.
 
 ### Changed
+- The live DeepSeek test is marked `live` and left out of plain `pytest`; CI runs it as its own job, so an API outage no longer blocks ordinary changes. CI now also runs on pushes to `dev`.
 - `.gitignore` reorganised: stale paths removed; OS files, Node build output, local databases, uploads and logs now ignored.
 - Prompts rewritten in Simplified Technical English.
 - Questions typeset in a boxed callout, including matrices; each Gecko turn boxed and maths in bold.
 - Matrix answers are verified.
 - Starting a Learn session is simpler.
 - The proposal brought in line with the hardened tutor design.
+
+### Fixed
+- Test strings holding LaTeX (`\bar`, `\frac`) were read as backspace and form-feed characters; they are raw strings now.

@@ -2,11 +2,12 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 jobs:
   test:
+    name: Deterministic tests (no AI calls)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,9 +15,21 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      - name: Tests (harness, tutor core, and one live DeepSeek turn)
+      - name: Tests with coverage (live tests are excluded by default)
+        run: python -m pytest -q --cov=gecko --cov-report=term
+      - name: Score the placeholder tutor (report only)
+        run: python -m gecko.evals.run --tutor dummy
+
+  live:
+    name: Live test (one real DeepSeek turn)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Live test (fails if the DEEPSEEK_API_KEY secret is missing)
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-        run: python -m pytest -q
-      - name: Score the placeholder tutor (report only; real tutors gate with --strict from R2)
-        run: python -m gecko.evals.run --tutor dummy
+        run: python -m pytest -q -m live

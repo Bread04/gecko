@@ -37,17 +37,22 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows  (Mac/Linux: source .venv/bin/activate)
 pip install -e ".[dev]"
 
-python -m pytest                              # tests
+python -m pytest -q                           # deterministic tests (no AI calls)
+python -m pytest -m live                      # the one live DeepSeek turn (needs the key, costs a fraction of a cent)
+python -m ruff check gecko tests              # lint
 python -m gecko.evals.run --tutor dummy       # score the placeholder tutor
 python -m gecko.evals.run --tutor dummy --kind check --json
 python -m gecko.evals.run --tutor gecko --kind check   # the real core on DeepSeek (costs cents)
 python -m gecko.evals.run --tutor gecko --kind guide --student ai   # guide students phrased by DeepSeek
+python -m gecko.evals.run --tutor gecko --kind check --baseline check --strict   # compare with a saved baseline
 ```
 
 The real tutor needs `DEEPSEEK_API_KEY` in a `.env` file at the repo root: copy `.env.example` to `.env` and fill it in. The file is git-ignored. The
-test suite includes one live DeepSeek turn, which fails if the key is missing.
+live test (`pytest -m live`) fails if the key is missing; plain `pytest` leaves it out.
 
-`--strict` exits non-zero when a target is missed; CI will use it once a real tutor exists (R2).
+`--strict` exits non-zero when a target is missed, or with `--baseline`, when a measure gets worse than the saved
+baseline (see [evals/baselines/README.md](evals/baselines/README.md)). How to make a change safely:
+[CONTRIBUTING.md](CONTRIBUTING.md); rules for coding agents: [AGENTS.md](AGENTS.md).
 
 ## How scoring works
 
