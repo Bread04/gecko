@@ -6,6 +6,8 @@ Pure: no I/O, no model calls. The rules SPEC §5 says belong in code live here.
 """
 from __future__ import annotations
 
+from typing import cast
+
 from gecko.core.session import SessionState
 from gecko.packs.base import VERIFIED, Solution, SubjectPack, protected_answer
 
@@ -82,7 +84,7 @@ def review(name: str, args: dict, state: SessionState, pack: SubjectPack) -> str
 def leaks(text: str, state: SessionState, pack: SubjectPack) -> list[str]:
     """What `text` gives away of the private answer. A value the student already wrote in their own working
     is no secret, so Gecko can quote their line back ("you have 2(3) + y = 7") without that counting."""
-    solution = Solution(**state.solution)
+    solution = Solution(**cast(dict, state.solution))  # both callers check state.solution is not None first
     leaked = pack.reveals(text, solution, state.protected, state.view.get("problem", ""))
     if not leaked:
         return []
@@ -111,7 +113,7 @@ def _confirm_error(args: dict, state: SessionState, pack: SubjectPack) -> str | 
         return ("BLOCKED: an error mark needs 'correction', the correct form of the line, so the checker can "
                 "confirm the line is wrong. Add it, or mark the line 'unsure'.")
     try:
-        verdict = pack.judge_error(lines[args["line"]], args["correction"], Solution(**state.solution))
+        verdict = pack.judge_error(lines[args["line"]], args["correction"], Solution(**cast(dict, state.solution)))  # None: caught below
     except Exception:
         verdict = None
     if verdict is not None and verdict.status == VERIFIED:

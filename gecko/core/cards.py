@@ -28,7 +28,7 @@ GUESSED = re.compile(r"\bguess|\brandom|\bno (idea|clue)\b|\bidk\b|\b(don'?t|do 
 CONFIDENCE = re.compile(r"\(confidence\s+(\d{1,3})\s*%\)", re.IGNORECASE)
 
 
-def norm(text: str) -> str:
+def norm(text: str | None) -> str:
     """Two choices are the same choice if they differ only in spacing, case or maths markers."""
     return re.sub(r"[\s$`*]+", "", (text or "")).lower()
 

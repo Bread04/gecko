@@ -26,7 +26,8 @@ def attach(graph, summary: list[dict]) -> list[dict]:
 
 
 def _newest_per_idea(items: list[dict]) -> tuple[dict, dict]:
-    newest, names = {}, {}
+    newest: dict[str, dict] = {}
+    names: dict[str, list[str]] = {}
     for item in sorted(items, key=lambda i: i.get("last_seen", 0), reverse=True):
         if item.get("idea"):
             newest.setdefault(item["idea"], item)

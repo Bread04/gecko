@@ -68,7 +68,7 @@ class KnowledgeRecord:
 
     @staticmethod
     def _summaries(record: dict, now: float) -> list[dict]:
-        grouped = {}
+        grouped: dict[str, list[dict]] = {}
         for event in record["events"].values():
             subject = event["subject"].casefold().strip()
             if subject in ("math", "mathematics"):

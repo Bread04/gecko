@@ -22,7 +22,7 @@ copy .env.example .env            # then fill in DEEPSEEK_API_KEY
    |---|---|---|
    | Deterministic tests | `python -m pytest -q` | Always |
    | Lint | `python -m ruff check gecko tests` | Always |
-   | Types (report only for now) | `python -m mypy` | Always; don't add new errors |
+   | Types | `python -m mypy` | Always; must report no errors |
    | Coverage | `python -m pytest -q --cov=gecko` | New code should be covered |
    | Live model test | `python -m pytest -m live` | Model integration changed |
    | Eval baseline compare | see `evals/baselines/README.md` | Prompts or tutor behaviour changed |
@@ -37,7 +37,7 @@ copy .env.example .env            # then fill in DEEPSEEK_API_KEY
 | Workflow | Runs on | Blocks a merge? |
 |---|---|---|
 | `tests` | Every PR and push to `main`/`dev` | Yes: deterministic tests. The live job fails if the API key secret is missing or DeepSeek is down. |
-| `quality` | Every PR and push to `main`/`dev` | Ruff: yes. mypy: report only until existing type errors are fixed. |
+| `quality` | Every PR and push to `main`/`dev` | Ruff and mypy: yes. |
 | `evaluations` | Started by hand (costs money) | Fails on missed targets or regressions against a baseline |
 
 ## Before merging, answer these

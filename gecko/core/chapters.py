@@ -19,7 +19,7 @@ import threading
 from pathlib import Path
 
 
-def _norm(text: str) -> str:
+def _norm(text: str | None) -> str:
     return re.sub(r"\s+", " ", (text or "").casefold()).strip()
 
 

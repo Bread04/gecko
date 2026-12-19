@@ -27,6 +27,7 @@ Work on `dev` that is not yet on `main`.
 - A running example that grows along a track and carries across a chapter.
 
 ### Changed
+- mypy now blocks: the existing type errors in `gecko/core` and `gecko/evals` are fixed without changing behaviour, and the `quality` workflow fails on any new one.
 - The live DeepSeek test is marked `live` and left out of plain `pytest`; CI runs it as its own job, so an API outage no longer blocks ordinary changes. CI now also runs on pushes to `dev`.
 - `.gitignore` reorganised: stale paths removed; OS files, Node build output, local databases, uploads and logs now ignored.
 - Prompts rewritten in Simplified Technical English.

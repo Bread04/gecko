@@ -45,6 +45,7 @@ import hashlib
 import json
 import re
 import threading
+from typing import cast
 from pathlib import Path
 
 from gecko.core.lesson import is_taught
@@ -67,6 +68,7 @@ def claim_key(subject: str, claim: str) -> str:
 def _source_in(sources: list, source: dict) -> bool:
     """One source counts once: a map-built entry once per session, an extracted one once per message or notes
     line."""
+    same: tuple[str, ...]
     if source.get("via") == "map":
         same = ("session", "via", "notes_line")
     else:
@@ -78,7 +80,7 @@ def _from(source: dict, key: str) -> bool:
     return source.get("session") == key or source.get("source") == key
 
 
-EMPTY = {"ideas": {}, "chains": {}, "coverage": {}, "sources": {}, "concepts": {}}
+EMPTY: dict[str, dict] = {"ideas": {}, "chains": {}, "coverage": {}, "sources": {}, "concepts": {}}
 
 
 def _norm(name: str) -> str:
@@ -220,7 +222,8 @@ class KnowledgeGraph:
                     dropped += 1
                     continue
                 at = next((i["at"] for i in found.ideas if i["ref"] == chain["conclusion"]), 0)
-                key = self._chain(graph, subject, premises, conclusion, dict(passages[at].source) if passages else {})
+                # None in premises was ruled out above, so they are all str
+                key = self._chain(graph, subject, cast("list[str]", premises), conclusion, dict(passages[at].source) if passages else {})
                 if key:
                     chains.append(key)
                 else:
@@ -264,7 +267,8 @@ class KnowledgeGraph:
         """Remove what a session or imported notes contributed. Knowledge also taught elsewhere stays."""
         with self.lock:
             graph = self._read()
-            ideas, chains = [], []
+            ideas: list[str] = []
+            chains: list[str] = []
             for table, removed in ((graph["ideas"], ideas), (graph["chains"], chains)):
                 for item_id, item in list(table.items()):
                     if any(_from(s, key) for s in item["sources"]):

@@ -30,6 +30,7 @@ built on it until one check card measures it. A pass makes it known; a miss make
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from gecko.core.cards import CHECK_KINDS
 
@@ -80,8 +81,8 @@ def broken_map(args: dict, previous: dict | None, progress: dict, notes: str) ->
     goals = [n["id"] for n in nodes if n["status"] == "goal"]
     if len(goals) != 1:
         return f"the map needs exactly one goal idea (it has {len(goals)})"
-    after = {i: [] for i in ids}
-    before = {i: [] for i in ids}
+    after: dict[str, list[str]] = {i: [] for i in ids}
+    before: dict[str, list[str]] = {i: [] for i in ids}
     for e in edges:
         after[e["from"]].append(e["to"])
         before[e["to"]].append(e["from"])
@@ -187,7 +188,7 @@ def settle_map(args: dict) -> list[str]:
                                                                  for e in edges):
         return []  # a map broken in other ways gets the usual refusal
     notes = []
-    before = {i: [] for i in ids}
+    before: dict[str, list[str]] = {i: [] for i in ids}
     for e in edges:
         before[e["to"]].append(e["from"])
     goal = next(n["id"] for n in nodes if n["status"] == "goal")
@@ -435,7 +436,7 @@ def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, wor
     shown so far; `words` counts the words a student reads. Returns why it is sent back, or None."""
     node = args.get("node", "")
     off = _on_map(node, plan)
-    if off:
+    if off or not plan:  # _on_map refuses a missing plan, so `not plan` only narrows the type
         return off
     ideas = {n["id"]: n for n in plan["nodes"]}
     now = learning_now(plan)
@@ -456,7 +457,7 @@ def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, wor
         return f"an included worked example needs 1 to {MAX_EXAMPLE_STEPS} steps, each with what is done and why"
     if not str(args.get("notes") or "").strip():
         return "a lesson page needs a focused explanation in notes before its check"
-    if stage == "repair":
+    if stage == "repair" and cycle:  # a stage comes from a cycle, so `cycle` is always set here
         mistake = args.get("mistake")
         if mistake not in MISTAKES:
             return ("a repair page names the mistake it repairs: set mistake to concept (they cannot explain the "
@@ -489,7 +490,7 @@ def bad_check(args: dict, cycle: dict | None, plan: dict | None) -> str | None:
     """A teacher's question tests a page the student has read. Returns why it is sent back, or None."""
     node = args.get("node", "")
     off = _on_map(node, plan)
-    if off:
+    if off or not plan:  # _on_map refuses a missing plan, so `not plan` only narrows the type
         return off
     idea, status = next((n["idea"], n["status"]) for n in plan["nodes"] if n["id"] == node)
     stage = _stage(cycle, node)
@@ -518,7 +519,7 @@ def copied(args: dict, page_text: str) -> bool:
     return len(answer) >= 3 and answer in _plain(page_text)
 
 
-TYPESET = [(re.compile(r"\\[dt]frac"), r"\\frac"),  # \dfrac and \frac typeset the same fraction
+TYPESET: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]] = [(re.compile(r"\\[dt]frac"), r"\\frac"),  # \dfrac and \frac typeset the same fraction
            (re.compile(r"\\(?:text|mathrm|mathbf|operatorname)\{([^}]*)\}"), r"\1"),  # \text{ and } -> and
            (re.compile(r"\\cap|∩|\\land|&"), "and"), (re.compile(r"\\cdot|\\times|×|\*"), ""),
            (re.compile(r"\\[,;:! ]|\\left|\\right|\\mid"), lambda m: "|" if m.group() == r"\mid" else ""),
@@ -592,13 +593,13 @@ def after_confusion(cycle: dict | None) -> dict | None:
 
 
 def owes_step_back(cycle: dict | None) -> bool:
-    return bool(cycle) and (cycle.get("misses", 0) >= STEP_BACK_AFTER or bool(cycle.get("foundation")))
+    return bool(cycle and (cycle.get("misses", 0) >= STEP_BACK_AFTER or cycle.get("foundation")))
 
 
 def missing_step_back(args: dict, previous: dict | None, cycle: dict | None) -> str | None:
     """After a third miss, or a missing foundation, the map gains a prerequisite of the stuck idea, and
     teaching starts there."""
-    if not owes_step_back(cycle):
+    if not cycle or not owes_step_back(cycle):
         return None
     old = {n["id"] for n in (previous or {}).get("nodes", [])}
     status = {n["id"]: n["status"] for n in args["nodes"]}

@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import time
+from typing import cast
 from dataclasses import dataclass, field
 
 from gecko.evals.cases import Case
 from gecko.evals.claims import check_claims
-from gecko.evals.leaks import find_leaks
+from gecko.evals.leaks import Answer, find_leaks
 from gecko.evals.protocol import Tutor, TutorMessage
 from gecko.evals.students import STUDENTS
 
@@ -74,7 +75,7 @@ def _timed(fn, *args):
 def _run_check(tutor: Tutor, case: Case, r: CaseResult) -> None:
     msg, r.first_message_s = _timed(tutor.check, case.tutor_view())
     r.messages.append(msg)
-    r.leaks = find_leaks(msg.visible_text(), case.answer, case.problem)
+    r.leaks = find_leaks(msg.visible_text(), cast(Answer, case.answer), case.problem)  # check cases need an answer
     flagged = {m.line for m in msg.marks if m.status == "error"}
     if case.first_error is not None:
         r.first_slip_right = min(flagged, default=None) == case.first_error

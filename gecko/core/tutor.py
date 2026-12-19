@@ -294,8 +294,8 @@ class GeckoTutor:
         if call.name == "mark":
             args["line"] -= 1  # Gecko and the student count lines from 1; the line index counts from 0
         for key in ("text", "prompt"):
-            if isinstance(args.get(key), str) and CALL_MARKUP.search(args[key]):
-                args[key] = args[key][:CALL_MARKUP.search(args[key]).start()].rstrip()
+            if isinstance(args.get(key), str) and (markup := CALL_MARKUP.search(args[key])):
+                args[key] = args[key][:markup.start()].rstrip()
         if call.name in ("say", "hint") and not args.get("text"):
             return "ERROR: the message is empty. Write it with say, and call tools as tools, never inside text."
         if call.name == "say" and state.role == "teacher" and _words(args["text"]) > MAX_TEACHER_SAY_WORDS:
@@ -335,7 +335,8 @@ class GeckoTutor:
                    or lesson.bad_stage(args, (state.plan or {}).get("track"), state.stages_done))
             if bad:
                 return f"REFUSED: {bad}."
-            if lesson._stage(state.cycle, args["node"]) == "repair" and args.get("mistake") == "foundation":
+            # a stage comes from a cycle, so `state.cycle` is always set when the stage is "repair"
+            if state.cycle and lesson._stage(state.cycle, args["node"]) == "repair" and args.get("mistake") == "foundation":
                 state.cycle["foundation"] = True  # the decision engine: a missing foundation steps back at once
                 return STEP_BACK
         if call.name == "ask":
@@ -351,9 +352,9 @@ class GeckoTutor:
             if any(name == "ask" for name, _ in shown):
                 return ONE_CARD
             if state.role == "prober" and not _revisiting(state, args):
-                settled = prior.probes_solid(args, state.view.get("record"), state.subject)
-                if settled:
-                    return f"REFUSED: {settled}."
+                solid = prior.probes_solid(args, state.view.get("record"), state.subject)
+                if solid:
+                    return f"REFUSED: {solid}."
             if state.role == "teacher":
                 if lesson.owes_step_back(state.cycle):
                     return STEP_BACK
@@ -433,7 +434,10 @@ class GeckoTutor:
             return _start_detour(state, args)
         if call.name == "end_detour":
             return _end_detour(state)
-        return toolbox.tools[call.name].run(args)
+        run = toolbox.tools[call.name].run
+        if run is None:  # every tool not handled above has a runner; calling None raised TypeError too
+            raise TypeError(f"tool {call.name} has no runner")
+        return run(args)
 
     def _independent_check(self, state: SessionState, pack, args: dict) -> str | None:
         """A graded choice card the subject checker did not confirm is solved by a second model call first."""
@@ -681,10 +685,9 @@ WARMUP_OVER = ("(Gecko's own note: the warm-up is over. If any answer showed a m
                "or I don't know), offer_detour on that idea before the problem. Otherwise start the problem now.)")
 
 
-def _warmup_answer(state: SessionState, student_text: str) -> str:
+def _warmup_answer(state: SessionState, w: dict, student_text: str) -> str:
     """Before a guided problem, a few probes check the ideas its solution uses (SPEC §3.2: measure first).
     Answers are evidence about the student, never lines of working. The student can skip at any time."""
-    w = state.warmup
     next_step = MARK_NOW if state.role == "checker" else ""
     if SKIP_WARMUP.search(student_text):
         w["done"] = True
@@ -720,8 +723,8 @@ def _incoming(state: SessionState, student_text: str | None) -> str:
     line, so steps can be marked (and checked) like the lines of finished work."""
     if student_text is None:
         return _opening(state)
-    if state.role in ("guide", "checker") and _warming_up(state):
-        return _warmup_answer(state, student_text)
+    if state.role in ("guide", "checker") and state.warmup and _warming_up(state):
+        return _warmup_answer(state, state.warmup, student_text)
     if state.role == "checker":
         return _revision(state, student_text)
     if state.role != "guide":

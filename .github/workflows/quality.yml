@@ -18,9 +18,8 @@ jobs:
       - run: python -m ruff check gecko tests
 
   types:
-    name: mypy (report only until existing type errors are fixed)
+    name: mypy (type errors)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

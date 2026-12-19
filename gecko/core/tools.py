@@ -190,7 +190,7 @@ def _repair(schema: dict, value: Any) -> Any:
             decoded = json.loads(value)
         except json.JSONDecodeError:
             return value
-        expected = {"array": list, "object": dict, "integer": int, "number": (int, float), "boolean": bool}
+        expected: dict[str, type | tuple[type, ...]] = {"array": list, "object": dict, "integer": int, "number": (int, float), "boolean": bool}
         if isinstance(decoded, expected[schema["type"]]):
             return decoded
     return value

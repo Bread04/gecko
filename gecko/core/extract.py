@@ -111,7 +111,9 @@ def note_passages(text: str, source: str, lines_per: int = 6) -> list[Passage]:
 
 
 def batches(items: list[Passage], size: int = BATCH) -> list[list[Passage]]:
-    out, current, used = [], [], 0
+    out: list[list[Passage]] = []
+    current: list[Passage] = []
+    used = 0
     for p in items:
         if current and used + len(p.text) > size:
             out.append(current)
