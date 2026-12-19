@@ -1,15 +1,36 @@
-__pycache__/
-*.pyc
-.venv/
-backend/data/
-overlay/node_modules/
-overlay/selftest-out/
+# Secrets
 .env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
 *.egg-info/
 .pytest_cache/
-evals/runs/
+.coverage
 
-gecko/playground_prototype/overlay/node_modules/
+# Node
+node_modules/
+dist/
+build/
+out/
+
+# Local data (sessions, student uploads, eval runs)
+evals/runs/
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+logs/
+
+# Prototype overlay self-test output
+gecko/playground_prototype/overlay/selftest-out/
+
+# Operating systems
+.DS_Store
+Thumbs.db
 
 # Subagent worktrees
 .claude/worktrees/

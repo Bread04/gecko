@@ -9,6 +9,8 @@ Work on `dev` that is not yet on `main`.
 ### Added
 - Git workflow: `main` for verified work, `dev` for work in progress, one `feature/*` branch per change (`docs/agents/git-workflow.md`).
 - This changelog.
+- `.env.example`, listing the environment variables Gecko reads with no real values.
+- Branch prefixes `refactor/`, `test/` and `chore/`, and file-naming conventions, in the git workflow doc.
 - A general prototype app that shows how the services fit together, restyled as a dark study workspace.
 - Step back to missing foundations: notice, probe, map, teach, return.
 - A fundamentals warm-up before Learn and Check.
@@ -21,6 +23,7 @@ Work on `dev` that is not yet on `main`.
 - A running example that grows along a track and carries across a chapter.
 
 ### Changed
+- `.gitignore` reorganised: stale paths removed; OS files, Node build output, local databases, uploads and logs now ignored.
 - Prompts rewritten in Simplified Technical English.
 - Questions typeset in a boxed callout, including matrices; each Gecko turn boxed and maths in bold.
 - Matrix answers are verified.

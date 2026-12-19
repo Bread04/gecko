@@ -44,7 +44,7 @@ python -m gecko.evals.run --tutor gecko --kind check   # the real core on DeepSe
 python -m gecko.evals.run --tutor gecko --kind guide --student ai   # guide students phrased by DeepSeek
 ```
 
-The real tutor needs `DEEPSEEK_API_KEY` in a `.env` file at the repo root. The file is git-ignored. The
+The real tutor needs `DEEPSEEK_API_KEY` in a `.env` file at the repo root: copy `.env.example` to `.env` and fill it in. The file is git-ignored. The
 test suite includes one live DeepSeek turn, which fails if the key is missing.
 
 `--strict` exits non-zero when a target is missed; CI will use it once a real tutor exists (R2).

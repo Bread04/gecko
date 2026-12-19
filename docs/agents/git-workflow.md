@@ -8,7 +8,17 @@ Gecko uses two long-lived branches and one short-lived branch per feature.
 | `dev` | The work in progress: features that are merged but not yet released to `main`. | Merges from feature branches. |
 | `feature/<short-name>` | One feature, fix or change. | Commits while it is being built. |
 
-Other prefixes follow the same rules as `feature/`: `fix/` for bug fixes, `docs/` for documentation-only changes, `research/` for research notes.
+Other prefixes follow the same rules as `feature/`:
+
+| Prefix | For |
+|---|---|
+| `feature/` | New functionality |
+| `fix/` | Bug fixes |
+| `refactor/` | Restructuring existing code without changing behaviour |
+| `test/` | Adding or improving tests or eval cases |
+| `docs/` | Documentation-only changes |
+| `chore/` | Maintenance: dependencies, config, tooling, repo hygiene |
+| `research/` | Research notes |
 
 ## Flow
 
@@ -37,6 +47,27 @@ feature/x ──► dev ──► main
 - Branch names are lowercase and hyphenated: `feature/lesson-map-export`.
 - Keep a feature branch current with `git merge dev` (or `git rebase dev` if it has not been pushed).
 - Agents ask before they commit, push or open a pull request.
+
+## Naming
+
+| What | Convention | Example |
+|---|---|---|
+| Python files and modules | snake_case | `page_review.py` |
+| Python classes | PascalCase | `GeckoTutor` |
+| Python functions and variables | snake_case | `read_env()` |
+| Constants | UPPER_SNAKE_CASE | `MAX_HINTS` |
+| Python tests | `test_` prefix | `test_guard.py` |
+| UI components (from R7) | PascalCase | `UploadBox.tsx` |
+| TypeScript/JavaScript functions | camelCase | `getSession()` |
+| Documentation files | kebab-case | `git-workflow.md` |
+| ADRs | number, then kebab-case | `0010-modes-module.md` |
+
+Name a file for what it holds. Never use vague or versioned names such as `misc.py`, `utils2.py`, `new.py` or `final_v2.py`; git keeps the history.
+
+## Secrets and local data
+
+- Keys live in `.env` at the repo root, which is git-ignored. `.env.example` lists every variable with no real values; update it when you add one.
+- Student sessions, uploads, local databases and eval runs never go to GitHub. The prototype writes its data under `evals/runs/`, which is ignored.
 
 ## Documentation
 
