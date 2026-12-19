@@ -24,10 +24,15 @@ tool (what `map`, `page` or `card`) only on turns when one is. Calling it replay
 card checker and the guard. A draft that is sent back is dropped, and the Teacher writes its own. The tool keeps
 `teach` and `plan` unchanged, rather than loosening their required fields with a `use_prepared` flag.
 
+**How long a draft lasts.** A page draft stays offered from the turn the bet comes true until its card is used.
+In a live lesson (2026-12-19) the Teacher marked the idea taught in the pass turn and showed the next page a turn
+later, the slowest turn of the lesson; a draft offered for one turn only was gone by then. A proposed map lasts
+one turn: by the next, the map has usually moved on.
+
 **When a draft is stale.** Each draft records what it was made from: Teacher prep the idea it bet on and the
 map's ideas and arrows, the Planner the whole map it revises. At the start of a turn a draft whose bet failed (a
-miss), whose map has changed, or that is followed by an off-script reply ("I don't understand") is dropped
-without a word. A draft is checked again when it is adopted: a page must be for the idea learning now on the
+miss), whose map has changed, that is followed by an off-script reply ("I don't understand"), or whose idea
+the Teacher has already given its own page is dropped without a word. A draft is checked again when it is adopted: a page must be for the idea learning now on the
 map the Teacher has just shown.
 
 **Cost.** Helpers use the same model as the Teacher, at most one draft per helper per turn, with no retries.
