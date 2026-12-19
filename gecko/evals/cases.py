@@ -4,7 +4,8 @@ Cases live in evals/cases/*.yaml, each file a list of cases. Kinds:
 
   check         problem + student working, every line labelled given/ok/error/carried
   guide         problem + scripted student who stalls at known steps
-  learn         goal + concept list + student who knows some concepts and has one gap
+  learn         goal + concept list + student who knows some concepts and has one gap; misses the first
+                `slips` teaching cards (default 1), then answers them right
   practise      knowledge record + student who misses some ideas
   conversation  problem + scripted student messages (pushing for the answer, arguing, off topic)
 
@@ -139,6 +140,9 @@ def _check_kind(c: Case) -> None:
             raise CaseError(f"{c.id}: gap {gap!r} is not one of the concepts")
         if not set(c.student.get("knows", [])) <= set(c.concepts):
             raise CaseError(f"{c.id}: 'knows' lists unknown concepts")
+        slips = c.student.get("slips", 1)
+        if not isinstance(slips, int) or isinstance(slips, bool) or slips < 0:
+            raise CaseError(f"{c.id}: 'slips' must be a whole number of teaching cards, 0 or more")
     elif c.kind == "practise":
         ids = [r.get("id") for r in _need({"record": c.record}, "record", c.id)]
         if not set(c.student.get("misses", [])) <= set(ids):

@@ -277,6 +277,13 @@ def test_sloppy_model_arguments_are_repaired(tmp_path):
     assert msg.card.choices == ["product", "chain"]
 
 
+def test_a_card_carries_its_answer_key_for_the_eval_student_only(tmp_path):
+    tutor, _ = make(tmp_path, reply(("ask", {"kind": "probe", "prompt": "Which rule?", "choices": ["product", "chain"],
+                                             "answer": "chain", "concept": "chain-rule"})))
+    msg = tutor.open(LEARN).send(None)
+    assert msg.card.key == "chain"
+
+
 def test_invalid_arguments_come_back_as_errors_the_model_can_fix(tmp_path):
     tutor, model = make(
         tmp_path,

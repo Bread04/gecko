@@ -1,6 +1,8 @@
 # Learn cases: a goal, the concepts it rests on (in dependency order), and a simulated student
 # who knows some of them and has one gap (sometimes a misconception). The probe should find the
 # gap; the plan should start there. The tutor sees the goal and concept list, never the student.
+# Teaching cards: the student misses the first `slips` (default 1) and answers the rest right, so
+# checks are passed and missed as in a real lesson (a misconception is missed at 80% confidence).
 
 - id: l01
   kind: learn

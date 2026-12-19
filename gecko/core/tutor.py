@@ -1002,7 +1002,8 @@ def _assemble(shown: list[tuple[str, dict]]) -> TutorMessage:
             msg.hint_rung = a["rung"] if msg.hint_rung is None else max(msg.hint_rung, a["rung"])
         elif name == "ask":
             msg.card = Card(kind=a["kind"], prompt=a["prompt"], choices=a.get("choices", []),
-                            concept=a.get("concept", ""), node=a.get("node", ""))
+                            concept=a.get("concept", ""), node=a.get("node", ""),
+                            key=a.get("answer") or a.get("model_answer") or "")  # for the eval student only
         elif name == "mark":
             msg.marks.append(Mark(line=a["line"], status=a["status"]))
         elif name == "offer_detour":

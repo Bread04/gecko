@@ -16,6 +16,7 @@ Work on `dev` that is not yet on `main`.
 - Evals measure the wait after answering a card (median and worst, tracked) and give helpers time to finish before each simulated answer; `--helpers` switches R3b helpers on by name for the real tutor.
 - R3b Teacher prep: while the student answers a transfer check, a background helper drafts the next idea's page and check card; the Teacher may show them with `use_prepared`, and every page and card check still runs on them. Off by default (`--helpers teacher_prep` in evals, `GECKO_TEACHER_PREP=1` in the prototype) until the evals show it helps.
 - R3b Planner: after each graded answer in a lesson, a background helper proposes a revised lesson map, offered to the Teacher a turn later through `use_prepared` (what `map`); every map check still runs on it. Off by default (`--helpers planner`, `GECKO_PLANNER=1`).
+- The scripted Learn student now answers teaching cards: it misses the first `slips` (default 1), then answers right, from an answer key the tutor attaches to each card for evals only (`Card.key`, never shown). Before, it said "OK." to every check, so no check was passed and the R3b helpers could not be judged. Learn scores from before this change are not comparable with later ones.
 - A manual `evaluations` CI workflow that scores the real tutor, optionally against a baseline.
 - `AGENTS.md` (rules for coding agents), `CONTRIBUTING.md` (how to make a change safely) and a pull request template.
 - A general prototype app that shows how the services fit together, restyled as a dark study workspace.

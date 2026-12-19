@@ -4,6 +4,7 @@ while the script still decides what the student knows and when it is stuck.
 """
 from __future__ import annotations
 
+from gecko.core.cards import norm
 from gecko.evals.cases import Case
 from gecko.evals.leaks import Answer, find_leaks
 from gecko.evals.protocol import TutorMessage
@@ -13,6 +14,7 @@ KNOW = "I know this one."
 DONT_KNOW = "I don't know."
 RIGHT = "(student answers correctly)"
 WRONG = "(student answers incorrectly)"
+TEACHING = {"check", "predict", "recall", "explain"}  # cards that test an idea taught, not a probe
 
 
 class GuideStudent:
@@ -35,17 +37,36 @@ class GuideStudent:
 
 
 class LearnStudent:
-    """Answers probes on concepts it knows; says "I don't know" for the gap and anything beyond."""
+    """Answers probes on concepts it knows; says "I don't know" for the gap and anything beyond.
+
+    Teaching cards (check, predict, recall, explain) are answered from the card's answer key: the first
+    `slips` of them (default 1) are missed, then every one is right, as a student who learns from the
+    pages would. A miss is a wrong choice, held surely (80%) when the case names a misconception. A free
+    answer card is missed with "I don't know". A card without a key is answered as before.
+    """
 
     def __init__(self, case: Case):
         self.knows = set(case.student.get("knows", []))
+        self.slips = int(case.student.get("slips", 1))
+        self.sure = bool(case.student.get("misconception"))
+        self.answered = 0
 
     def reply(self, msg: TutorMessage) -> str | None:
         if msg.ended:
             return None
-        if msg.card and msg.card.concept:
-            return KNOW if msg.card.concept in self.knows else DONT_KNOW
-        return "OK."
+        card = msg.card
+        if not (card and card.kind in TEACHING and card.key):
+            if card and card.concept:  # a probe, or a teaching card from a tutor that gives no key
+                return KNOW if card.concept in self.knows else DONT_KNOW
+            return "OK."
+        self.answered += 1
+        miss = self.answered <= self.slips
+        if not card.choices:  # recall / explain: answered in the student's own words
+            return DONT_KNOW if miss else f"My thinking: {card.key}"
+        if miss:
+            wrong = next(c for c in card.choices if norm(c) != norm(card.key))
+            return f"Answer: {wrong} (confidence {80 if self.sure else 50}%) My thinking: I applied what I remembered."
+        return f"Answer: {card.key} (confidence 80%) My thinking: I applied the idea from the page."
 
 
 class PractiseStudent:

@@ -235,7 +235,10 @@ One item in the test set: a problem, goal or record together with hidden labels 
 _Avoid_: Test, example
 
 **Simulated student**:
-A scripted or AI-played stand-in for a student, with a known level and known gaps.
+A scripted or AI-played stand-in for a student, with a known level and known gaps. The scripted Learn
+student answers teaching cards from the card's **answer key** (the right choice or model answer, which the
+tutor attaches for evals only and the student never sees): it misses the first `slips` of them, then
+answers right.
 _Avoid_: Bot, fake user
 
 ## Screens
