@@ -5,7 +5,8 @@
     reteaches_solid(args, record)    -> str | None   why a map that would teach a solid idea again is sent back
     note(record)                     -> str          what the Prober and the Teacher read about them
 
-Only **solid** ideas are skipped. An idea taught in an earlier session but never recalled since is not
+Only **solid** ideas are skipped, as the review rules define solid (gecko/core/review.py): the first clean
+recall at least a day after the idea was taught. An idea taught in an earlier session but never recalled since is not
 solid: recall straight after teaching overstates learning, so it is checked again, and that unaided check
 is the delayed recall that can make it solid. A later miss turns a solid idea back (the evidence decides,
 gecko/core/knowledge.py), and it is probed again.
@@ -28,8 +29,14 @@ def _name(text: str) -> str:
     return re.sub(r"[^\w$\\^]+", " ", (text or "").casefold()).strip()
 
 
+def _is_solid(item: dict) -> bool:
+    if "review" in item:  # the review rules decide (gecko/core/review.py, ADR 0011)
+        return bool(item["review"].get("solid"))
+    return item.get("status") in SOLID  # a record handed over without the review rules' reading
+
+
 def solid(record: list | None) -> list[dict]:
-    return [r for r in record or [] if r.get("status") in SOLID and r.get("concept")]
+    return [r for r in record or [] if _is_solid(r) and r.get("concept")]
 
 
 def _match(record: list | None, subject: str, names: list[str], claim: str = "") -> dict | None:

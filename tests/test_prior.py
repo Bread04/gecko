@@ -73,3 +73,31 @@ def test_the_prober_is_told_which_ideas_are_solid(tmp_path):
 
 def test_a_later_miss_means_the_idea_is_no_longer_solid():
     assert prior.solid([{**SOLID, "status": "exploring"}]) == []  # the evidence demotes it; code probes again
+
+
+def recorded(tmp_path, *days):
+    """The record the app hands a session: graded checks on composite functions on the given days."""
+    from types import SimpleNamespace
+    from gecko.core import known
+    from gecko.core.graph import KnowledgeGraph
+    from gecko.core.knowledge import KnowledgeRecord
+    store = KnowledgeRecord(tmp_path / "knowledge.json")
+    for day in days:
+        check = {"kind": "check", "concept": "composite functions", "role": "teacher", "correct": True,
+                 "guessed": False, "transfer": False, "prompt": "?", "thinking": "f of g"}
+        store.observe(SimpleNamespace(id=f"day{day}", subject="maths", plan={}, evidence=[check],
+                                      hint_rung=None, view={}), now=1e9 + day * 86400)
+    summary = store.summary(now=1e9 + (days[-1] + 0.5) * 86400)
+    return known.record_for(KnowledgeGraph(tmp_path / "graph.json"), summary, "maths")
+
+
+def test_an_idea_solid_under_the_review_rules_is_not_probed_again(tmp_path):
+    record = recorded(tmp_path, 0, 1)  # taught, then recalled cleanly the next day
+    assert record[0]["status"] == "practised"  # the older word would not have called this solid
+    tutor, model, s, msg = run(tmp_path, record, reply(probe()), reply(OTHER))
+    assert msg.card.prompt.startswith("What is f(3)")
+
+
+def test_an_idea_answered_only_on_the_day_it_was_taught_is_probed(tmp_path):
+    tutor, model, s, msg = run(tmp_path, recorded(tmp_path, 0), reply(probe()))
+    assert msg.card.prompt == "What is a composite function?"

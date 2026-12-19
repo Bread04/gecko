@@ -490,15 +490,20 @@ Ideas taken from LearnHarness's design notes (ideas only, §9).
   - a clean recall with no hints makes the gap longer;
   - a recall that needed hints keeps the gap about the same;
   - a miss makes the gap short again and starts a repair of the idea.
-- The scheduler is a memory model that predicts recall, such as FSRS (open source). Evals choose the
-  exact model. Note: the FSRS benchmark measures how well it predicts recall, not how much students learn.
+- The gaps are fixed steps for now: 1 → 3 → 7 → 14 → 30 days (ADR 0011). A recall is an answer at least a
+  day after the one before; same-day answers are still teaching. A miss, "I don't know" or a guess makes the
+  idea **shaky**, due the next day, until a recall on a later day. A memory model that predicts recall, such as
+  FSRS (open source), may replace the steps once evals can tell them apart. Note: the FSRS benchmark measures
+  how well it predicts recall, not how much students learn. (Built 2026-12-20, `gecko/core/review.py`.)
 - If the student gives an exam date, the gaps shrink so each idea is reviewed several times before it.
   Rule of thumb (Cepeda et al. 2008): the best gap is about 20–40% of the time left when the exam is a
   week away, falling to about 5–10% when it is a year away.
 - A review is a cue card in a fresh situation (see Practise cue cards below), interleaved with other
   due ideas. It is never the card from last time.
 - The first clean recall with no hints, at least a day after the idea was taught, turns the idea
-  **solid**. A later miss turns it back to **taught**.
+  **solid**. A later miss turns it back (shaky), and the next clean recall on a later day restores it.
+- Each idea reads as shaky, due, solid or learning (answered right, not due, not yet solid); the graph adds
+  never checked for an idea taught with no graded answer yet.
 - Due dates are learner evidence. They are never stored in the graph.
 - Reviews are offered, never forced: when the student opens Practise, they see "N ideas due".
 - Each due idea links to its recap (§8.1), so the student can re-read it after a review, never before

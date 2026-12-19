@@ -11,6 +11,8 @@ import threading
 import time
 from pathlib import Path
 
+from gecko.core import review
+
 
 class KnowledgeRecord:
     def __init__(self, path: Path):
@@ -54,7 +56,8 @@ class KnowledgeRecord:
                     "prompt": evidence.get("prompt", ""), "thinking": evidence.get("thinking", ""),
                     "picked": evidence.get("picked"), "confidence": evidence.get("confidence"),
                     "misconception": bool(evidence.get("misconception")),
-                    "hint_rung": state.hint_rung,
+                    # the rung when the answer was first recorded, so a later hint does not relabel it
+                    "hint_rung": old["hint_rung"] if "hint_rung" in old else state.hint_rung,
                 }
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary = self.path.with_suffix(".tmp")
@@ -87,10 +90,10 @@ class KnowledgeRecord:
                       if independent else "practised" if any(e.get("practice") for e in events)
                       else "exploring")
             last_independent = independent[-1]["at"] if independent else None
+            schedule = review.state(events, now)
             summaries.append({"key": key, "concept": last["concept"], "subject": last["subject"],
                               "status": status, "attempts": len(events), "last_seen": last["at"],
                               "last_independent": last_independent,
-                              "review_due": needs_repair or (last_independent is not None
-                                                           and now - last_independent >= 3 * 86400),
+                              "review": schedule, "review_due": schedule["state"] in ("due", "shaky"),
                               "recent": events[-5:]})
         return sorted(summaries, key=lambda item: item["last_seen"], reverse=True)

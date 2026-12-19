@@ -180,7 +180,7 @@ The state of an idea that was taught on its lesson page and whose last passed ch
 _Avoid_: Known, learnt, mastered
 
 **Solid**:
-The state of a taught idea that the student has recalled at a later session, at least a day after it was taught, with no hints. A later miss turns it back to taught.
+The state of an idea the student has recalled cleanly (right, not guessed, no hints) at least a day after the answer before. A later miss turns it shaky; the next clean recall restores it. See ADR 0011.
 _Avoid_: Mastered, memorised, known
 
 **Review**:
@@ -188,7 +188,19 @@ A cue card that brings a taught idea back on its due date, in a fresh situation.
 _Avoid_: Revision, flashcard
 
 **Due date**:
-When an idea's next review is scheduled. Code sets it from the outcome of each review: longer after a clean recall, short again after a miss. It is learner evidence and is never stored in the knowledge graph.
+When an idea's next review is scheduled. Code sets it from the outcome of each review: the gap steps 1 → 3 → 7 → 14 → 30 days after each clean recall, stays after a recall that needed hints, and goes back to one day after a miss. It is learner evidence, worked out from the answers, and is never stored in the knowledge graph.
+
+**Due**:
+The state of an idea whose due date has come. A solid idea comes due too.
+_Avoid_: Overdue, expired
+
+**Shaky**:
+The state of an idea whose last answer was a miss, "I don't know" on a choice card, or a guess, until a recall on a later day. It is due the next day.
+_Avoid_: Weak, failed, forgotten
+
+**Learning**:
+The state of an idea answered right that is not yet solid and not yet due.
+_Avoid_: In progress, practised
 
 **Chain**:
 A sequence of ideas in which each one follows from the ones before it, ending in a conclusion the student reasoned their way to.

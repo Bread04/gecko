@@ -46,7 +46,7 @@ def record_for(graph, summary: list[dict], subject: str) -> list[dict]:
     newest, concepts = _newest_per_idea(items)
     out = []
     for item in sorted(items, key=lambda i: i.get("last_seen", 0), reverse=True):
-        kept = {k: item[k] for k in ("concept", "status", "review_due", "recent")}
+        kept = {k: item[k] for k in ("concept", "status", "review", "review_due", "recent") if k in item}
         idea = ideas.get(item.get("idea"))
         if idea is None:
             out.append(kept)
