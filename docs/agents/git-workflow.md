@@ -1,0 +1,50 @@
+# Git workflow
+
+Gecko uses two long-lived branches and one short-lived branch per feature.
+
+| Branch | What it holds | Who writes to it |
+|---|---|---|
+| `main` | Verified work only. Always runs and passes the tests. | Merges from `dev` only. |
+| `dev` | The work in progress: features that are merged but not yet released to `main`. | Merges from feature branches. |
+| `feature/<short-name>` | One feature, fix or change. | Commits while it is being built. |
+
+Other prefixes follow the same rules as `feature/`: `fix/` for bug fixes, `docs/` for documentation-only changes, `research/` for research notes.
+
+## Flow
+
+```
+feature/x ──► dev ──► main
+```
+
+1. **Start a feature from `dev`.**
+   ```
+   git switch dev
+   git pull
+   git switch -c feature/<short-name>
+   ```
+2. **Build it and document it** on the feature branch (see *Documentation* below).
+3. **Verify it** before it leaves the branch:
+   - `pytest` passes.
+   - The evals that touch the change pass (`evals/`).
+   - The change works when run by hand, if it is user-visible.
+4. **Merge into `dev`** with a pull request: `gh pr create --base dev`. Delete the feature branch after merge.
+5. **Release `dev` into `main`** when the features on `dev` are verified together: `gh pr create --base main --head dev`. Never commit straight to `main`.
+
+## Rules
+
+- Never commit directly to `main` or `dev`; changes reach them through a merge.
+- One feature per branch. If a branch grows a second feature, split it.
+- Branch names are lowercase and hyphenated: `feature/lesson-map-export`.
+- Keep a feature branch current with `git merge dev` (or `git rebase dev` if it has not been pushed).
+- Agents ask before they commit, push or open a pull request.
+
+## Documentation
+
+Every change carries its documentation in the same branch, so it lands in `dev` and `main` together with the code:
+
+1. **`CHANGELOG.md`**: add a line under `## [Unreleased]`, in the right section (Added, Changed, Fixed, Removed). Say what changed for someone using or building Gecko, not how.
+2. **Affected docs**: update `SPEC.md`, `GLOSSARY.md`, `docs/modes/`, `docs/design/` or the README where the change makes them wrong.
+3. **Decisions**: a decision that is hard to reverse or surprising gets an ADR in `docs/adr/`.
+4. **Pull request description**: what changed, why, and how it was verified.
+
+When `dev` is released to `main`, the `[Unreleased]` entries move under a dated heading, for example `## [2026-12-19]`.
