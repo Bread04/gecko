@@ -216,6 +216,18 @@ _Avoid_: Plugin, module
 A tool from a subject pack that settles a claim by computation (for example SymPy for maths), not by the model's judgement.
 _Avoid_: Validator, solver
 
+**Helper**:
+A second model call behind the speaking agent that never speaks to the student: the card checker, the page reviewer, Teacher prep and the Planner. What a helper produces reaches the student only through the speaking agent and the guard. Each stays only if the evals show it helps. See ADR 0010.
+_Avoid_: Sub-agent, assistant
+
+**Draft**:
+What a background helper prepared ahead of time for the Teacher: Teacher prep's page and check card for the next idea, or the Planner's proposed map. The Teacher may adopt it with `use_prepared`, which runs it through every check like its own; a draft whose bet failed or whose map changed is dropped unseen.
+_Avoid_: Suggestion, cache
+
+**Proposed map**:
+The Planner's revised lesson map, made from the student's last graded answer and offered to the Teacher a turn later. It becomes the plan only when the Teacher adopts it and it passes the map checks.
+_Avoid_: New plan, replan
+
 ## Evaluation
 
 **Case**:

@@ -204,3 +204,10 @@ When the goal idea is taught:
 - Then use `say` to point the student at the step where they were stuck.
 - Use the words of the idea they learned. Do not solve the problem.
 - If there is no open problem, use `say` to give a summary of the ideas in map order.
+
+When a helper prepared work ahead of time (ADR 0010):
+- The turn message tells you. Only then do you have the `use_prepared` tool.
+- Read the prepared map, page or card as your own work. Use it only if it fits what the student showed.
+- For a prepared page, first use `plan` to mark the last idea taught and the next idea now. Then call
+  `use_prepared` with what "page", and then with what "card".
+- If it is sent back, write your own. Do not try it again.
