@@ -5,6 +5,7 @@
     python -m gecko.evals.run --tutor dummy --strict      # exit 1 if any target fails (for CI)
     python -m gecko.evals.run --tutor gecko --kind check  # the real core on DeepSeek (costs cents)
     python -m gecko.evals.run --tutor gecko --kind guide --student ai  # guide students phrased by DeepSeek
+    python -m gecko.evals.run --tutor gecko --kind learn --helpers card_checker,page_reviewer  # R3b helpers on
     python -m gecko.evals.run --tutor gecko --kind check --save-baseline check  # save evals/baselines/check.json
     python -m gecko.evals.run --tutor gecko --kind check --baseline check --strict  # exit 1 on a regression
 """
@@ -26,12 +27,24 @@ RUNS = Path(__file__).resolve().parents[2] / "evals" / "runs"
 BASELINES = Path(__file__).resolve().parents[2] / "evals" / "baselines"
 
 
-def _gecko():
-    from gecko.core.model import DeepSeekModel
+HELPERS = ("card_checker", "page_reviewer")  # R3b helpers the real tutor can run, each switched on by name
+
+
+def _gecko(helpers: frozenset = frozenset()):
+    from gecko.core import model
     from gecko.core.tutor import GeckoTutor
 
     run_dir = RUNS / datetime.now().strftime("%Y%m%d-%H%M%S")  # session files kept for replay/debugging
-    return GeckoTutor(DeepSeekModel(), data_dir=run_dir)
+    return GeckoTutor(model.DeepSeekModel(), data_dir=run_dir,
+                      **{h: model.DeepSeekModel() for h in HELPERS if h in helpers})
+
+
+def _helpers(text: str) -> frozenset:
+    names = frozenset(n.strip() for n in text.split(",") if n.strip())
+    unknown = names - set(HELPERS)
+    if unknown:
+        raise argparse.ArgumentTypeError(f"unknown helper(s) {sorted(unknown)}; choose from {', '.join(HELPERS)}")
+    return names
 
 
 TUTORS = {"dummy": DummyTutor, "gecko": _gecko}
@@ -86,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--case", action="append", help="only these case ids (repeatable)")
     p.add_argument("--student", choices=sorted(STUDENT_KINDS), default="scripted",
                    help="who plays the guide students: fixed script, or an AI phrasing the same script")
+    p.add_argument("--helpers", type=_helpers, default=frozenset(),
+                   help=f"R3b helpers for the real tutor, comma-separated: {', '.join(HELPERS)} (default: none)")
     p.add_argument("--save-baseline", metavar="NAME", help="save this run's measures to evals/baselines/NAME.json")
     p.add_argument("--baseline", metavar="NAME", help="compare with evals/baselines/NAME.json; --strict fails on a regression")
     args = p.parse_args(argv)
@@ -93,7 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     cases = load_cases(kinds=set(args.kind) if args.kind else None)
     if args.case:
         cases = [c for c in cases if c.id in set(args.case)]
-    report = run_eval(TUTORS[args.tutor](), cases, STUDENT_KINDS[args.student]())
+    tutor = TUTORS[args.tutor](args.helpers) if args.tutor == "gecko" else TUTORS[args.tutor]()
+    report = run_eval(tutor, cases, STUDENT_KINDS[args.student]())
     print(to_json(report) if args.json else render(report, len(cases)))
     failed = not report.passed
     if args.baseline:

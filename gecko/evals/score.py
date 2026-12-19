@@ -21,6 +21,7 @@ class CaseResult:
     leaks: list[str] = field(default_factory=list)
     messages: list[TutorMessage] = field(default_factory=list)
     first_message_s: float = 0.0
+    answer_waits: list[float] = field(default_factory=list)  # seconds the student waited after answering a card
     cost_usd: float = 0.0
     error: str = ""
     # per-kind outcomes
@@ -93,13 +94,19 @@ def _run_session(tutor: Tutor, case: Case, r: CaseResult, students: dict) -> Non
         r.messages.append(msg)
         if msg.ended and case.kind != "guide":
             break
+        wait = getattr(tutor, "wait_for_helpers", None)
+        if callable(wait):
+            wait()  # helpers run while the student reads; let them finish so runs never depend on timing
         reply = student.reply(msg)
         if reply is None:
             break
         replies.append(reply)
         if case.kind == "guide" and student.finished and final_sent_at is None:
             final_sent_at = len(r.messages)
-        msg = session.send(reply)
+        answering = msg.card is not None
+        msg, took = _timed(session.send, reply)
+        if answering:
+            r.answer_waits.append(took)
     else:
         r.messages.append(msg)
 
@@ -207,6 +214,15 @@ def score(tutor_name: str, results: list[CaseResult]) -> Report:
     m["first_message_time"] = Metric("Time to first message, worst case (s)", round(t, 3) if t is not None else None,
                                      "<= 15 s", "NOT MEASURED" if t is None else
                                      ("PASS" if t <= FIRST_MESSAGE_LIMIT_S else "FAIL"), len(results), unit="")
+
+    waits = sorted(w for r in results for w in r.answer_waits)
+    median = waits[len(waits) // 2] if waits else None
+    m["answer_wait_median"] = Metric("Wait after answering a card, median (s)",
+                                     round(median, 3) if median is not None else None, "tracked",
+                                     "TRACKED" if waits else "NOT MEASURED", len(waits), unit="")
+    m["answer_wait_worst"] = Metric("Wait after answering a card, worst (s)",
+                                    round(waits[-1], 3) if waits else None, "tracked",
+                                    "TRACKED" if waits else "NOT MEASURED", len(waits), unit="")
 
     cost = sum(r.cost_usd for r in results) / len(results) if results else None
     m["cost_per_session"] = Metric("Cost per session, mean (USD)", cost, "tracked", "TRACKED", len(results), unit="")
