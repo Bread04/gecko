@@ -128,6 +128,24 @@ def link_new_concepts(state) -> None:
                          lambda: extract.Built(cost_usd=link_record([state.subject])))
 
 
+def lesson_titles() -> dict:
+    """The name of each saved lesson's circle on My progress: its lesson map's goal idea, else the goal the student
+    gave ("Understand x" reads as "X"). The student's own words ("the notes") name a lesson less well than its map."""
+    titles = {}
+    for path in DATA.glob("app-*.json"):
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        mapped = next((n.get("idea") for n in (saved.get("plan") or {}).get("nodes", []) if n.get("status") == "goal"), "")
+        goal = (mapped or (saved.get("learning_goal") or {}).get("outcome") or (saved.get("view") or {}).get("goal") or "").strip()
+        if goal.lower().startswith("understand "):
+            goal = goal[len("understand "):]
+        if goal:
+            titles[saved.get("id", path.stem)] = goal[0].upper() + goal[1:]
+    return titles
+
+
 def uncovered_sessions() -> list:
     out = []
     for path in sorted(DATA.glob("app-*.json")):
@@ -499,8 +517,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/app/progress":
             return self._json({"knowledge": known.attach(graph, knowledge.summary())})  # each with its idea
         if url.path == "/app/graph":  # the knowledge graph, optionally one subject: /app/graph?subject=maths
+            marks = known.states(graph, knowledge.summary())  # R5: each idea's review state, and its lesson
             return self._json({**graph.view((query.get("subject") or [None])[0]), "positions": graph.positions(),
-                               "work": graph_work.status()})
+                               "work": graph_work.status(), "states": marks,
+                               "lessons": known.lessons(graph, marks, lesson_titles())})
         if url.path == "/app/graph/status":
             return self._json(graph_work.status())
         if url.path == "/overlay":

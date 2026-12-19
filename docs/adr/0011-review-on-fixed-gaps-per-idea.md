@@ -30,3 +30,10 @@ kept from when each answer was first recorded, so a hint later in a session no l
 every idea, redrawn quietly, coloured by these states (mock: `gecko/playground_prototype/web/mocks/knowledge-graph.html`).
 Topics are deferred. The graph adds one display state the rules cannot see: **never checked**, for an idea
 taught in a lesson with no graded answer yet.
+
+**The layout (2026-12-20).** Of four layouts tried on the real graph (a force web, layered shelves, one circle
+per lesson, and a focus view of one idea's neighbours), the student chose **one circle per lesson**: the ideas
+each lesson or notes file first taught, named by the lesson map's goal. Card boards in three looks were also
+tried and set aside. The server works out each idea's state and each lesson's name and counts
+(`known.states`, `known.lessons`), so the page only draws; dragged positions are no longer saved, because the
+layout is recomputed from the lessons.

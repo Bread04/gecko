@@ -107,3 +107,52 @@ def test_a_link_you_set_to_a_deleted_idea_is_matched_again(tmp_path):
     g.link("maths", {"exp grows with the score": shares}, by="you")
     g.delete_idea(shares)
     assert g.unlinked("maths", ["exp grows with the score"]) == ["exp grows with the score"]
+
+
+def reviewed(concept, state, seen=1.0, due=2.0):
+    return {**item(concept, seen=seen), "review": {"state": state, "due": due, "gap": 1, "solid": state == "solid"}}
+
+
+def test_each_idea_shows_its_review_state_and_one_never_answered_shows_never_checked(tmp_path):
+    g, weights, shares = graph_with(tmp_path)
+    out = known.states(g, [reviewed("Exp turns scores into weights", "due", due=5.0)])
+    assert out["ideas"][weights] == {"state": "due", "due": 5.0}
+    assert out["ideas"][shares] == {"state": "never checked", "due": None}
+
+
+def test_the_newest_answer_under_any_name_decides_and_each_idea_counts_once_as_due(tmp_path):
+    g, weights, shares = graph_with(tmp_path)
+    g.link("maths", {"exp grows with the score": weights, "the exp trick": weights})
+    summary = [reviewed("Exp turns scores into weights", "solid", seen=1.0),
+               reviewed("exp grows with the score", "shaky", seen=3.0),
+               reviewed("the exp trick", "due", seen=2.0),
+               reviewed("Something no idea names", "due", seen=4.0)]
+    out = known.states(g, summary)
+    assert out["ideas"][weights]["state"] == "shaky"
+    assert out["due"] == 1
+
+
+def test_ideas_group_under_the_lesson_that_first_taught_them_named_by_its_goal(tmp_path):
+    g, weights, shares = graph_with(tmp_path)  # both first taught in lesson s1
+    again = g.add_idea("maths", "Exp turns scores into weights", "Softmax turns each score s into a weight e^s.",
+                       {"session": "s2", "message": 4})
+    assert again == weights  # taught again later: the same idea, with a second source
+    later = g.add_idea("maths", "Shares sum to one", "The shares always add up to one.", {"session": "s2", "message": 5})
+    groups = {l["key"]: l for l in known.lessons(g, known.states(g, []), {"s1": "Understand softmax"})}
+    assert sorted(groups["s1"]["ideas"]) == sorted([weights, shares]) and groups["s1"]["name"] == "Understand softmax"
+    assert groups["s2"]["ideas"] == [later]
+
+
+def test_notes_are_named_by_file_a_lesson_without_a_goal_by_its_busiest_idea_and_each_has_counts(tmp_path):
+    g, weights, shares = graph_with(tmp_path)
+    total = g.add_idea("maths", "Shares sum to one", "The shares always add up to one.", SRC)
+    dist = g.add_idea("maths", "Softmax gives a distribution", "Positive shares that sum to one form a distribution.", SRC)
+    g.add_chain("maths", [shares], total, SRC)
+    g.add_chain("maths", [total], dist, SRC)  # "Shares sum to one" is in both chains, so it is the busiest
+    g.add_source("Week 3 lecture", "maths", "notes-1")
+    g.add_idea("maths", "Logits are raw scores", "A logit is a score before softmax.", {"source": "notes-1", "notes_line": 2})
+    state = known.states(g, [reviewed("Weights become shares", "shaky"), reviewed("Shares sum to one", "due")])
+    groups = {l["key"]: l for l in known.lessons(g, state, {})}
+    assert groups["s1"]["name"] == "Shares sum to one"  # the idea with the most links
+    assert (groups["s1"]["count"], groups["s1"]["due"], groups["s1"]["shaky"]) == (4, 1, 1)
+    assert groups["notes-1"]["name"] == "Notes: Week 3 lecture" and groups["notes-1"]["count"] == 1

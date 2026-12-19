@@ -463,9 +463,12 @@ Ideas taken from LearnHarness's design notes (ideas only, §9).
 - Notes can be imported straight into the graph; each idea points to its notes line. Deleting a source (a
   lesson or notes) removes only what that source alone supported; deleting an idea removes the chains that
   use it. Neither touches the learner evidence.
-- The graph view: one dot per idea, arrows from premise to conclusion, and a junction where premises are
-  needed together; a glow groups what each lesson or notes file first taught; search; a chains list by
-  source; layout is saved apart from meaning. The Prober and Teacher are told the names of ideas earlier
+- The graph view: one quiet circle per lesson or notes file, holding the ideas it first taught and named by
+  its lesson map's goal (or the notes' file name); one dot per idea, coloured by its review state (shaky, due,
+  learning, solid, never checked); a line from premise to conclusion, and a junction where premises are
+  needed together; links between lessons show only for the idea in focus; search; a chains list by source;
+  "N due or shaky". The layout is worked out on each view, not saved. (Built 2026-12-20, `known.states` and
+  `known.lessons`, ADR 0011.) The Prober and Teacher are told the names of ideas earlier
   lessons taught, marked as taught, not known.
 
 **The learner evidence.**

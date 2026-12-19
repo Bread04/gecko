@@ -54,3 +54,39 @@ def record_for(graph, summary: list[dict], subject: str) -> list[dict]:
             names = list(dict.fromkeys([item["concept"], idea["name"], *idea["names"], *concepts[idea["id"]]]))
             out.append({**kept, "idea": idea["id"], "names": names, "claim": idea["claim"]})
     return out
+
+
+def states(graph, summary: list[dict]) -> dict:
+    """What My progress colours each idea: its newest evidence's review state (gecko/core/review.py), or
+    "never checked" for an idea taught with no graded answer yet; and how many ideas are due or shaky."""
+    newest = by_idea(graph, summary)
+    ideas = {}
+    for idea in graph.view()["ideas"]:
+        item = newest.get(idea["id"])
+        review = (item or {}).get("review")
+        ideas[idea["id"]] = ({"state": review["state"], "due": review["due"]} if review
+                             else {"state": "never checked", "due": None})
+    return {"ideas": ideas, "due": sum(i["state"] in ("due", "shaky") for i in ideas.values())}
+
+
+def lessons(graph, states_: dict, titles: dict) -> list[dict]:
+    """The circles on My progress: ideas grouped by the lesson or notes file that first taught them, each with
+    a name and its counts. `titles` maps a lesson's session id to its learning goal."""
+    view = graph.view()
+    groups: dict[str, list[dict]] = {}
+    for idea in view["ideas"]:
+        first = (idea.get("sources") or [{}])[0]
+        groups.setdefault(first.get("session") or first.get("source") or "", []).append(idea)
+    notes = {src["id"]: src["name"] for src in view.get("sources") or []}
+    links: dict[str, int] = {}
+    for chain in view["chains"]:
+        for idea_id in [*chain["premises"], chain["conclusion"]]:
+            links[idea_id] = links.get(idea_id, 0) + 1
+    out = []
+    for key, ideas in groups.items():
+        busiest = max(ideas, key=lambda i: links.get(i["id"], 0))
+        name = titles.get(key) or (f"Notes: {notes[key]}" if key in notes else busiest["name"])
+        marks = [states_["ideas"].get(i["id"], {}).get("state") for i in ideas]
+        out.append({"key": key, "name": name, "ideas": [i["id"] for i in ideas], "count": len(ideas),
+                    "due": marks.count("due"), "shaky": marks.count("shaky")})
+    return out

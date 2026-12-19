@@ -146,7 +146,10 @@ input::placeholder, textarea::placeholder { color:#a7a39b; }
 .kgraph canvas { display:block; width:100%; cursor:grab; touch-action:none; }
 .kg-legend { position:absolute; left:12px; bottom:10px; display:flex; gap:12px; font:11px var(--g-mono); color:var(--muted); }
 .kg-legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
-.kg-legend .solid { background:var(--accent); } .kg-legend .shown { background:#7fb6a4; } .kg-legend .other { background:#9a9a9a; }
+.kg-legend .solid { background:var(--accent); } .kg-legend .learning { border:2px solid var(--accent); box-sizing:border-box; }
+.kg-legend .due { background:#e8833a; } .kg-legend .shaky { background:#e0604f; } .kg-legend .never { background:#5f5c58; }
+.kg-duecount { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--soft); white-space:nowrap; }
+.kg-duecount i { width:8px; height:8px; border-radius:50%; background:#e8833a; } .kg-duecount b { color:var(--ink); }
 .kg-help { position:absolute; right:12px; bottom:10px; font:11px var(--g-mono); color:var(--muted); }
 .kg-detail { margin:12px 0 30px; padding:14px 18px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--soft); }
 .kg-detail h3 { margin:4px 0 8px; font-size:18px; color:var(--ink); } .kg-detail p { margin:6px 0; } .kg-detail .label { color:var(--muted); margin-right:6px; }
@@ -185,7 +188,7 @@ body.kg-open { overflow:hidden; }
 .kg-name { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line2); border-radius:12px; padding:1px 4px 1px 10px; font-size:13px; color:var(--ink); }
 .kg-name button { background:none; border:0; color:var(--muted); cursor:pointer; font-size:14px; line-height:1; padding:0 4px; }
 .kg-name button:hover { color:#e08b7a; } .kg-none { color:var(--muted); font-size:13px; }
-.kg-names select { flex-basis:100%; margin-top:4px; font-size:13px; background:var(--panel); color:var(--ink); border:1px solid var(--line2); border-radius:6px; padding:5px 8px; }
+.kg-names select { flex-basis:100%; max-width:100%; min-width:0; margin-top:4px; font-size:13px; background:var(--panel); color:var(--ink); border:1px solid var(--line2); border-radius:6px; padding:5px 8px; }
 
 /* Learn start: one prompt box, attachments on it, suggestions below */
 .form.ls { max-width:720px; margin:0 auto; padding-top:28px; }
