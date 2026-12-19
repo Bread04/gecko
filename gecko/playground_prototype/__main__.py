@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, urlparse
 import sympy
 
 from gecko.core.guard import reaches_answer
-from gecko.core.model import DeepSeekModel
+from gecko.core.model import DeepSeekModel, read_env
 from gecko.core.graph import KnowledgeGraph
 from gecko.core import extract, known, prior
 from gecko.core.graph import claim_key
@@ -52,8 +52,10 @@ DATA = Path(__file__).resolve().parents[2] / "evals" / "runs" / "playground-PROT
 knowledge = KnowledgeRecord(DATA / "knowledge.json")
 chapters = Chapters(DATA / "chapters.json")  # ADR 0009: a running example carried across sessions on the same notes
 graph = KnowledgeGraph(DATA / "graph.json")  # R5: ideas and chains taught, kept apart from the evidence
+TEACHER_PREP = read_env("GECKO_TEACHER_PREP") == "1"  # R3b feature flag, off until the evals show it helps
 tutor = GeckoTutor(DeepSeekModel(), data_dir=DATA, card_checker=DeepSeekModel(),  # R3b: a second call solves each card
-                   page_reviewer=DeepSeekModel())  # and a third reads each lesson page as a teacher would
+                   page_reviewer=DeepSeekModel(),  # and a third reads each lesson page as a teacher would
+                   teacher_prep=DeepSeekModel() if TEACHER_PREP else None)  # drafts the next page in the background
 
 
 extractor = DeepSeekModel()  # R5: reads what was taught into the graph, after the turn, off the student's path

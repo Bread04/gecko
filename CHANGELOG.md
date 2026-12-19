@@ -14,6 +14,7 @@ Work on `dev` that is not yet on `main`.
 - Eval baselines: `--save-baseline NAME` and `--baseline NAME` on `gecko.evals.run` save a run's measures and flag regressions against them (`evals/baselines/`).
 - Ruff lint (blocking) and mypy type check (report only) in a new `quality` CI workflow; coverage report in the test job.
 - Evals measure the wait after answering a card (median and worst, tracked) and give helpers time to finish before each simulated answer; `--helpers` switches R3b helpers on by name for the real tutor.
+- R3b Teacher prep: while the student answers a transfer check, a background helper drafts the next idea's page and check card; the Teacher may show them with `use_prepared`, and every page and card check still runs on them. Off by default (`--helpers teacher_prep` in evals, `GECKO_TEACHER_PREP=1` in the prototype) until the evals show it helps.
 - A manual `evaluations` CI workflow that scores the real tutor, optionally against a baseline.
 - `AGENTS.md` (rules for coding agents), `CONTRIBUTING.md` (how to make a change safely) and a pull request template.
 - A general prototype app that shows how the services fit together, restyled as a dark study workspace.
