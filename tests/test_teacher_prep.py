@@ -102,3 +102,26 @@ def test_the_helpers_cost_counts_toward_the_session(tmp_path):
     tutor.wait_for_helpers()
     s.send(RIGHT)
     assert tutor.store.load(s.id).cost_usd >= 0.25
+
+
+def test_a_draft_waits_for_the_turn_the_teacher_moves_on(tmp_path):
+    """Live (2026-12-19): the Teacher marked the idea taught in the pass turn and showed the next page a turn
+    later, the slowest turn of all; the draft had been dropped by then."""
+    map_only = reply(("plan", _taught_map()), ("say", {"text": "You have it. Next: how fast it changes."}))
+    adopt_page = reply(("use_prepared", {"what": "page"}), ("use_prepared", {"what": "card"}))
+    ends_turn = reply(text="The map is updated.")  # live: the model answered the tutor's nudge with text
+    tutor, model, prep, s = prepped(tmp_path, map_only, ends_turn, adopt_page)
+    tutor.wait_for_helpers()
+    s.send(RIGHT)  # the pass turn: the map only
+    msg = s.send("ok")  # the next turn: the drafted page
+    assert "use_prepared" in tool_names(model)
+    assert msg.lesson["node"] == "g" and msg.card.choices == list(CASE_G)
+
+
+def test_a_draft_is_dropped_once_the_teacher_writes_its_own_page(tmp_path):
+    own = reply(("plan", _taught_map()), page("g", bridge=BRIDGE), check("g", choices=CASE_G))
+    tutor, model, prep, s = prepped(tmp_path, own, reply(("say", {"text": "Read the page."})))
+    tutor.wait_for_helpers()
+    s.send(RIGHT)
+    s.send("ok")
+    assert "use_prepared" not in tool_names(model)

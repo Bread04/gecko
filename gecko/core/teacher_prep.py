@@ -4,6 +4,7 @@ lesson page and check card, betting on a pass.
     next_idea(plan, current)        -> dict | None   the idea that turns now once `current` is taught
     draft(model, system, history, plan, current) -> Draft | None   the drafted page and card, or None
     offered(draft, state)           -> bool           the bet came true: offer the draft to the Teacher this turn
+    still_wanted(draft, state)      -> bool           keep offering it: the Teacher may move on a turn later
     usable(draft, plan)             -> bool           the draft fits the map the Teacher has just shown
 
 The helper never speaks to the student. The Teacher may adopt the draft with the use_prepared tool; the tutor then
@@ -43,6 +44,7 @@ class Draft:
     card: dict | None
     cost_usd: float = 0.0
     page_shown: bool = False
+    card_used: bool = False
 
 
 def structure(plan: dict | None) -> str:
@@ -93,6 +95,18 @@ def offered(d: Draft | None, state) -> bool:
         return False
     cycle, done = state.cycle or {}, state.progress.get(d.current, {})
     return cycle.get("node") == d.current and cycle.get("stage") == "passed" and bool(done.get("last_transfer"))
+
+
+def still_wanted(d: Draft | None, state) -> bool:
+    """Offer the draft again on a later turn. Live (2026-12-19): the Teacher marked the idea taught in the pass
+    turn and showed the next page a turn later, the slowest turn of the lesson. A draft stays until its card is
+    used, the map's shape changes, or the Teacher writes its own page for the idea."""
+    if d is None or d.card_used or structure(state.plan) != d.structure:
+        return False
+    if offered(d, state):
+        return True
+    own_page = any(p.get("node") == d.node for p in state.pages) and not d.page_shown
+    return learning_now(state.plan or {"nodes": []}) == d.node and not own_page
 
 
 def usable(d: Draft | None, plan: dict | None) -> bool:

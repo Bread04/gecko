@@ -107,6 +107,8 @@ class _Session:
         return self.tutor._turn(self.id, student_text)
 
 
+CARD_PREPARED = ("The check card prepared with the page shown is ready: call use_prepared with what 'card' to ask it, "
+                 "or write your own. It is checked like any card.")
 PREPARED = ("A page{card} for '{idea}' was prepared while the student answered. If you move on to it, mark the last "
             "idea taught and '{idea}' now with plan, then call use_prepared with what 'page'"
             "{card_hint}, or write your own. It is checked like any page.")
@@ -126,7 +128,7 @@ class GeckoTutor:
         self.page_reviewer = page_reviewer  # reads each lesson page as a teacher would, before the student
         self.teacher_prep = teacher_prep  # R3b: drafts the next idea's page and card while the student answers
         self._jobs: dict[str, Future] = {}  # per session: a helper still drafting (ADR 0010, never waited on in a turn)
-        self._drafts: dict[str, Draft] = {}  # per session: a draft offered to the Teacher this turn
+        self._drafts: dict[str, Draft] = {}  # per session: a draft offered to the Teacher, kept while still wanted
         self._pool: ThreadPoolExecutor | None = None
         self._jobs_lock = threading.Lock()
 
@@ -207,19 +209,23 @@ class GeckoTutor:
                 and (not graded or graded["skipped"]) and LOST.search(student_text))
         if lost:
             state.cycle = lesson.after_confusion(state.cycle)
+        fresh = self._finished_draft(state.id)
+        prep_cost = fresh.cost_usd if fresh else 0.0  # spent whether or not the bet came true
+        prepared = fresh or self._drafts.get(state.id)  # a draft from an earlier turn, not used yet
         self._drafts.pop(state.id, None)
-        prepared = self._finished_draft(state.id)
-        prep_cost = prepared.cost_usd if prepared else 0.0  # spent whether or not the bet came true
-        if prepared and not lost and teacher_prep.offered(prepared, state):
+        if prepared and not lost and teacher_prep.still_wanted(prepared, state):
             self._drafts[state.id] = prepared
         incoming = _incoming(state, student_text)
         if graded:
             incoming += "\n\n" + cards.note(graded)
-        if state.id in self._drafts:
+        offer = self._drafts.get(state.id)
+        if offer and offer.page_shown:
+            incoming += "\n\n" + CARD_PREPARED
+        elif offer:
             names = {n["id"]: n["idea"] for n in (state.plan or {}).get("nodes", [])}
-            incoming += "\n\n" + PREPARED.format(idea=names.get(prepared.node, prepared.node),
-                                                   card=" and its check card" if prepared.card else "",
-                                                   card_hint=" and then 'card'" if prepared.card else "")
+            incoming += "\n\n" + PREPARED.format(idea=names.get(offer.node, offer.node),
+                                                   card=" and its check card" if offer.card else "",
+                                                   card_hint=" and then 'card'" if offer.card else "")
         if state.role == "teacher" and (graded or lost):
             incoming += _step_note(state, bool(lost))
         why = _missing_foundation(state, student_text)
@@ -318,7 +324,6 @@ class GeckoTutor:
             state.hint_rung = max(rungs + ([] if state.hint_rung is None else [state.hint_rung]))
         cost += self._side_cost + prep_cost
         state.cost_usd += cost
-        self._drafts.pop(state.id, None)
         self.store.save(state)
         self._maybe_prepare(state, pack)
         if _marks_without_words(shown):
@@ -506,6 +511,9 @@ class GeckoTutor:
         result = self._run(state, toolbox, pack, ToolCall(id="prepared", name=name, raw_args=json.dumps(args)), shown)
         if what == "page" and result.startswith("shown"):
             d.page_shown = True
+        if what == "card" and result.startswith("shown"):
+            d.card_used = True
+            self._drafts.pop(state.id, None)
         if result.startswith(("ERROR", "REFUSED")):
             self._drafts.pop(state.id, None)  # one try: the Teacher writes its own from here
             return result + " (The prepared one is dropped: write your own.)"
