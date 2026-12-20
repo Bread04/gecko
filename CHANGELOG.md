@@ -4,6 +4,9 @@ Every change to Gecko is recorded here. New entries go under `[Unreleased]`; whe
 
 ## [Unreleased]
 
+### Changed
+- My Knowledge now opens [Draft 7](docs/implementation/concept-panel.md) by default for every subject. Each concept shows one recommended objective or idea, with progress, connections and the full reading view available on demand.
+
 Work on `dev` that is not yet on `main`.
 
 ### Added

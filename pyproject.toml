@@ -6,7 +6,9 @@ requires-python = ">=3.11"
 dependencies = ["pyyaml>=6", "sympy>=1.12"]
 
 [project.optional-dependencies]
+curriculum = ["onnxruntime>=1.20", "tokenizers==0.22.2", "numpy>=1.26"]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10", "types-PyYAML"]
+notes = ["pypdf>=4", "python-pptx>=0.6"]  # importing PDF and PowerPoint notes (gecko/core/note_files.py)
 
 [build-system]
 requires = ["setuptools>=68"]

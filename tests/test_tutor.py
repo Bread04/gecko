@@ -31,6 +31,42 @@ DONE = ("probe_done", {"strands": [{"strand": "chain rule", "floor": "what a fun
 
 # ---------------------------------------------------------------- slice 1: only tools reach the student
 
+def test_map_recall_is_written_private_and_graded_before_followup(tmp_path):
+    from gecko.core.knowledge import KnowledgeRecord
+
+    review = ("ask", {"kind": "recall", "concept": "chain-rule", "prompt": "Why does composition matter?",
+                      "model_answer": "private rubric"})
+    tutor, model = make(tmp_path, reply(probe()), reply(review),
+                        reply(("grade", {"correct": True}), probe(concept="other")))
+    session = tutor.open({**LEARN, "review_concept": "chain-rule",
+                          "map_context": {"prerequisites": [{"title": "Composition", "state": "SHAKY"}]}})
+    msg = session.send(None)
+    assert msg.card.kind == "recall" and not msg.card.choices and "private rubric" not in msg.visible_text()
+    assert "Composition" in str(model.requests[0]["messages"])
+    assert session.send("My thinking: The outer function depends on the inner result.").graded["correct"]
+    record = KnowledgeRecord(tmp_path / "knowledge.json")
+    record.observe(tutor.store.load(session.id))
+    event, = record.events()
+    assert event["kind"] == "recall" and event["retention_check"] and event["before_teaching"]
+
+
+def test_successful_map_recall_can_finish_after_grading_without_retry(tmp_path):
+    review = ("ask", {"kind": "recall", "concept": "chain-rule", "prompt": "Why does composition matter?",
+                      "model_answer": "private rubric"})
+    tutor, _ = make(tmp_path, reply(review), reply(("grade", {"correct": True})))
+    session = tutor.open({**LEARN, "review_concept": "chain-rule", "map_context": {"targets": ["chain-rule"]}})
+    session.send(None)
+    result = session.send("The outer function depends on the inner result.")
+    assert result.graded["correct"] and not result.retry and result.text
+
+
+def test_recall_guess_and_dont_know_cannot_become_successes():
+    from gecko.core import cards
+
+    card = cards.pending({"kind": "recall", "concept": "x"}, "prober")
+    assert cards.grade(card, "My thinking: I guessed this.")["guessed"]
+    assert cards.grade(card, "Answer: I don't know")["correct"] is False
+
 def test_the_student_sees_what_the_tutor_says_through_tools(tmp_path):
     tutor, _ = make(tmp_path, reply(("say", {"text": "What do you already know about derivatives?"})))
     msg = tutor.open(LEARN).send(None)

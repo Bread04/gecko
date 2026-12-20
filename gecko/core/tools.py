@@ -48,6 +48,9 @@ def _ask(description: str, kinds: list[str], required: list[str], **extra) -> To
 # map fields at all, so it can never tag a card to a lesson idea.
 ASK_PROBE = _ask("Put one probe card to the student: 2-4 choices, exactly one right. " + GRADED, ["probe"],
                  ["choices", "answer", "concept"])
+ASK_REVIEW = _ask("Ask for a conceptual explanation in the student's own words without choices or hints. "
+                  "Keep the criteria for a correct explanation private in model_answer.",
+                  ["recall"], ["concept", "model_answer"], model_answer=S)
 ASK_GOAL = Tool("ask", "Clarify the student's session outcome with 2-4 ungraded choices, tailored to their notes. "
                       "They may also reply freely. No right answer, confidence or grading.",
                 obj(["kind", "prompt", "choices"], kind={"type": "string", "enum": ["choice"]},

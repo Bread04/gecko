@@ -180,10 +180,15 @@ def grade(card: dict, student_text: str) -> dict:
     conf = CONFIDENCE.search(text)
     ev["confidence"] = int(conf.group(1)) if conf else None  # missing is missing, never 0%
     if DONT_KNOW.match(text):
-        ev.update(dont_know=True, correct=False if card["kind"] in CHOICE_KINDS else None, confidence=None)
+        ev.update(dont_know=True, correct=False if card["kind"] in CHOICE_KINDS or card["role"] == "prober"
+                  else None, confidence=None)
         return ev
     if card["kind"] in FREE_KINDS:
         ev["picked"] = (ev["thinking"] or text).strip()
+        if card["role"] == "prober":
+            ev["guessed"] = bool(GUESSED.search(ev["picked"]))
+            if DONT_KNOW.match(ev["picked"]):
+                ev.update(dont_know=True, correct=False, guessed=False)
         return ev  # the model judges it with `grade`; correct stays None until then
     m = ANSWER.match(text)
     pick = (m.group("pick") if m else text).strip()

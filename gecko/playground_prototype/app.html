@@ -383,10 +383,12 @@
 </style>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/app-design.css">
+<link rel="stylesheet" href="/knowledge-map.css">
+<link rel="stylesheet" href="/roadmap.css">
 </head>
 <body>
 <div class="app">
-  <aside>
+  <aside id="study-nav">
     <div class="brand"><span class="dot"></span><b>Gecko</b></div>
     <nav class="nav" aria-label="Study modes">
       <button id="new-guide">+ &nbsp;<span class="label" style="color:inherit">Guide me</span></button>
@@ -406,7 +408,10 @@
 
   <div class="main">
     <div class="top">
+      <button id="study-menu" aria-controls="study-nav" aria-expanded="false" hidden>☰ &nbsp; Gecko</button>
+      <button id="back-knowledge" class="btn ghost" hidden>← My Knowledge</button>
       <h1 id="title">New session</h1>
+      <button id="km-roadmap" hidden aria-label="Curriculum roadmap">Roadmap</button>
       <span class="pill" id="pack"></span>
       <span class="pill" id="modepill" hidden></span>
       <button class="pill btnpill" id="planbtn" aria-expanded="false">Lesson map &amp; notes</button>
@@ -435,6 +440,8 @@
 </div>
 
 <script src="/learning.js"></script>
+<script src="/roadmap.js"></script>
+<script src="/knowledge-map.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -675,8 +682,31 @@ function renderLesson() {
 }
 
 // ---------- header
+$("study-menu").onclick = () => {
+  const expanded = document.body.classList.toggle("show-study-nav");
+  $("study-menu").setAttribute("aria-expanded", expanded);
+};
+$("back-knowledge").onclick = () => {
+  if (busy || !current) return;
+  history.replaceState(history.state, "", current.mapReturn || "#km");
+  showKnowledge();
+};
 function renderTop() {
   const s = current, subject = s ? s.subject : draft.subject;
+  const map = workspaceView === "knowledge" && kmEnabled;
+  const focused = !!(s?.mapReturn && s.liveMode === "learn" && s.role === "prober");
+  document.body.classList.toggle("quiet-map", map);
+  document.body.classList.toggle("quiet-check", focused);
+  $("study-menu").hidden = !map;
+  $("km-roadmap").hidden = !map;
+  $("km-roadmap").onclick = () => kmView?.roadmap();
+  $("back-knowledge").hidden = !s?.mapReturn;
+  $("back-knowledge").disabled = busy;
+  $("back-knowledge").textContent = s?.mapReturn?.startsWith("#km/path/") ? "← Learning path" : "← My Knowledge";
+  if (!map) {
+    document.body.classList.remove("show-study-nav");
+    $("study-menu").setAttribute("aria-expanded", "false");
+  }
   $("title").innerHTML = s ? math(texify(s.title, s.subject)   // a small matrix keeps the title one line high
     .replace(/\\begin\{pmatrix\}(.*?)\\end\{pmatrix\}/g, "\\left(\\begin{smallmatrix}$1\\end{smallmatrix}\\right)")) : "New session";
   const p = $("pack");
@@ -691,7 +721,7 @@ function renderTop() {
   $("state").textContent = busy ? "Thinking" : !s ? "Ready" : s.status === "solved" ? "Solved" : "Your turn";
   $("busy").hidden = !busy;
   document.querySelectorAll(".nav button").forEach(button => button.classList.toggle("active", button.id === (workspaceView === "knowledge" ? "knowledgebtn" : "new-" + (s ? s.mode : draft.mode))));
-  if (workspaceView === "knowledge") { $("title").textContent = "My progress"; p.hidden = true; }
+  if (workspaceView === "knowledge") { $("title").textContent = kmEnabled ? "My Knowledge" : "My progress"; p.hidden = true; }
   if (workspaceView === "explore") { $("title").textContent = "Explore averaging"; p.hidden = true; }
 }
 
@@ -757,7 +787,7 @@ function renderLearnStart() {
         <span class="ls-notes-count">${learnNotes().trim() ? `${learnNotes().split("\n").filter(l => l.trim()).length} lines of notes` : ""}</span>
         <button class="ls-send" id="f-start" aria-label="Start learning" title="Start (Enter)">↑</button>
       </div>
-      <input type="file" id="file" aria-label="Choose files" accept="image/*,.txt,.md,.markdown,.tex,.csv,text/plain" multiple hidden>
+      <input type="file" id="file" aria-label="Choose files" accept="image/*,.pdf,.pptx,.txt,.md,.markdown,.tex,.csv,text/plain,application/pdf" multiple hidden>
     </div>
     <span id="f-badge"></span>
     <p id="form-error" class="form-error" role="alert"></p>
@@ -800,10 +830,16 @@ async function addLearnFiles(list) {
   const error = message => { if ($("form-error")) $("form-error").textContent = message; };
   for (const file of list) {
     if (!file) continue;
-    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") { error(`${file.name}: PDFs are not supported yet. Take screenshots of the pages instead.`); continue; }
     try {
       let text, kind = "text";
-      if (file.type.startsWith("image/")) {
+      if (/\.(pdf|pptx?)$/i.test(file.name) || file.type === "application/pdf") {  // read on this machine (gecko/core/note_files.py)
+        busy = true; renderTop();
+        const fd = new FormData(); fd.append("file", file, file.name);
+        const r = await fetch("/app/notes/text", {method:"POST", body:fd}); const data = await r.json();
+        busy = false; renderTop();
+        if (data.error || !r.ok) throw new Error((data.error || data.detail || "could not be read").replace(file.name + ": ", ""));
+        text = data.text;
+      } else if (file.type.startsWith("image/")) {
         kind = "image"; busy = true; renderTop(); if ($("ls-box")) $("ls-box").classList.add("reading");
         const fd = new FormData(); fd.append("image", file);
         const r = await fetch("/app/read", {method:"POST", body:fd}); const data = await r.json();
@@ -1065,7 +1101,14 @@ const CARD_LABEL = {predict:"Prediction", check:"Check your understanding", prob
 const inWarmup = () => !!(current && current.warmup && !current.warmup.done && current.liveMode !== "learn");
 const cardLabel = card => current && current.role === "goal_setter" ? "Your session goal · no right or wrong answer" : inWarmup() && card.kind === "probe"
   ? `Warm-up · ${current.warmup.answers + 1} of ${current.warmup.ideas.length} · checking the basics first` : CARD_LABEL[card.kind] || "Question";
-function cardHTML(card) {
+function cardHTML(card, focused = false) {
+  if (focused && card.kind === "recall") return `<div class="card" id="card">
+    <div class="q"><span class="label">Recall in your own words</span><div class="p">${math(card.prompt)}</div></div>
+    ${replyHTML("Your answer", "Write what you remember…", "Submit answer", true, true)}</div>`;
+  if (card.kind === "recall") return `<div class="card" id="card">
+    <div class="q"><span class="label">Recall in your own words</span><div class="p">${math(card.prompt)}</div></div>
+    <div class="opts"><button class="opt idk" data-c="idk">I don't know</button></div>
+    ${replyHTML("Your answer", "Explain your reasoning without looking at your notes…", "Submit answer", true)}</div>`;
   return `<div class="card" id="card">
     <div class="q"><span class="label">${cardLabel(card)}</span><div class="p">${math(card.prompt)}</div></div>
     <div class="opts">${card.choices.map((c, i) => `<button class="opt" data-c="${i}"><span class="r"></span><span>${math(c)}</span></button>`).join("")}
@@ -1074,14 +1117,15 @@ function cardHTML(card) {
     ${current && current.role === "goal_setter" ? replyHTML("Or describe your own goal", "Tell Gecko what you want to be able to do. You can also add detail to a choice.", "Use this goal", true) : replyHTML("Your thinking", "Why this answer? Whatever comes to mind.", "Submit answer", true)}
   </div>`;
 }
-function replyHTML(label, ph, btn, inCard) {
+function replyHTML(label, ph, btn, inCard, recall = false) {
   return `<div class="${inCard ? "thinking" : "card thinking"}"><label class="label" for="say">${label}</label>
     <textarea id="say" placeholder="${ph}"></textarea>
     <div class="actions"><span class="keys">↵ sends · shift+↵ new line</span>
       ${inWarmup() ? `<button class="btn ghost" id="skipwarm">Skip warm-up</button>`
         : current.liveMode === "learn" ? "" : `<button class="btn ghost" id="lost">I don't get it</button><button class="btn ghost" id="hint">Hint</button>`}
       ${current.mode === "check" && !inWarmup() ? `<button class="btn ghost" id="recheck">Check again</button>` : ""}
-      <button class="btn primary" id="submit">${btn}</button></div>
+      <button class="btn primary" id="submit">${btn}</button>
+      ${recall ? `<button class="btn ghost" id="skip-recall">I don’t know</button>` : ""}</div>
     ${current.liveMode === "learn" && current.role !== "goal_setter" ? `<div class="response-tools"><button id="explain-another">Explain another way</button><button id="ask-about-idea">Ask about this idea</button></div>` : ""}</div>`;
 }
 
@@ -1143,10 +1187,25 @@ function pastCard(card, ans) {  // a finished card and the student's answer, as 
   return `<div class="pastcard"><div class="pc-head"><span class="label">${CARD_LABEL[card.kind] || "Question"}</span>${g ? gradedMark(g) : ans ? "" : `<span class="label">not answered</span>`}</div>
     <div class="pc-q">${math(card.prompt)}</div>${opts}${why}</div>`;
 }
+function focusedQuestion(s, last) {
+  return !!(s.mapReturn && s.role === "prober" && last?.who === "gecko"
+    && ["probe", "recall"].includes(last.message.card?.kind));
+}
 function readingDoc(s) {
   const pg = pages(s), live = pg.length ? pg[pg.length - 1].key : "probe";
   if (viewPage && (viewPage === live || !pg.some(p => p.key === viewPage))) viewPage = null;
   const key = viewPage || live, at = pg.findIndex(p => p.key === key), entries = at >= 0 ? pg[at].entries : [];
+  const latest = s.transcript.at(-1);
+  if (key === live && !busy && focusedQuestion(s, latest)) {
+    const message = latest.message;
+    const previous = s.transcript.slice(0, -1).map(e => e.who === "gecko"
+      ? geckoHTML(e.message, false) : `<p>${math(e.text || "")}</p>`).join("");
+    return {live:true, focused:true, h:`<section class="one-question">
+      ${message.text ? `<div class="gk-text">${page(message.text)}</div>` : ""}
+      ${cardHTML(message.card, true)}
+      ${previous ? `<details><summary>Earlier responses</summary>${previous}</details>` : ""}
+      </section>`};
+  }
   const plan = s.plan, byId = plan ? Object.fromEntries(plan.nodes.map(n => [n.id, n])) : {};
   const order = plan ? layers(plan).rows.flat().filter(id => !["known", "check"].includes(byId[id].status)) : [];
   let h;
@@ -1178,7 +1237,7 @@ function readingDoc(s) {
   if (key !== "probe" && plan && plan.example)  // pinned: every question that refers to it can be read against it
     h += `<div class="runex"><span class="label">Running example</span><div class="tx">${math(texify(plan.example, s.subject))}</div></div>`;
   const T = s.transcript, last = T[T.length - 1];
-  const asking = key === live && !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
+  const asking = key === live && !busy && last && last.who === "gecko" && last.message.card && (last.message.card.choices.length || last.message.card.kind === "recall");
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     if (e.who === "student") { h += `<div class="bubble"><span>${math(e.text)}</span></div>`; continue; }
@@ -1206,18 +1265,28 @@ function renderDoc() {
   if (!s) { if (workspaceView === "knowledge") return renderKnowledge(); if (workspaceView === "explore") return renderExplore(); return renderForm(); }
   if (reading()) {
     const r = readingDoc(s);
-    $("doc").innerHTML = r.h; renderReading(); $("doc").onkeydown = null; wire();
+    $("doc").innerHTML = r.h;
+    if (r.focused) {
+      const tools = $("doc").querySelector(".response-tools");
+      if (tools) {
+        const help = document.createElement("details");
+        help.innerHTML = "<summary>Ask for help</summary>";
+        tools.replaceWith(help);
+        help.append(tools);
+      }
+    }
+    renderReading(); $("doc").onkeydown = null; wire();
     document.querySelectorAll("[data-page]").forEach(b => b.onclick = () => { viewPage = b.dataset.page || null; renderDoc(); });
     if (rtab === "map") renderLesson();
     const d = document.querySelector(".doc");
     const last = s.transcript[s.transcript.length - 1];
-    d.scrollTop = r.live && !(last && last.message && last.message.lesson) ? d.scrollHeight : 0;
+    d.scrollTop = !r.focused && r.live && !(last && last.message && last.message.lesson) ? d.scrollHeight : 0;
     return;
   }
   let h = s.mode === "learn" ? notesHTML(s)
         : `<div class="question"><span class="label">Question</span><div class="q">${math(texify(s.problem, s.subject))}</div></div>` + workingHTML(s);
   const last = s.transcript[s.transcript.length - 1];
-  const asking = !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
+  const asking = !busy && last && last.who === "gecko" && last.message.card && (last.message.card.choices.length || last.message.card.kind === "recall");
   s.transcript.forEach(e => {
     if (e.who === "student") h += `<div class="you"><span class="label">You${gradedMark(e.graded)}</span>${math(e.text)}</div>`;
     else if (e.who === "error") h += `<div class="callout err">${esc(e.text)}</div>`;
@@ -1278,6 +1347,7 @@ function wire() {
     } else if (thinking) send(thinking);
   };
   if ($("submit")) $("submit").onclick = submit;
+  if ($("skip-recall")) $("skip-recall").onclick = () => send("Answer: I don't know");
   if ($("say")) $("say").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } };
   if ($("hint")) $("hint").onclick = () => send("I'm stuck. Can I have a hint?");
   if ($("lost")) $("lost").onclick = () => send("I don't understand what that means.");
@@ -1343,11 +1413,11 @@ function start() {
     workspaceView = "session";
     const head = ((d.sessionGoal || "").trim() || (d.focus || "").trim() || d.goal || d.notes.trim().split("\n")[0]).replace(/\s+/g, " ");
     current = {id:"pending-" + Date.now(), title: head.length > 60 ? head.slice(0, 57) + "…" : head, mode:"learn", subject:d.subject || "maths",
-               liveMode:"learn", role:(d.notes || d.sessionGoal) && !d.review_concept ? "goal_setter" : "prober", sessionGoal:d.sessionGoal || "",
+               mapReturn:d.mapReturn, liveMode:"learn", role:(d.notes || d.sessionGoal) && !d.review_concept ? "goal_setter" : "prober", sessionGoal:d.sessionGoal || "",
                problem:"", notes:d.notes || "", focus:(d.focus || "").trim(), lines:[], sent:[], marks:[], transcript:[], traces:[], status:"waiting",
                updated:Date.now(), read:d.read, readUsedOnTurn: d.read ? 0 : -1, safe:!isChecked(d.subject)};
     sessions.unshift(current); renderSessions();
-    call("/app/open", {mode:"learn", subject:current.subject, notes:d.notes, focus:current.focus, session_goal:d.sessionGoal || "", goal:d.goal, review_concept:d.review_concept});
+    call("/app/open", {mode:"learn", subject:current.subject, notes:d.notes, focus:current.focus, session_goal:d.sessionGoal || "", goal:d.goal, map_target:d.map_target, review_concept:d.review_concept});
     return;
   }
   if (!d.problem.trim()) { invalid("f-problem", "Add the question you want to work on."); return; }
@@ -1375,8 +1445,13 @@ async function loadKnowledge() {
     const response = await fetch("/app/progress");
     if (!response.ok) throw new Error("Progress could not be loaded. Try again after restarting Gecko.");
     knowledge = (await response.json()).knowledge || []; knowledgeError = "";
-    const graphResponse = await fetch("/app/graph");  // R5: what was taught, kept apart from the evidence
-    if (graphResponse.ok) taughtGraph = await graphResponse.json();
+    const status = await fetch("/app/graph/status");  // the server's GECKO_KNOWLEDGE_V2 flag, without the graph
+    if (status.ok) kmEnabled = !!(await status.json()).knowledge_v2;
+    if (kmEnabled) { $("knowledgebtn").querySelector(".label").textContent = "My Knowledge"; renderTop(); }
+    if (!kmEnabled) {  // the lesson circles need the whole graph; the knowledge map reads /app/knowledge/* itself
+      const graphResponse = await fetch("/app/graph");  // R5: what was taught, kept apart from the evidence
+      if (graphResponse.ok) taughtGraph = await graphResponse.json();
+    }
   } catch (error) { knowledgeError = error.message; }
   if (workspaceView === "knowledge") renderKnowledge();
 }
@@ -1389,9 +1464,22 @@ function progressHTML(idea, session) {
 function showKnowledge() {
   if (busy) return;
   current = null; workspaceView = "knowledge"; side = false;
+  document.body.classList.remove("show-study-nav");
+  $("study-menu").setAttribute("aria-expanded", "false");
   renderTop(); renderReading(); renderSessions(); renderKnowledge(); loadKnowledge();
 }
+// Knowledge Graph V2 (ADR 0012), behind GECKO_KNOWLEDGE_V2: subjects > topics > concepts > ideas, drawn by
+// web/knowledge-map.js from /app/knowledge/*. The lesson circles below stay the page until the flag is on.
+let kmEnabled = false, kmView = null;
+function renderKnowledgeMap() {
+  $("doc").innerHTML = `<div class="km" id="km"></div>`;  // the graph is the whole page: no heading, no instructions
+  kmView = window.GeckoKnowledgeMap.mount($("km"), {esc, math, tex: f => math("$$" + f + "$$"),
+    hasSession: id => sessions.some(x => x.id === id),
+    openSession: id => { const s = sessions.find(x => x.id === id); if (s && !busy) open(s); },
+    startLearn: d => { draft = {mode: "learn", mapReturn: location.hash || "#km", map_target: d.map_target, subject: d.subject || "maths", notes: "", focus: "", read: null, review_concept: d.review_concept || "", goal: d.goal}; start(); }});
+}
 function renderKnowledge() {
+  if (kmEnabled && window.GeckoKnowledgeMap) { if (!$("km") || !kmView) renderKnowledgeMap(); else kmView.reload(); return; }
   $("doc").innerHTML = (knowledgeError ? `<p class="form-error" role="alert">${esc(knowledgeError)}</p><button class="btn ghost" id="retry-progress">Try again</button>` : "") + graphHTML();
   initKnowledgeGraph();
   if ($("retry-progress")) $("retry-progress").onclick = loadKnowledge;
@@ -1722,6 +1810,8 @@ $("knowledgebtn").onclick = showKnowledge;
 $("toggle-sessions").onclick = () => { const expanded = document.querySelector("aside").classList.toggle("show-sessions"); $("toggle-sessions").setAttribute("aria-expanded", String(expanded)); };
 newSession("guide");
 loadKnowledge();
+// a My progress address (#km/…, web/knowledge-map.js) reopens My progress at that place after a reload
+if (typeof location !== "undefined" && String(location.hash).startsWith("#km")) showKnowledge();
 </script>
 </body>
 </html>

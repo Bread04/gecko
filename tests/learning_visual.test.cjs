@@ -83,3 +83,20 @@ test('saving a clarified goal preserves another tab\'s newer session', () => {
   assert.deepEqual(saved.find(s=>s.id==='existing').transcript,['new answer']);
   assert.ok(saved.some(s=>s.id==='other') && saved.some(s=>s.id==='goal-session'));
 });
+
+test('only a current map check takes over the reading view, keeping earlier responses accessible', () => {
+  const context = appContext();
+  const state = {mapReturn:'#km/path/c-1',mode:'learn',liveMode:'learn',role:'prober',transcript:[
+    {who:'student',text:'Earlier <answer>'},
+    {who:'gecko',message:{card:{kind:'recall',prompt:'Which root?',choices:[]}}}
+  ]};
+  const html = vm.runInContext('current='+JSON.stringify(state)+';readingDoc(current).h',context);
+  assert.match(html,/one-question/);
+  assert.match(html,/Earlier responses/);
+  assert.match(html,/id="skip-recall"/);
+  assert.doesNotMatch(html,/id="conf"/);
+  assert.equal(html.split('Which root?').length,2);
+  assert.doesNotMatch(html,/Finding where you are|<answer>/);
+  assert.equal(vm.runInContext('focusedQuestion({...current,mapReturn:null},current.transcript.at(-1))',context),false);
+  assert.equal(vm.runInContext('focusedQuestion({...current,role:"teacher"},current.transcript.at(-1))',context),false);
+});

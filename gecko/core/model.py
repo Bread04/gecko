@@ -37,6 +37,40 @@ class Model(Protocol):
     def complete(self, system: str, messages: list[dict], tools: list[dict]) -> ModelReply: ...
 
 
+class SentenceEncoder(Protocol):
+    def similarities(self, texts: list[str]) -> list[list[float]]: ...
+
+
+class LocalMiniLM:
+    """Offline sentence-transformers/all-MiniLM-L6-v2 ONNX adapter. No remote loading."""
+
+    def __init__(self, directory: Path):
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        self.tokenizer = Tokenizer.from_file(str(directory / "tokenizer.json"))
+        self.tokenizer.enable_truncation(max_length=256)
+        self.tokenizer.enable_padding()
+        self.session = ort.InferenceSession(str(directory / "model.onnx"), providers=["CPUExecutionProvider"])
+
+    def similarities(self, texts: list[str]) -> list[list[float]]:
+        import numpy as np
+
+        if not texts:
+            return []
+        vectors = []
+        for start in range(0, len(texts), 16):
+            encoded = self.tokenizer.encode_batch(texts[start:start + 16])
+            mask = np.array([x.attention_mask for x in encoded], dtype=np.int64)
+            inputs = dict(input_ids=np.array([x.ids for x in encoded], dtype=np.int64),
+                          attention_mask=mask, token_type_ids=np.zeros_like(mask))
+            output = self.session.run(None, {x.name: inputs[x.name] for x in self.session.get_inputs()})[0]
+            pooled = (output * mask[:, :, None]).sum(axis=1) / mask.sum(axis=1, keepdims=True)
+            vectors.append(pooled / np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12))
+        matrix = np.vstack(vectors)
+        return (matrix @ matrix.T).tolist()
+
+
 def read_env(name: str) -> str | None:
     """Environment first, then the git-ignored .env at the repo root."""
     if os.environ.get(name):

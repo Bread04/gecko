@@ -297,10 +297,25 @@ class KnowledgeGraph:
     def idea_for(self, subject: str, concept: str) -> str | None:
         with self.lock:
             graph = self._read()
+        return self._idea_for(graph, subject, concept)
+
+    def ideas_for(self, pairs) -> dict:
+        """idea_for over many (subject, concept) pairs with one read of the file and one pass over the ideas:
+        {pair: idea id or None}. Same answers as idea_for, pair by pair."""
+        with self.lock:
+            graph = self._read()
+        names: dict[tuple, str] = {}
+        for idea in graph["ideas"].values():  # the first idea holding a name wins, as in _by_name
+            for n in [idea["name"], *idea["names"]]:
+                names.setdefault((claim_key(idea["subject"], ""), _norm(n)), idea["id"])
+        return {(s, c): self._idea_for(graph, s, c, names) for s, c in set(pairs)}
+
+    def _idea_for(self, graph: dict, subject: str, concept: str, names: dict | None = None) -> str | None:
         linked = graph["concepts"].get(self._concept_key(subject, concept)) or {}
         if linked.get("by") == "you":  # the student's own correction comes first, even "no idea"
             return linked.get("idea") if linked.get("idea") in graph["ideas"] else None
-        found = self._by_name(graph, subject, concept)
+        found = (names.get((claim_key(subject, ""), _norm(concept))) if names is not None
+                 else self._by_name(graph, subject, concept))
         if found:
             return found
         return linked.get("idea") if linked.get("idea") in graph["ideas"] else None

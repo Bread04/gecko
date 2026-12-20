@@ -41,12 +41,17 @@ class KnowledgeRecord:
                 if not concept:
                     continue
                 revisiting = state.view.get("review_concept", "")
+                kind = evidence.get("kind") if "picked" in evidence else None
+                hint = old.get("hint_rung", state.hint_rung)
                 retention_check = bool(evidence.get("role") == "prober" and evidence.get("before_teaching")
                                        and revisiting.casefold().strip() == concept.casefold().strip()
-                                       and evidence.get("thinking", "").strip())
+                                       and not hint
+                                       and (kind in ("recall", "explain") and evidence.get("picked")
+                                            or not kind and evidence.get("thinking", "").strip()))
                 passed = evidence["correct"] and not evidence.get("guessed")
                 record["events"][event_id] = {
                     "session": state.id, "concept": concept, "subject": state.subject,
+                    "kind": kind, "before_teaching": bool(evidence.get("before_teaching")),
                     "at": old.get("at", now), "correct": evidence["correct"],
                     "guessed": bool(evidence.get("guessed")),
                     "independent": bool(passed and (retention_check or evidence.get("role") == "teacher"
@@ -57,13 +62,18 @@ class KnowledgeRecord:
                     "picked": evidence.get("picked"), "confidence": evidence.get("confidence"),
                     "misconception": bool(evidence.get("misconception")),
                     # the rung when the answer was first recorded, so a later hint does not relabel it
-                    "hint_rung": old["hint_rung"] if "hint_rung" in old else state.hint_rung,
+                    "hint_rung": hint,
                 }
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary = self.path.with_suffix(".tmp")
             temporary.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
             temporary.replace(self.path)
             return self._summaries(record, now)
+
+    def events(self) -> list[dict]:
+        """Every graded answer, as recorded (read only; Knowledge Graph V2 works out understanding from these)."""
+        with self.lock:
+            return list(self._read()["events"].values())
 
     def summary(self, now: float | None = None) -> list[dict]:
         with self.lock:
@@ -83,14 +93,15 @@ class KnowledgeRecord:
             events.sort(key=lambda e: e["at"])
             last = events[-1]
             independent = [e for e in events if e["independent"]]
-            revisited = any(b.get("retention_check") and a["session"] != b["session"] and b["at"] - a["at"] >= 86400
-                            for a in independent for b in independent)
+            schedule = review.state(events, now)
+            revisited = schedule["solid"] and any(
+                b.get("retention_check") and a["session"] != b["session"] and b["at"] - a["at"] >= review.DAY
+                for a in independent for b in independent)
             needs_repair = not last["correct"] or last["guessed"]
             status = ("exploring" if needs_repair else "revisited" if revisited else "independent"
                       if independent else "practised" if any(e.get("practice") for e in events)
                       else "exploring")
             last_independent = independent[-1]["at"] if independent else None
-            schedule = review.state(events, now)
             summaries.append({"key": key, "concept": last["concept"], "subject": last["subject"],
                               "status": status, "attempts": len(events), "last_seen": last["at"],
                               "last_independent": last_independent,

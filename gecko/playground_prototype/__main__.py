@@ -36,8 +36,10 @@ import sympy
 from gecko.core.guard import reaches_answer
 from gecko.core.model import DeepSeekModel, read_env
 from gecko.core.graph import KnowledgeGraph
-from gecko.core import extract, known, prior
+from gecko.core import extract, known, note_files, prior
 from gecko.core.graph import claim_key
+from gecko.core.canon import queries
+from gecko.core.canon.service import KnowledgeService
 from gecko.core.chapters import Chapters
 from gecko.core.knowledge import KnowledgeRecord
 from gecko.core.instructions import ROLES, SHARED
@@ -48,12 +50,13 @@ from gecko.evals.leaks import _parse
 PORT = int(os.environ.get("PORT", "8765"))  # the launcher may pick another free port
 HERE = Path(__file__).parent
 WEB = HERE / "web"
-DATA = Path(__file__).resolve().parents[2] / "evals" / "runs" / "playground-PROTOTYPE"
+DATA = Path(read_env("GECKO_DATA_DIR") or Path(__file__).resolve().parents[2] / "evals" / "runs" / "playground-PROTOTYPE")  # a copy, for trying changes
 knowledge = KnowledgeRecord(DATA / "knowledge.json")
 chapters = Chapters(DATA / "chapters.json")  # ADR 0009: a running example carried across sessions on the same notes
 graph = KnowledgeGraph(DATA / "graph.json")  # R5: ideas and chains taught, kept apart from the evidence
 TEACHER_PREP = read_env("GECKO_TEACHER_PREP") == "1"  # R3b feature flags, off until the evals show they help
 PLANNER = read_env("GECKO_PLANNER") == "1"
+KNOWLEDGE_V2 = read_env("GECKO_KNOWLEDGE_V2") == "1"  # Knowledge Graph V2 page (ADR 0012); the lesson circles otherwise
 tutor = GeckoTutor(DeepSeekModel(), data_dir=DATA, card_checker=DeepSeekModel(),  # R3b: a second call solves each card
                    page_reviewer=DeepSeekModel(),  # and a third reads each lesson page as a teacher would
                    teacher_prep=DeepSeekModel() if TEACHER_PREP else None,  # drafts the next page in the background
@@ -96,6 +99,15 @@ class GraphWork:
 
 
 graph_work = GraphWork()
+kservice = KnowledgeService(DATA, graph, knowledge, lambda: lesson_titles(),
+                            curriculum_pack=tutor.pack_for if KNOWLEDGE_V2 and read_env("GECKO_CURRICULUM") == "1" else None)
+
+
+def organise_knowledge(migrating: bool = False) -> extract.Built:
+    """V2: mirror the graph into the knowledge map and organise what is new (model), off the student's path."""
+    report = kservice.organise(extractor, migrating=migrating)
+    done = report.get("organise") or {}
+    return extract.Built(ideas=[], cost_usd=float(done.get("cost_usd", 0.0)), error=done.get("error", ""))
 
 
 def link_record(subjects) -> float:
@@ -112,6 +124,8 @@ def then_link(job, subjects):
     def run():
         built = job()
         built.cost_usd += link_record(subjects)
+        if KNOWLEDGE_V2 and kservice.kmap.exists():  # new ideas join the knowledge map once it has been made
+            built.cost_usd += organise_knowledge().cost_usd
         return built
     return run
 
@@ -273,6 +287,25 @@ def read_upload(headers, body: bytes) -> tuple[bytes, str]:
     raise ValueError("no image in the upload")
 
 
+def read_file_upload(headers, body: bytes) -> tuple[str, bytes]:
+    """The file and its name from a multipart/form-data upload (field 'file')."""
+    msg = BytesParser(policy=email.policy.HTTP).parsebytes(
+        b"Content-Type: " + headers["Content-Type"].encode() + b"\r\n\r\n" + body)
+    for part in msg.iter_parts():
+        if part.get_param("name", header="content-disposition") == "file":
+            return part.get_filename() or "notes", part.get_payload(decode=True) or b""
+    raise ValueError("no file in the upload")
+
+
+def notes_text(name: str, data: bytes) -> dict:
+    """A notes file (PDF, PowerPoint, text) as text, read on this machine; the student checks it before importing."""
+    try:
+        text = note_files.text_from_file(name, data)
+    except ValueError as exc:
+        return {"error": f"{name}: {exc}"}
+    return {"name": name, "text": text, "lines": sum(1 for line in text.splitlines() if line.strip())}
+
+
 def api_transcribe(image: bytes, media_type: str) -> dict:
     url = f"data:{media_type};base64,{base64.b64encode(image).decode()}"
     reply = DeepSeekModel().complete(
@@ -424,6 +457,8 @@ def trace(session_id: str, history_before: int, ms: int, msg) -> dict:
         fn = calls.get(m["tool_call_id"], {})
         name, args, result = fn.get("name", "?"), fn.get("arguments", ""), m["content"]
         item = {"tool": name, "args": args[:400], "result": result[:500]}
+        if name == "ask":  # An invalid call may also echo the private answer in its error.
+            item.update(args="", result="")
         if name in pack_tools or name == "commit_solution":
             checker.append(item)
         elif name in STUDENT_FACING:
@@ -464,6 +499,14 @@ def app_call(path: str, body: dict) -> dict:
                 view["goal"] = body["goal"]
                 if body.get("review_concept"):
                     view["review_concept"] = body["review_concept"]
+                if KNOWLEDGE_V2 and body.get("map_target"):
+                    # Only the id comes from the browser. Rebuild evidence from the current map.
+                    try:
+                        context = queries.tutor_context(kservice.snapshot(), body["map_target"])
+                    except KeyError as exc:
+                        raise ValueError("This item has changed. Refresh My Knowledge and select it again.") from exc
+                    view["map_context"] = context
+                    view["subject"] = context["pack"] or view["subject"]
         if mode == "check":
             view["lines"] = [ln for ln in body.get("lines", []) if ln.strip()]
         record = known.record_for(graph, knowledge.summary(), view["subject"])  # one item per idea, all its names (R5)
@@ -486,7 +529,10 @@ def app_call(path: str, body: dict) -> dict:
         read_session(state)
     else:
         link_new_concepts(state)
-    return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
+    message = dataclasses.asdict(msg)
+    if message["card"]:
+        message["card"].pop("key", None)  # the scripted evaluation student alone needs this
+    return {"id": session.id, "message": message, "lines": state.view.get("lines", []),
             "knowledge": progress, "progress": state.progress,
             "learning_goal": state.learning_goal,
             "mode": state.mode, "role": state.role, "plan": state.plan, "warmup": state.warmup,
@@ -519,10 +565,17 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/app/graph":  # the knowledge graph, optionally one subject: /app/graph?subject=maths
             marks = known.states(graph, knowledge.summary())  # R5: each idea's review state, and its lesson
             return self._json({**graph.view((query.get("subject") or [None])[0]), "positions": graph.positions(),
-                               "work": graph_work.status(), "states": marks,
+                               "work": graph_work.status(), "states": marks, "knowledge_v2": KNOWLEDGE_V2,
                                "lessons": known.lessons(graph, marks, lesson_titles())})
-        if url.path == "/app/graph/status":
-            return self._json(graph_work.status())
+        if url.path.startswith("/app/knowledge/"):  # V2 views (gecko/core/canon/queries.py)
+            flat = {k: v[0] for k, v in query.items()}
+            try:
+                out = kservice.read(url.path.rsplit("/", 1)[1], flat)
+            except KeyError as error:
+                return self._json({"detail": str(error)}, 404)
+            return self._json({**out, "enabled": KNOWLEDGE_V2, "work": graph_work.status()})
+        if url.path == "/app/graph/status":  # also says which My progress page to draw, without the whole graph
+            return self._json({**graph_work.status(), "knowledge_v2": KNOWLEDGE_V2})
         if url.path == "/overlay":
             return self._send(200, (WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/problems":
@@ -547,6 +600,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/app/read":
                 return self._json(app_read(*read_upload(self.headers, raw)))
+            if self.path == "/app/notes/text":
+                return self._json(notes_text(*read_file_upload(self.headers, raw)))
             if self.path == "/api/transcribe":
                 return self._json(api_transcribe(*read_upload(self.headers, raw)))
             body = json.loads(raw or "{}")
@@ -554,6 +609,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api_check(body))
             if self.path == "/api/hint":
                 return self._json(api_hint(body))
+            if self.path == "/app/knowledge/organise":
+                started = graph_work.start("organise", "your knowledge map",
+                                           lambda: organise_knowledge(migrating=bool(body.get("migrate"))))
+                return self._json({"started": started})
+            if self.path.startswith("/app/knowledge/"):
+                return self._json(kservice.change(self.path.rsplit("/", 1)[1], body))
             if self.path.startswith("/app/graph/"):
                 return self._json(graph_call(self.path, body))
             if self.path.startswith("/app/"):

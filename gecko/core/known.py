@@ -22,7 +22,11 @@ def _same_subject(a: str, b: str) -> bool:
 
 
 def attach(graph, summary: list[dict]) -> list[dict]:
-    return [{**item, "idea": graph.idea_for(item["subject"], item["concept"])} for item in summary]
+    """Each evidence item with the idea it names. One read and one pass over the graph for the whole summary
+    (idea_for per item re-read the file and scanned every idea: minutes at a few thousand ideas)."""
+    pairs = [(item["subject"], item["concept"]) for item in summary]
+    links = graph.ideas_for(pairs) if hasattr(graph, "ideas_for") else {p: graph.idea_for(*p) for p in set(pairs)}
+    return [{**item, "idea": links[pair]} for item, pair in zip(summary, pairs)]
 
 
 def _newest_per_idea(items: list[dict]) -> tuple[dict, dict]:
