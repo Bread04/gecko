@@ -149,6 +149,18 @@ class GeckoTutor:
                     teach.parameters["properties"]["insight"] = {"type": "string"}
                     system += "\n\n" + (PROMPTS / "learn-v2.md").read_text(encoding="utf8")
                 toolbox.tools["teach"] = teach
+        scene_kinds = tuple(getattr(pack, "scene_kinds", ()))
+        if role == "teacher" and scene_kinds:  # R7b (ADR 0016): the Teacher fills a scene spec; the pack computes it
+            teach = copy.deepcopy(toolbox.tools["teach"])
+            visual = teach.parameters["properties"]["visual"]
+            visual["properties"]["kind"]["enum"].extend(k for k in scene_kinds if k not in visual["properties"]["kind"]["enum"])
+            pair = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+            visual["properties"].update(
+                title={"type": "string"}, beats={"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4},
+                u=pair, v=pair, target=pair, z={"type": "string"}, hold={"type": "string", "enum": ["y"]},
+                at={"type": "number"})
+            toolbox.tools["teach"] = teach
+            system += "\n\n" + getattr(pack, "scene_prompt", "")
         return toolbox, system
 
     def pack_for(self, subject: str):
@@ -433,7 +445,8 @@ class GeckoTutor:
                 return "REFUSED: one page per turn. The student reads this one and answers its check first."
             if lesson.owes_step_back(state.cycle):
                 return STEP_BACK
-            kinds = ("die_mean",) + (tuple(getattr(pack, "visual_kinds", ())) if self.lesson_refinement else ())
+            kinds = (("die_mean",) + (tuple(getattr(pack, "visual_kinds", ())) if self.lesson_refinement else ())
+                     + tuple(getattr(pack, "scene_kinds", ())))
             bad = (lesson.bad_page(args, state.cycle, state.plan, state.pages, _words, kinds)
                    or lesson.bad_stage(args, (state.plan or {}).get("track"), state.stages_done))
             if bad:

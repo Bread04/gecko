@@ -4,8 +4,24 @@
     {
       "name": "gecko-playground",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "gecko.playground_prototype"],
+      "runtimeArgs": [
+        "-m",
+        "gecko.playground_prototype"
+      ],
       "port": 8765
+    },
+    {
+      "name": "gecko-scenes",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "gecko.playground_prototype"
+      ],
+      "port": 8769,
+      "env": {
+        "PORT": "8769",
+        "GECKO_SCENES": "1"
+      }
     }
   ]
 }

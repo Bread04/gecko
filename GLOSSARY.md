@@ -106,6 +106,10 @@ _Avoid_: Quiz, question (on its own)
 The page that teaches one idea before any question on it. It opens with the question the idea answers and a focused explanation or visual. It may add a derivation, result, symbol definitions, worked example or relevant misconceptions when they develop understanding. Supplementary parts expand on demand. A repair page teaches the same idea again after a missed check, in the way the diagnosed mistake needs. See ADR 0006.
 _Avoid_: Chunk, slide, explanation (on its own)
 
+**Teaching scene**:
+A short interactive picture on a lesson page, in four beats: show the object, add the mark that carries the idea, let the student move something, then ask them to predict in the scene before the Result opens. The Teacher only fills in a template's spec; the subject pack computes every value the scene shows. See ADR 0016.
+_Avoid_: Animation, demo, widget
+
 **Worked example**:
 A problem solved step by step on a lesson page, each step with what is done and why, ending with what the result means.
 _Avoid_: Sample, demo

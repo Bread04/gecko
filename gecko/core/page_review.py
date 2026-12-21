@@ -82,6 +82,12 @@ def reviewer_view(args: dict, context: dict) -> str:
     if args.get("visual", {}).get("kind") == "die_mean":
         page.append("Interactive visual: exact sampling distributions for independent fair six-sided dice; "
                     "prediction before exploration, constant x-axis, probability-density y-axis.")
+    elif args.get("visual", {}).get("beats"):  # an R7b scene: what the student sees, without its computed tables
+        v = args["visual"]
+        page.append(f"Interactive scene ({v['kind']}, values computed by code): {v.get('title', '')}\n"
+                    + "\n".join(f"Beat {i}: {b}" for i, b in enumerate(v["beats"], 1))
+                    + f"\nShown after the student predicts: {v.get('answer_text', '')}"
+                    + "".join(f"\nFormula: {f}" for f in (v.get("formula") or {}).values()))
     elif args.get("visual"):
         page.append("Verified interactive visual:\n" + json.dumps(args["visual"], ensure_ascii=False))
     if tree:

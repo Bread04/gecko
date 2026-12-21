@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gecko · a visual inside a lesson (mock)</title>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<script defer src="/vendor/katex/katex.min.js"></script>
+<style>
+/* App tokens copied from app.html so the mock sits in the real lesson look. */
+:root{--bg:#1c1c1c;--panel:#202020;--line:#323232;--line2:#3d3d3d;--ink:#e8e6e3;--soft:#b9b6b1;--muted:#85827d;--accent:#e2b007;
+  --cm:"KaTeX_Main","Latin Modern Roman",Georgia,serif;--cmt:"KaTeX_Typewriter",ui-monospace,monospace;
+  --cyan:#62d9e3;--pink:#ee7fb0;--gold:#f2c27c;--violet:#a99cf5}
+*{box-sizing:border-box}
+body{margin:0;background:#0f0f0f;color:var(--ink);font:14px/1.6 var(--g-sans)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:center;max-width:760px;margin:0 auto;padding:18px 20px 0}
+.top a{color:var(--soft);font-size:13px}
+.pill{border:1px solid var(--line2);background:transparent;border-radius:999px;padding:5px 14px;font-size:13px;color:var(--soft)}
+.pill[aria-pressed="true"]{color:var(--ink);border-color:var(--accent)}
+.col{max-width:760px;margin:0 auto;padding:14px 20px 60px}
+.lesson{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:22px 24px}
+.label{font:500 11px var(--g-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+h1{font:600 30px/1.2 var(--g-serif);margin:6px 0 4px}
+.goal{color:var(--soft);margin:0 0 18px}
+.lp{margin:0 0 18px;border-radius:8px;padding:12px 18px 10px}
+.lp>.label{display:block;margin-bottom:8px}
+.notes{background:#f4efe4;color:#26231e;border:1px solid #d9cfbb}.notes>.label{color:#8a6d1c}
+.notes p{font:16px/1.75 var(--g-serif);margin:0 0 10px}
+.result{background:#fffaf0;color:#26231e;border:2px solid #c99a12;display:none}.result>.label{color:#8a6d1c}
+.result .stmt{text-align:center;font-size:1.15em;padding:4px 0 6px}.result .katex{color:#1d1b17}
+.result p{font:15px/1.65 var(--g-serif);margin:4px 0 6px;color:#4a4031}
+/* the scene: the reel look, set into the page */
+.scene{background:#0b0d14;border:1px solid #1f2330;padding:14px 16px 12px;text-align:center}
+.scene>.label{color:#8b8e9c;text-align:left}
+.scene .st{font:700 26px/1.2 var(--cm);margin:2px 0 0;background:linear-gradient(90deg,var(--cyan),var(--violet) 55%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+.scene svg{display:block;width:100%;height:auto;cursor:grab;touch-action:none}
+.rd{font:16px var(--cmt);color:var(--gold);min-height:22px}
+.ctl{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;align-items:center;min-height:34px;font:13px var(--cmt);color:#a7a8b3;margin-top:4px}
+.ctl label{display:flex;gap:10px;align-items:center}
+.ctl input{accent-color:var(--gold);width:140px}
+.go{background:var(--gold);color:#0b0d14;border:0;border-radius:999px;padding:6px 18px;font:17px var(--cm)}
+.ln{font:18px/1.5 var(--cm);min-height:2.9em;margin:8px auto 2px;max-width:30em;color:#e9e7e1}
+.fb{font:italic 17px/1.5 var(--cm);min-height:1.5em;margin:0 auto;max-width:32em}
+.sfoot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.sfoot button{background:transparent;border:1px solid #2f3444;border-radius:999px;padding:5px 14px;color:#c9c8c3;font-size:13px}
+.ct{font:13px var(--cmt);color:#8b8e9c}
+.check{border:1px solid var(--line2);background:var(--panel);display:none}
+.check p{font:16px/1.7 var(--g-serif);margin:0 0 8px}
+.row{display:flex;gap:8px}
+.row input{background:#161616;border:1px solid var(--line2);border-radius:6px;color:var(--ink);padding:7px 10px;font:15px var(--g-sans);width:160px}
+.row button{background:var(--accent);color:#1c1c1c;border:0;border-radius:6px;padding:7px 16px;font-weight:500}
+.err{color:#e89a9a;font-size:13px;min-height:18px;margin-top:4px}
+.proved{border:1px solid var(--line2);display:none}
+.proved ul{margin:0;padding-left:18px;color:var(--soft)}.proved li{margin:0 0 4px}.proved b{color:var(--ink);font-weight:500}
+.st-chip{display:inline-block;font:500 11px var(--g-mono);letter-spacing:.06em;text-transform:uppercase;border:1px solid #c99a12;color:var(--accent);border-radius:999px;padding:1px 8px}
+/* "what's behind it" tags */
+.why{display:none;font:500 11px var(--g-sans);border-radius:6px;padding:2px 8px;margin:0 0 8px;width:max-content;max-width:100%}
+.showwhy .why{display:block}
+.why.ai{background:rgba(169,156,245,.16);color:#c9c0fa}.why.py{background:rgba(127,191,127,.16);color:#a9d8a9}.why.gd{background:rgba(226,176,7,.16);color:#efcf6a}
+.scene .why{margin:6px auto}
+.notes .why.ai{background:#e6e1fb;color:#3c3489}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top"><a href="/mocks/visual-lessons.html">← All visual lessons</a><button class="pill" id="whyb" aria-pressed="false">Show what's behind it</button></div>
+<div class="col" id="col">
+ <div class="lesson">
+  <span class="label">Learn · Multivariable calculus · lesson 2 of 5</span>
+  <h1>Partial derivatives</h1>
+  <p class="goal">Goal: read ∂z/∂x as the slope of a slice through a surface.</p>
+
+  <div class="lp notes">
+   <span class="label">Notes</span>
+   <div class="why ai">Teacher wrote this text</div>
+   <p>You already know the slope of a curve. A surface has a slope in every direction, so “how steep is it here?” has no single answer. The trick is to look in one direction at a time: freeze every other variable and watch only one move.</p>
+  </div>
+
+  <div class="lp scene">
+   <span class="label">See it</span>
+   <div class="why ai">Teacher picked surface_slice and wrote the four lines</div>
+   <p class="st">Slice a saddle.</p>
+   <svg id="sv" viewBox="0 0 600 300" aria-label="A saddle surface you can turn"></svg>
+   <div class="rd" id="rd"></div>
+   <div class="why py">Python (SymPy) computed the surface, the cut and every slope</div>
+   <div class="ctl" id="ctl"></div>
+   <p class="ln" id="ln"></p>
+   <p class="fb" id="fb"></p>
+   <div class="why gd">The guard hid the slope until you answered</div>
+   <div class="sfoot"><button id="bk">Back</button><span class="ct" id="ct">1 / 4</span><button id="nx">Next</button></div>
+  </div>
+
+  <div class="lp result" id="res">
+   <span class="label">Result</span>
+   <div class="stmt" id="stmt">∂z/∂x = x</div>
+   <p>Hold y fixed and z = (x² − y²)/2 is a parabola in x, with slope x. The y² part does not change as x moves, so it drops out. That is all a partial derivative is: the ordinary slope of one slice.</p>
+  </div>
+
+  <div class="lp check" id="chk">
+   <span class="label">Your turn, in writing</span>
+   <div class="why ai">Teacher wrote the question · the maths pack marks it</div>
+   <p>For z = x²y, what is ∂z/∂x at the point (1, 3)?</p>
+   <div class="row"><input id="ans" type="text" inputmode="decimal" placeholder="A number" aria-label="Your answer"><button id="sub">Check</button></div>
+   <div class="err" id="err" role="alert"></div>
+  </div>
+
+  <div class="lp proved" id="proved">
+   <span class="label">What this lesson proved</span>
+   <ul id="pl"></ul>
+  </div>
+ </div>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+const S={b:0,yaw:-0.65,pitch:.42,x0:1.2,done:false,right:null};
+const LN=['Here is z = (x² − y²)/2. It rises one way and falls the other: a saddle. Drag it to turn it.','Hold y fixed at 0. Slice.','The cut is a curve. Its slope along x is the partial derivative. Move the point.','Predict: where along the slice is the slope zero? Move the point there, then check.'];
+const f=(x,y)=>(x*x-y*y)/2;
+function P(x,y,z){const c=Math.cos(S.yaw),s=Math.sin(S.yaw),xr=x*c-y*s,yr=x*s+y*c;return[300+70*xr,158-70*(z*Math.cos(S.pitch)*.62+yr*Math.sin(S.pitch)),yr]}
+const q=p=>p[0].toFixed(1)+' '+p[1].toFixed(1);
+function draw(){let h='';
+ for(let a=-2;a<=2.001;a+=.25){let d1='',d2='';for(let b=-2;b<=2.001;b+=.2){d1+=(d1?'L':'M')+q(P(b,a,f(b,a)));d2+=(d2?'L':'M')+q(P(a,b,f(a,b)))}h+=`<path d="${d1}${d2}" fill="none" stroke="#62d9e3" stroke-width=".8" opacity=".45"/>`}
+ if(S.b>=1){h+=`<polygon points="${[P(-2.3,0,-2.1),P(2.3,0,-2.1),P(2.3,0,2.3),P(-2.3,0,2.3)].map(q).join(' ')}" fill="#c45a9a" fill-opacity=".15" stroke="#ee7fb0" stroke-opacity=".5"/>`;
+  let c='';for(let x=-2;x<=2.001;x+=.05)c+=(c?'L':'M')+q(P(x,0,x*x/2));h+=`<path d="${c}" fill="none" stroke="#ee7fb0" stroke-width="2.8" stroke-linecap="round"/>`}
+ if(S.b>=2){const x=S.x0,z=x*x/2,a=P(x-.6,0,z-.6*x),b=P(x+.6,0,z+.6*x),p=P(x,0,z);
+  h+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#f2c27c" stroke-width="2.6" stroke-linecap="round"/><circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#f2c27c" stroke="#0b0d14" stroke-width="2"/>`}
+ $('sv').innerHTML=h;$('rd').textContent=S.b>=2?`slice slope = ${S.b===3&&!S.done?'?':S.x0.toFixed(2)}`:''}
+function ctl(){let h='';
+ if(S.b>=2)h+=`<label>point x <input type="range" id="px" min="-2" max="2" step=".05" value="${S.x0}"></label>`;
+ if(S.b===3&&!S.done)h+='<button class="go" id="ck">Check</button>';
+ $('ctl').innerHTML=h;if($('px'))$('px').oninput=e=>{S.x0=+e.target.value;draw()};if($('ck'))$('ck').onclick=check}
+function check(){S.done=true;S.right=Math.abs(S.x0)<.15;
+ $('fb').style.color=S.right?'#62d9e3':'#ee7fb0';
+ $('fb').textContent=S.right?'Yes. At x = 0 the slice bottoms out, so its slope is 0.':`Not quite: at x = ${S.x0.toFixed(2)} the slope is ${S.x0.toFixed(2)}. It is zero at x = 0, the bottom of the slice.`;
+ $('res').style.display='block';$('chk').style.display='block';ctl();draw();$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'})}
+function render(){$('ln').textContent=LN[S.b];$('ct').textContent=`${S.b+1} / 4`;$('bk').style.visibility=S.b?'visible':'hidden';$('nx').style.visibility=S.b<3?'visible':'hidden';ctl();draw()}
+$('nx').onclick=()=>{if(S.b<3){S.b++;$('fb').textContent='';render()}};
+$('bk').onclick=()=>{if(S.b>0){S.b--;render()}};
+let drag=null;const sv=$('sv');
+sv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];sv.setPointerCapture(e.pointerId);sv.style.cursor='grabbing'});
+sv.addEventListener('pointermove',e=>{if(!drag)return;S.yaw+=(e.clientX-drag[0])*.008;S.pitch=Math.max(.08,Math.min(1.2,S.pitch+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY];draw()});
+sv.addEventListener('pointerup',()=>{drag=null;sv.style.cursor='grab'});
+$('whyb').onclick=()=>{const on=$('col').classList.toggle('showwhy');$('whyb').setAttribute('aria-pressed',on);$('whyb').textContent=on?"Hide what's behind it":"Show what's behind it"};
+$('ans').oninput=()=>{$('err').textContent=''};
+$('ans').onkeydown=e=>{if(e.key==='Enter')$('sub').click()};
+$('sub').onclick=()=>{const v=$('ans').value.trim();if(!v){$('err').textContent='Enter an answer first.';return}
+ const n=Number(v);if(!isFinite(n)){$('err').textContent='Enter a number, such as 4.';return}
+ const ok=Math.abs(n-6)<1e-9;
+ $('pl').innerHTML=`<li>${ok?'<b>Right.</b> Hold y = 3 fixed: z = 3x², slope 6x, which is 6 at x = 1.':'<b>Not this time.</b> Hold y = 3 fixed: z = 3x², slope 6x, which is 6 at x = 1.'}</li>
+  <li>Prediction in the scene: ${S.right?'right first time':'needed the reveal'} <span style="color:var(--muted)">(not counted as evidence yet)</span></li>
+  <li>Written check: ${ok?'correct, no hints':'missed, so it comes back sooner'}</li>
+  <li>“Partial derivative as a slice slope” is now <span class="st-chip">${ok?'Learning':'Shaky'}</span> and comes back on ${ok?'Thursday':'tomorrow'}.</li>`;
+ $('proved').style.display='block'};
+addEventListener('load',()=>{try{$('stmt').innerHTML=katex.renderToString(String.raw`\frac{\partial z}{\partial x} = x`,{throwOnError:false,displayMode:true})}catch(e){}});
+render();
+</script>
+</body>
+</html>
