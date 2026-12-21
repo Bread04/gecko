@@ -198,3 +198,70 @@ def test_the_browser_fixture_matches_what_the_pack_builds():
     from gecko.packs.maths_scenes import build
     saved = json.loads((Path(__file__).parent / "fixtures" / "scenes.json").read_text(encoding="utf-8"))
     assert saved == {"vector_sum": build(vectors()), "surface_slice": build(saddle())}
+
+
+# ---------------------------------------------------------------- the nudge: code says when a scene fits
+# A live session (2026-12-21) taught partial derivatives in ten pages and never used the optional scene.
+# The pack names the scene that fits an idea; the first page on that idea without one goes back once.
+
+SLICE_IDEA = {"id": "slice", "idea": "Fixing one variable slices surface",
+              "says": "Holding $y$ fixed in $z=f(x,y)$ turns the surface into an ordinary curve.", "status": "now"}
+PARTIAL_IDEA = {"id": "partial", "idea": "Partial derivative as slice slope",
+                "says": "$\\partial f/\\partial x$ is the slope of the slice curve when $y$ is held constant.",
+                "status": "goal"}
+VECTOR_IDEA = {"id": "combo", "idea": "Linear combinations",
+               "says": "Scaling two vectors and adding them reaches new vectors.", "status": "now"}
+PROBABILITY_IDEA = {"id": "restrict", "idea": "Conditioning narrows the group",
+                    "says": "When we condition on an event, we count inside the smaller group.", "status": "now"}
+
+
+@pytest.mark.parametrize("idea, kind", [
+    (SLICE_IDEA, "surface_slice"), (PARTIAL_IDEA, "surface_slice"),
+    (VECTOR_IDEA, "vector_sum"), (PROBABILITY_IDEA, None), (PLAN["nodes"][1], None)])
+def test_the_pack_names_the_scene_that_fits_an_idea(idea, kind):
+    assert scenes().scene_for(idea) == kind
+
+
+def test_no_scene_fits_when_scenes_are_off():
+    assert MathsPack(scenes=False).scene_for(PARTIAL_IDEA) is None
+
+
+def _on(tmp_path, idea, **state_changes):
+    pack = scenes()
+    tutor = GeckoTutor(ScriptedModel([]), tmp_path, packs={"maths": pack})
+    plan = copy.deepcopy(PLAN)
+    plan["nodes"][1] = dict(idea)
+    state = SessionState(id="nudge", mode="learn", role="teacher", subject="maths", view={}, plan=plan,
+                         pages=[], **state_changes)
+    toolbox, _ = tutor._setup("teacher", pack, state.id)
+    tutor._blocks = 0
+    send = lambda args: tutor._run(state, toolbox, pack, ToolCall("v", "teach", json.dumps(args)), [])
+    return send, state
+
+
+def test_a_page_on_a_scene_idea_without_a_scene_goes_back_once(tmp_path):
+    send, state = _on(tmp_path, SLICE_IDEA)
+    first = send(page(node="slice")[1])
+    assert first.startswith("REFUSED") and "surface_slice" in first
+    second = send(page(node="slice")[1])  # the Teacher may still judge words better: it is a nudge, once
+    assert not second.startswith(("REFUSED", "BLOCKED", "ERROR")), second
+    assert state.pages and "visual" not in state.pages[-1]
+
+
+def test_a_page_on_a_scene_idea_with_its_scene_is_not_sent_back(tmp_path):
+    send, state = _on(tmp_path, SLICE_IDEA)
+    result = send(page(node="slice", visual=saddle())[1])
+    assert not result.startswith(("REFUSED", "BLOCKED", "ERROR")), result
+    assert state.pages[-1]["visual"]["kind"] == "surface_slice"
+
+
+def test_an_idea_no_scene_fits_is_never_sent_back(tmp_path):
+    send, _ = _on(tmp_path, PROBABILITY_IDEA)
+    result = send(page(node="restrict")[1])
+    assert not result.startswith(("REFUSED", "BLOCKED", "ERROR")), result
+
+
+def test_no_nudge_in_a_detour(tmp_path):  # scenes are blocked in a detour, so asking for one would loop
+    send, _ = _on(tmp_path, SLICE_IDEA, parked={"mode": "guide", "role": "guide"})
+    result = send(page(node="slice")[1])
+    assert "surface_slice" not in result

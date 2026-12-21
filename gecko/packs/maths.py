@@ -77,6 +77,13 @@ class MathsPack:
         self.scene_kinds = maths_scenes.SCENE_KINDS if on else ()
         self.scene_prompt = maths_scenes.PROMPT if on else ""
 
+    def scene_for(self, idea: dict) -> str | None:
+        """The teaching scene that fits a lesson-map idea, if scenes are on (the tutor nudges the Teacher)."""
+        if not self.scene_kinds:
+            return None
+        from gecko.packs.maths_scenes import scene_for
+        return scene_for(idea)
+
     def lesson_visual(self, request: dict) -> dict:
         if request.get("kind") in self.scene_kinds:
             from gecko.packs.maths_scenes import build

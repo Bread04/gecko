@@ -175,6 +175,9 @@ Matched to the reference reels:
 - The maths pack's `lesson_visual()` builds `row_operations` (`maths_visuals.py`) and, with `GECKO_SCENES=1`,
   the two scenes (`maths_scenes.py`). The tutor offers a pack's scene kinds and their spec fields on `teach`
   and adds the pack's scene prompt for the Teacher.
+- When a scene fits the idea being taught (the pack's `scene_for` reads the idea's words on the map), the
+  first page on it without a scene goes back to the Teacher once, asking for one. A live session had used
+  no scene at all when it was only optional.
 - `guard.py` reads every string of a page, a scene's beats and reveal included, and blocks fixed visuals and
   scenes in a detour.
 - `page_review.py` reads a scene as its beats, reveal and formula.

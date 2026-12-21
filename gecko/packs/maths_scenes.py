@@ -18,6 +18,22 @@ MAX_BEAT, MAX_TITLE = 220, 60
 SLIDER = {"min": -1.0, "max": 2.5, "step": 0.05}  # the a and b sliders of vector_sum
 SPAN = 2  # surface_slice draws x and y from −2 to 2
 
+# Which scene fits an idea, read from the idea's own words on the lesson map. Code decides when a scene is
+# offered; the Teacher still writes the spec, and build() still checks it. First match wins.
+FITS = (
+    ("surface_slice", re.compile(r"partial derivative|\\partial|∂|slic(e|es|ed|ing)\b.*surface|surface.*slic"
+                                 r"|(hold|holding|held|fix|fixing|fixed|freez\w*)\b.{0,40}\b(fixed|constant|one variable)",
+                                 re.I)),
+    ("vector_sum", re.compile(r"linear combination|vector (sum|addition)|add(ing)? (two )?vectors"
+                              r"|scal\w+ (two |the )?vectors|resultant|parallelogram rule|\bspan\b", re.I)),
+)
+
+
+def scene_for(idea: dict) -> str | None:
+    """The scene kind that fits a lesson-map idea, or None when words teach it as well."""
+    text = " ".join(str(idea.get(k) or "") for k in ("idea", "says"))
+    return next((kind for kind, words in FITS if words.search(text)), None)
+
 PROMPT = (
     "Teaching scenes (R7b). A scene is a short interactive picture in four beats: show the object, add the mark "
     "that carries the idea, let the student move something, then ask them to predict in the scene before the "

@@ -5,7 +5,7 @@ Every change to Gecko is recorded here. New entries go under `[Unreleased]`; whe
 ## [Unreleased]
 
 ### Added
-- Teaching scenes, behind `GECKO_SCENES=1` ([ADR 0016](docs/adr/0016-teaching-scenes-are-specs-the-pack-computes.md), [design](docs/design/r7b-visuals.md)): a lesson page can show a four-beat interactive scene between Notes and the Result. The Teacher fills a template spec, the maths pack computes every value with SymPy, and the student predicts in the scene before the Result opens. The first templates are `vector_sum` (scale two arrows and add them) and `surface_slice` (slice a surface and read the partial derivative).
+- Teaching scenes, behind `GECKO_SCENES=1` ([ADR 0016](docs/adr/0016-teaching-scenes-are-specs-the-pack-computes.md), [design](docs/design/r7b-visuals.md)): a lesson page can show a four-beat interactive scene between Notes and the Result. The Teacher fills a template spec, the maths pack computes every value with SymPy, and the student predicts in the scene before the Result opens. The first templates are `vector_sum` (scale two arrows and add them) and `surface_slice` (slice a surface and read the partial derivative). When a scene fits the idea being taught, the first page without one goes back to the Teacher once, asking for it.
 
 ### Changed
 - Learn v2 (`GECKO_LEARN_V2=1`) introduces ungraded exploration, guided reasoning and smaller support steps before a separate recap and independent assessment. See [the trial guide](docs/implementation/learn-v2.md).

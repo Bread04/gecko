@@ -34,6 +34,7 @@ class SessionState:
     progress: dict = field(default_factory=dict)  # per idea: passed, open, last_transfer; refined adds initial_pass
     pages: list = field(default_factory=list)  # learn: every lesson page shown, in order (a check may not copy one)
     stages_done: list = field(default_factory=list)  # learn: running-example stages finished (ADR 0009)
+    scenes_offered: list = field(default_factory=list)  # R7b: ideas whose fitting scene the Teacher was asked for once
     learning_goal: dict | None = None  # agreed session outcome and independent success check; not mastery evidence
     cost_usd: float = 0.0
 

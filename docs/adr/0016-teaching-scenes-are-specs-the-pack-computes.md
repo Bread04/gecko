@@ -25,5 +25,12 @@ before the student sees it. The cost is that each template is front-end work and
 show what a template allows. The library starts with `vector_sum` and `surface_slice` in the maths
 pack and grows from the ideas students meet.
 
+Code, not only the model, decides when a scene is offered. An optional scene was never used in a live
+session: the Teacher wrote ten pages on partial derivatives and none had one. So the pack names the
+scene that fits an idea from the idea's own words on the lesson map (`scene_for`). The first page on
+that idea without a scene goes back once, asking for it. A second page without one is accepted, so
+the Teacher can still judge that words teach this student better. There is no nudge in a detour,
+where scenes are blocked.
+
 A prediction made in a scene is not yet recorded as evidence. Only the written check after the page
 changes an idea's state. How a checked prediction should count is left open.
