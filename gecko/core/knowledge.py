@@ -32,6 +32,9 @@ class KnowledgeRecord:
                 # answer can be updated later using the same event id without double counting.
                 if evidence.get("correct") is None or evidence.get("skipped"):
                     continue
+                if (evidence.get("reasoning_required") and evidence.get("reasoning_correct") is None
+                        and evidence["correct"] and not evidence.get("guessed")):
+                    continue  # a selected answer alone is not assessed understanding
                 event_id = f"{state.id}:{i}"
                 old = record["events"].get(event_id, {})
                 concept = (old.get("concept") or evidence.get("concept")
@@ -42,10 +45,13 @@ class KnowledgeRecord:
                 retention_check = bool(evidence.get("role") == "prober" and evidence.get("before_teaching")
                                        and revisiting.casefold().strip() == concept.casefold().strip()
                                        and evidence.get("thinking", "").strip())
-                passed = evidence["correct"] and not evidence.get("guessed")
+                assessed = evidence["correct"] and evidence.get("reasoning_correct") is not False
+                passed = assessed and not evidence.get("guessed")
                 record["events"][event_id] = {
                     "session": state.id, "concept": concept, "subject": state.subject,
-                    "at": old.get("at", now), "correct": evidence["correct"],
+                    "at": old.get("at", now), "correct": assessed,
+                    **({"answer_correct": evidence["correct"], "reasoning_correct": evidence.get("reasoning_correct")}
+                       if evidence.get("reasoning_required") else {}),
                     "guessed": bool(evidence.get("guessed")),
                     "independent": bool(passed and (retention_check or evidence.get("role") == "teacher"
                                                     and evidence.get("transfer"))),

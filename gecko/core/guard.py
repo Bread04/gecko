@@ -26,7 +26,8 @@ def visible_text(name: str, args: dict) -> str:
 
 def review(name: str, args: dict, state: SessionState, pack: SubjectPack) -> str | None:
     if name == "teach" and args.get("visual") and state.parked:
-        return ("BLOCKED: the fixed dice visual includes worked numerical results. In a detour from an open "
+        kind = "dice" if args["visual"].get("kind") == "die_mean" else "lesson"
+        return (f"BLOCKED: the fixed {kind} visual includes worked numerical results. In a detour from an open "
                 "problem, teach using a different example in notes so every displayed value can be guarded.")
     if state.mode in PROBLEM_MODES and state.verified is None:
         return ("BLOCKED: commit your own solution with commit_solution before showing the student anything "

@@ -50,6 +50,13 @@ def bad_card(args: dict, pack) -> str | None:
     if len(set(keys)) != len(keys) or not all(keys):
         return "two choices are the same (or one is empty): every choice must be a different answer"
     answer = args.get("answer")
+    if args.get("reasoning_required"):
+        if not str(args.get("model_answer") or "").strip():
+            return "a reasoning check needs private model_answer criteria for the explanation"
+        if args.get("target") not in ("reason", "result", "step", "interpretation"):
+            return "name the one target: reason, result, step or interpretation"
+        if args["target"] == "reason" and not re.search(r"\b(?:why|reason|explain|justif\w*)\b", args.get("prompt", ""), re.I):
+            return "a reason question must explicitly ask for the reason, not merely which statement is true"
     if not answer:
         return ("a graded card needs 'answer': the text of the one right choice, copied from 'choices'. It stays "
                 "private and code marks the student's answer against it")
@@ -165,7 +172,9 @@ def pending(args: dict, role: str) -> dict:
             "answer": args.get("answer", ""), "model_answer": args.get("model_answer", ""),
             "concept": args.get("concept", ""), "node": args.get("node", ""),
             "transfer": bool(args.get("transfer")), "role": role,
-            "checked": args.get("checked", "")}  # the card checker's verdict (one / unclear), if it ran
+            "checked": args.get("checked", ""),
+            **({"reasoning_required": True, "target": args.get("target", "")} if args.get("reasoning_required") else {}),
+            **({"refined": True} if args.get("refined") else {})}
 
 
 def grade(card: dict, student_text: str) -> dict:
@@ -175,6 +184,11 @@ def grade(card: dict, student_text: str) -> dict:
     ev["checked"] = card.get("checked", "")  # the card checker's verdict on this card, kept for audits
     ev.update(answer=card["answer"], picked=None, correct=None, confidence=None, thinking="",
               dont_know=False, skipped=False, misconception=False, guessed=False)
+    if card.get("reasoning_required"):
+        ev.update(reasoning_required=True, reasoning_correct=None, model_answer=card.get("model_answer", ""),
+                  target=card.get("target", ""))
+    if card.get("refined"):
+        ev["refined"] = True
     thinking = THINKING.search(text)
     ev["thinking"] = thinking.group("thinking").strip() if thinking else ""
     conf = CONFIDENCE.search(text)
@@ -201,6 +215,13 @@ def grade(card: dict, student_text: str) -> dict:
 
 def note(ev: dict) -> str:
     """What the model reads about the answer: code's mark, so it never has to guess."""
+    if ev.get("reasoning_required") and ev["correct"] is True and not ev.get("guessed"):
+        if not ev["thinking"].strip():
+            return ("(Gecko's own note: the choice is correct but no reason was given. Ask an explain card "
+                    "on the same idea and transfer level; the idea is not yet demonstrated.)")
+        return ("(Gecko's own note: the choice is correct. Judge the written reasoning against the private "
+                "model_answer and call grade with correct true or false and a specific note before replying. "
+                "A correct pick with contradictory or merely repeated wording does not demonstrate the idea.)")
     if ev["kind"] in FREE_KINDS and not ev["dont_know"]:
         return ("(Gecko's own note: they answered your " + ev["kind"] + " card in their own words. Judge it "
                 "against your model answer, then call grade with correct true or false before anything else.)")

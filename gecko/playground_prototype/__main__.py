@@ -400,6 +400,8 @@ def trace(session_id: str, history_before: int, ms: int, msg) -> dict:
             continue
         fn = calls.get(m["tool_call_id"], {})
         name, args, result = fn.get("name", "?"), fn.get("arguments", ""), m["content"]
+        if name in {"ask", "coach", "teach", "grade"}:
+            args = "[private lesson arguments]"
         item = {"tool": name, "args": args[:400], "result": result[:500]}
         if name in pack_tools or name == "commit_solution":
             checker.append(item)
@@ -463,7 +465,11 @@ def app_call(path: str, body: dict) -> dict:
         read_session(state)
     else:
         link_new_concepts(state)
-    return {"id": session.id, "message": dataclasses.asdict(msg), "lines": state.view.get("lines", []),
+    message = dataclasses.asdict(msg)
+    if message["card"]:
+        message["card"].pop("key", None)  # the scripted evaluation student alone needs this
+        message["card"].pop("reasoning_key", None)
+    return {"id": session.id, "message": message, "lines": state.view.get("lines", []),
             "knowledge": progress, "progress": state.progress,
             "learning_goal": state.learning_goal,
             "mode": state.mode, "role": state.role, "plan": state.plan, "warmup": state.warmup,

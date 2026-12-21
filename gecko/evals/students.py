@@ -43,6 +43,13 @@ class LearnStudent:
     def reply(self, msg: TutorMessage) -> str | None:
         if msg.ended:
             return None
+        card = msg.card
+        if card and card.kind in {"explore", "guide", "support"}:
+            return card.key or DONT_KNOW
+        if card and card.reasoning_required and card.key:
+            return f"Answer: {card.key} My thinking: {card.reasoning_key}"
+        if card and card.kind in {"explain", "recall"} and card.key:
+            return f"My thinking: {card.key}"
         if msg.card and msg.card.concept:
             return KNOW if msg.card.concept in self.knows else DONT_KNOW
         return "OK."

@@ -83,7 +83,7 @@ TEACH = Tool(
         tree=obj(["a", "b", "p_a", "p_b_given_a", "p_b_given_not_a"], a=S, b=S, a_name=S, b_name=S, p_a=N,
                  p_b_given_a=N, p_b_given_not_a=N),
         derivation={"type": "array", "items": obj(["line", "why"], line=S, why=S, move=S, changed=S)},
-        result=obj(["statement", "kind"], statement=S, conditions=S,
+        result=obj(["statement", "kind"], statement=S, conditions=S, format={"type": "string", "enum": ["prose", "math"]},
                    kind={"type": "string", "enum": ["definition", "derived", "rule"]}),
         symbols={"type": "array", "items": obj(["symbol", "meaning"], symbol=S, meaning=S, term=S)},
         example=obj(["problem", "steps", "meaning"], problem=S, meaning=S,

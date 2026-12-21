@@ -18,3 +18,5 @@ include = ["gecko*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+markers = ["live: requires the configured model provider"]
+addopts = "-m 'not live'"

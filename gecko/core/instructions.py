@@ -35,6 +35,8 @@ def _piece(name: str) -> str:
     return path.read_text(encoding="utf-8").strip() if path.exists() else ""
 
 
-def instructions(role: str, pack_prompt: str) -> str:
+def instructions(role: str, pack_prompt: str, refined: bool = False) -> str:
     parts = [_piece("base"), *(_piece(p) for p in ROLES[role].pieces), *(_piece(p) for p in SHARED), pack_prompt]
+    if refined and role in ("teacher", "prober"):
+        parts.append(_piece("lesson-refinement"))
     return "\n\n---\n\n".join(p for p in parts if p)

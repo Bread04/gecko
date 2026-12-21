@@ -435,6 +435,8 @@
 </div>
 
 <script src="/learning.js"></script>
+<link rel="stylesheet" href="/row-operations.css">
+<script src="/row-operations.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -1003,9 +1005,15 @@ function litUp(line, changed) {  // colour the part of the line that is new; lea
     if (loose(l.slice(i, j)) === lc && braced(l.slice(i, j))) return l.slice(0, i) + `\\textcolor{${CHANGED}}{${l.slice(i, j)}}` + l.slice(j);
   return l;
 }
+function resultHTML(R, dm, t) {
+  const statement=String(R.statement || "");
+  const words=statement.replace(/\$[^$]*\$|\\[a-zA-Z]+/g, "");
+  const prose=R.format === "prose" || R.format !== "math" && /\b[a-zA-Z]{3,}\s+[a-zA-Z]{2,}\b/.test(words);
+  return prose ? t(statement) : dm(statement);
+}
 function derivationHTML(lines, R, dm, t) {
   const end = R.statement || lines[lines.length - 1].line;
-  let h = `<div class="deriv"><div class="d-aim"><span class="label">Where this ends</span><div class="d-end">${dm(end)}</div></div><ol class="d-steps">`;
+  let h = `<div class="deriv"><div class="d-aim"><span class="label">Where this ends</span><div class="d-end">${R.statement ? resultHTML(R, dm, t) : dm(end)}</div></div><ol class="d-steps">`;
   lines.forEach((d, i) => {
     const lit = litUp(d.line, d.changed);
     h += `<li class="dl"><div class="d-head"><span class="d-n">${i + 1}</span><span class="d-move">${esc(d.move || "Step " + (i + 1))}</span></div>
@@ -1023,13 +1031,14 @@ function lessonHTML(L, subject) {  // one lesson page, each part with its own jo
   h += `<div class="lp notes${L.mistake ? " repair" : ""}"><span class="label">${L.mistake ? "Notes · again" : "Notes"}${L.title && !L.question ? " · " + esc(L.title) : ""}</span>${page(L.notes || "")}`;
   if (L.tree) h += treeHTML(L.tree);
   if (L.visual && L.visual.kind === "die_mean") h += GeckoLearning.visual();
+  if (L.visual && L.visual.kind === "row_operations") h += GeckoRowOperations.render(L.visual);
   h += `</div>`;
   let extra = "";
   const R = L.result || {};
   if ((L.derivation || []).length) extra += supplement("Why does this work?", derivationHTML(L.derivation, R, dm, t));
   if (L.symbols && L.symbols.length) extra += supplement("Explain the symbols", symbolsHTML(L.symbols, t));
   if (R.statement) h += `<div class="lp result"><span class="label">${{definition: "Definition", derived: "Result", rule: "Rule"}[R.kind] || "Result"}</span>
-      <div class="stmt">${dm(R.statement)}</div>${R.conditions ? `<div class="cond">${t(conditionText(R.conditions))}</div>` : ""}
+      <div class="stmt">${resultHTML(R, dm, t)}</div>${R.conditions ? `<div class="cond">${t(conditionText(R.conditions))}</div>` : ""}
       </div>`;
   const ex = L.example;
   if (ex && (ex.steps || []).length) extra += supplement("Show a worked example", `<div class="lp worked">
@@ -1061,17 +1070,24 @@ function geckoHTML(m, cardShownBelow) {
   const kind = m.solved ? " solved" : m.hint_rung !== null ? " hint" : "";
   return `<div class="gk${kind}"><div class="gk-head">${tag}</div>${body}</div>`;
 }
-const CARD_LABEL = {predict:"Prediction", check:"Check your understanding", probe:"Probe", choice:"Question", recall:"Recall", explain:"Explain in your words"};
+const CARD_LABEL = {explore:"Explore together", guide:"Try a step", support:"A smaller step", predict:"Prediction", check:"Check your understanding", probe:"Probe", choice:"Question", recall:"Recall", explain:"Explain in your words"};
 const inWarmup = () => !!(current && current.warmup && !current.warmup.done && current.liveMode !== "learn");
 const cardLabel = card => current && current.role === "goal_setter" ? "Your session goal · no right or wrong answer" : inWarmup() && card.kind === "probe"
   ? `Warm-up · ${current.warmup.answers + 1} of ${current.warmup.ideas.length} · checking the basics first` : CARD_LABEL[card.kind] || "Question";
 function cardHTML(card) {
+  if (["explore", "guide", "support"].includes(card.kind)) return `<div class="card" id="card">
+    <div class="q"><span class="label">${CARD_LABEL[card.kind]} &middot; Ungraded</span><div class="p">${math(card.prompt)}</div></div>
+    ${replyHTML("Your thoughts", "Use the example. A first attempt is fine.", "Share with Gecko", true)}</div>`;
+  if (["recall", "explain"].includes(card.kind)) return `<div class="card" id="card">
+    <div class="q"><span class="label">Recall in your own words</span><div class="p">${math(card.prompt)}</div></div>
+    <div class="opts"><button class="opt idk" data-c="idk">I don't know</button></div>
+    ${replyHTML("Your answer", "Explain your reasoning without looking at your notes…", "Submit answer", true)}</div>`;
   return `<div class="card" id="card">
     <div class="q"><span class="label">${cardLabel(card)}</span><div class="p">${math(card.prompt)}</div></div>
     <div class="opts">${card.choices.map((c, i) => `<button class="opt" data-c="${i}"><span class="r"></span><span>${math(c)}</span></button>`).join("")}
       ${current && current.role === "goal_setter" ? "" : `<button class="opt idk" data-c="idk"><span class="r"></span><span>I don't know</span></button>`}</div>
     ${card.kind === "choice" ? "" : `<div class="conf"><span class="label">Confidence</span><input type="range" id="conf" min="0" max="100" value="50"><span class="v" id="confv">50%</span></div>`}
-    ${current && current.role === "goal_setter" ? replyHTML("Or describe your own goal", "Tell Gecko what you want to be able to do. You can also add detail to a choice.", "Use this goal", true) : replyHTML("Your thinking", "Why this answer? Whatever comes to mind.", "Submit answer", true)}
+    ${current && current.role === "goal_setter" ? replyHTML("Or describe your own goal", "Tell Gecko what you want to be able to do. You can also add detail to a choice.", "Use this goal", true) : replyHTML(card.reasoning_required ? "Your reason · needed to check understanding" : "Your thinking", "Why this answer? Explain the step or relationship you used.", "Submit answer", true)}
   </div>`;
 }
 function replyHTML(label, ph, btn, inCard) {
@@ -1113,6 +1129,8 @@ function conditionText(c) {  // "None: ..." from the model means the rule needs 
 }
 function gradedMark(g) {  // code's mark on a card answer, never the model's
   if (!g) return "";
+  if (g.correct === true && g.reasoning_required && g.reasoning_correct !== true)
+    return `<span class="mk">${g.reasoning_correct === false ? "Correct choice · reason needs work" : "Correct choice · reasoning still to check"}</span>`;
   if (g.correct === true) return `<span class="mk ok">✓ right</span>`;
   if (g.correct === false) return `<span class="mk no">${g.dont_know ? "✗ not yet" : "✗ not quite"}</span>`;
   return g.skipped ? `<span class="mk">· not answered</span>` : "";
@@ -1178,7 +1196,7 @@ function readingDoc(s) {
   if (key !== "probe" && plan && plan.example)  // pinned: every question that refers to it can be read against it
     h += `<div class="runex"><span class="label">Running example</span><div class="tx">${math(texify(plan.example, s.subject))}</div></div>`;
   const T = s.transcript, last = T[T.length - 1];
-  const asking = key === live && !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
+  const asking = key === live && !busy && last && last.who === "gecko" && last.message.card && (last.message.card.choices.length || ["recall", "explain", "explore", "guide", "support"].includes(last.message.card.kind));
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     if (e.who === "student") { h += `<div class="bubble"><span>${math(e.text)}</span></div>`; continue; }
@@ -1217,7 +1235,7 @@ function renderDoc() {
   let h = s.mode === "learn" ? notesHTML(s)
         : `<div class="question"><span class="label">Question</span><div class="q">${math(texify(s.problem, s.subject))}</div></div>` + workingHTML(s);
   const last = s.transcript[s.transcript.length - 1];
-  const asking = !busy && last && last.who === "gecko" && last.message.card && last.message.card.choices.length;
+  const asking = !busy && last && last.who === "gecko" && last.message.card && (last.message.card.choices.length || ["recall", "explain", "explore", "guide", "support"].includes(last.message.card.kind));
   s.transcript.forEach(e => {
     if (e.who === "student") h += `<div class="you"><span class="label">You${gradedMark(e.graded)}</span>${math(e.text)}</div>`;
     else if (e.who === "error") h += `<div class="callout err">${esc(e.text)}</div>`;
