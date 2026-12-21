@@ -5,6 +5,11 @@ giving the final answer. This glossary fixes the words used in the spec, the cod
 
 ## People and conversations
 
+**Reasoning review** (experimental lesson refinement):
+Assessment of the student's explanation against private criteria, distinct from code's mark of a selected
+answer. A correct pick with unresolved or invalid reasoning does not establish understanding. Missing
+reasoning prompts an explanation request; invalid reasoning prompts repair.
+
 **Student**:
 The person being tutored, at any level.
 _Avoid_: User, learner
@@ -262,3 +267,5 @@ _Avoid_: Home window, dashboard, main window
 **Overlay**:
 Gecko's transparent layer over the student's work in another program (a PDF, a notes app, a photo), where it draws marks, hints and cards beside the working. It opens the same sessions as the app.
 _Avoid_: Popup, HUD
+
+**Coaching turn** — An ungraded Learn v2 explanation and question. Explore invites an observation, guide invites a reason, and support makes the next step smaller. A coaching reply never establishes mastery.

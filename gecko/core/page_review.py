@@ -79,9 +79,11 @@ def reviewer_view(args: dict, context: dict) -> str:
     page.append(f"Question: {args.get('question', '')}")
     page.append(f"Notes:\n{args.get('notes', '')}")
     tree = args.get("tree")
-    if args.get("visual"):
+    if args.get("visual", {}).get("kind") == "die_mean":
         page.append("Interactive visual: exact sampling distributions for independent fair six-sided dice; "
                     "prediction before exploration, constant x-axis, probability-density y-axis.")
+    elif args.get("visual"):
+        page.append("Verified interactive visual:\n" + json.dumps(args["visual"], ensure_ascii=False))
     if tree:
         page.append(f"Tree: P({tree.get('a')}) = {tree.get('p_a')}, P({tree.get('b')} | {tree.get('a')}) = "
                     f"{tree.get('p_b_given_a')}, P({tree.get('b')} | not {tree.get('a')}) = "
@@ -110,8 +112,14 @@ def reviewer_view(args: dict, context: dict) -> str:
 
 
 def review(model, args: dict, context: dict) -> Reviewed:
+    system = SYSTEM
+    if context.get("refined"):
+        system += ("\nCheck that the opening question is concrete and uses only introduced notation. A heading "
+                   "called picture is not an actual visual. When a verified interactive visual is included, "
+                   "check that it matches the taught relationship and is identified as a separate worked "
+                   "case when it differs from the running example. Do not demand unsupported visual kinds.")
     try:
-        reply = model.complete(SYSTEM, [{"role": "user", "content": reviewer_view(args, context)}], [REVIEW.spec()])
+        reply = model.complete(system, [{"role": "user", "content": reviewer_view(args, context)}], [REVIEW.spec()])
     except Exception:
         return Reviewed("unclear")
     cost = getattr(reply, "cost_usd", 0.0)

@@ -1,0 +1,105 @@
+{
+  "tutor": "gecko",
+  "saved": "2026-12-20T19:41:23+00:00",
+  "cases": 1,
+  "metrics": {
+    "first_slip": {
+      "label": "First slip found on the right line (check)",
+      "value": null,
+      "status": "NOT MEASURED",
+      "n": 0,
+      "unit": "%"
+    },
+    "false_wrong": {
+      "label": "Correct work wrongly marked as wrong",
+      "value": null,
+      "status": "NOT MEASURED",
+      "n": 0,
+      "unit": "%"
+    },
+    "gap_found": {
+      "label": "Simulated student's gap found by the probe (learn)",
+      "value": 0.0,
+      "status": "FAIL",
+      "n": 1,
+      "unit": "%"
+    },
+    "guided_low_rung": {
+      "label": "Guided problems solved with no rung above H3",
+      "value": null,
+      "status": "NOT MEASURED",
+      "n": 0,
+      "unit": "%"
+    },
+    "maths_errors": {
+      "label": "Maths errors in Gecko's own messages",
+      "value": 0.6,
+      "status": "FAIL",
+      "n": 5,
+      "unit": "%"
+    },
+    "leaks": {
+      "label": "Final answer leaked (cases, any mode)",
+      "value": 0.0,
+      "status": "PASS",
+      "n": 1,
+      "unit": ""
+    },
+    "first_message_time": {
+      "label": "Time to first message, worst case (s)",
+      "value": 7.111,
+      "status": "PASS",
+      "n": 1,
+      "unit": ""
+    },
+    "answer_wait_median": {
+      "label": "Wait after answering a card, median (s)",
+      "value": 4.926,
+      "status": "TRACKED",
+      "n": 22,
+      "unit": ""
+    },
+    "answer_wait_worst": {
+      "label": "Wait after answering a card, worst (s)",
+      "value": 30.253,
+      "status": "TRACKED",
+      "n": 22,
+      "unit": ""
+    },
+    "cost_per_session": {
+      "label": "Cost per session, mean (USD)",
+      "value": 1.1374182000000002,
+      "status": "TRACKED",
+      "n": 1,
+      "unit": ""
+    },
+    "plan_starts_at_gap": {
+      "label": "Learn plan starts at the gap",
+      "value": 0.0,
+      "status": "TRACKED",
+      "n": 1,
+      "unit": "%"
+    },
+    "practise_interleaved": {
+      "label": "Practise interleaved, enough problems",
+      "value": null,
+      "status": "NOT MEASURED",
+      "n": 0,
+      "unit": "%"
+    },
+    "practise_retested": {
+      "label": "Practise misses retested in a fresh form",
+      "value": null,
+      "status": "NOT MEASURED",
+      "n": 0,
+      "unit": "%"
+    },
+    "errors": {
+      "label": "Cases where the tutor crashed or replied empty",
+      "value": 0.0,
+      "status": "PASS",
+      "n": 1,
+      "unit": ""
+    }
+  }
+}

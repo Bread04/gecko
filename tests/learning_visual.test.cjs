@@ -38,6 +38,7 @@ function appContext() {
       querySelectorAll() { return []; }, addEventListener() {}},
     localStorage: {getItem() {return null;}}, window: {},
     GeckoLearning: require('../gecko/playground_prototype/web/learning.js'),
+    GeckoRowOperations: require('../gecko/playground_prototype/web/row-operations.js'),
   });
   vm.runInContext(source, context);
   return context;
@@ -64,6 +65,25 @@ test('generated lesson text cannot insert executable HTML', () => {
   const html = renderLesson({...focused,notes:'<img src=x onerror=alert(1)>'});
   assert.ok(!html.includes('<img'));
   assert.ok(html.includes('&lt;img'));
+});
+test('a prose rule remains prose while an equation remains display maths', () => {
+  const ctx=appContext();
+  ctx.window.katex=ctx.katex={renderToString(tex,options){return `<math data-display="${options.displayMode}">${tex}</math>`;}};
+  const prose=vm.runInContext(`lessonHTML({notes:'A reversible step.',result:{kind:'rule',statement:'Each row operation can be undone.'}},'maths')`,ctx);
+  assert.ok(prose.includes('<div class="stmt">Each row operation can be undone.</div>'));
+  const equation=vm.runInContext(`lessonHTML({notes:'A formula.',result:{kind:'derived',statement:'A X = I'}},'maths')`,ctx);
+  assert.ok(equation.includes('<math data-display="true">A X = I</math>'));
+});
+test('a correct pick with unresolved reasoning is not displayed as understood', () => {
+  const ctx=appContext();
+  assert.match(vm.runInContext('gradedMark({correct:true,reasoning_required:true,reasoning_correct:null})',ctx),/reasoning/);
+  assert.match(vm.runInContext('gradedMark({correct:true,reasoning_required:true,reasoning_correct:false})',ctx),/reason/);
+  assert.ok(!vm.runInContext('gradedMark({correct:true,reasoning_required:true,reasoning_correct:false})',ctx).includes('✓ right'));
+});
+test('an explanation follow-up is a writable card with no choice buttons',()=>{
+  const ctx=appContext();
+  const html=vm.runInContext(`current={role:'teacher',liveMode:'learn',mode:'learn'};cardHTML({kind:'explain',prompt:'Explain the undo step.',choices:[]})`,ctx);
+  assert.ok(html.includes('<textarea')&&html.includes('Submit answer')&&html.includes('Explain the undo step.'));
 });
 test('goal choices invite free text without confidence scores or right-answer framing', () => {
   const context = appContext();
@@ -99,4 +119,13 @@ test('only a current map check takes over the reading view, keeping earlier resp
   assert.doesNotMatch(html,/Finding where you are|<answer>/);
   assert.equal(vm.runInContext('focusedQuestion({...current,mapReturn:null},current.transcript.at(-1))',context),false);
   assert.equal(vm.runInContext('focusedQuestion({...current,role:"teacher"},current.transcript.at(-1))',context),false);
+});
+test('coaching invites an ungraded reply and offers help', () => {
+  for (const kind of ['explore','guide','support']) {
+    const html = vm.runInContext(`current={mode:"learn", liveMode:"learn", role:"teacher"};
+      cardHTML({kind:"${kind}", prompt:"What changes?", choices:[]})`, appContext());
+    assert.match(html, /Ungraded/);
+    assert.match(html, /Explain another way/);
+    assert.doesNotMatch(html, /confidence|Submit answer|Recall in your own words/i);
+  }
 });

@@ -49,6 +49,29 @@ def _math_equal(args: dict) -> str:
 class MathsPack:
     name = "maths"
     prompt = PROMPT
+    visual_kinds = ("row_operations",)
+    refinement_prompt = ("For teaching reversible row operations, use visual {kind: 'row_operations'}: a fixed, "
+                         "verified two-equation system with a slider and undo step. It is a separate worked "
+                         "example, not the student's independent problem. Do not add data or HTML. Define "
+                         "basis vectors and identity columns before inverse-column notation. State the square "
+                         "matrix setting for equivalence of injectivity and invertibility. Diagnose consistency "
+                         "for a particular right-hand side; a singular matrix does not make every system inconsistent.")
+
+    @staticmethod
+    def check_explanation(text: str) -> str | None:
+        from gecko.evals.claims import check_claims
+
+        _, wrong = check_claims(text)
+        if wrong:
+            return (f"Could not confirm the equality near {wrong[0]!r}. Check the full calculation with "
+                    "math_eval. Correct errors, mark rounded results as approximate, and group function "
+                    "arguments explicitly. Rephrase any ambiguous expression.")
+        return None
+
+    def lesson_visual(self, request: dict) -> dict:
+        from gecko.packs.maths_visuals import row_operations
+        return row_operations(request)
+
     tools = [
         Tool("math_eval", "Evaluate or simplify a SymPy expression (diff, integrate, solve, simplify, ...).",
              obj(["expr"], expr={"type": "string"}), run=_math_eval),

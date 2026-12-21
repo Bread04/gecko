@@ -5,6 +5,8 @@ Every change to Gecko is recorded here. New entries go under `[Unreleased]`; whe
 ## [Unreleased]
 
 ### Changed
+- Learn v2 (`GECKO_LEARN_V2=1`) introduces ungraded exploration, guided reasoning and smaller support steps before a separate recap and independent assessment. See [the trial guide](docs/implementation/learn-v2.md).
+- Experimental lesson refinement (`GECKO_LESSON_REFINEMENT=1`): questions name what they assess, correct choices wait for reasoning review, missing explanations get a follow-up, and transfer follows an initial reasoned check. Includes a verified interactive row-operation diagram. English rules now render as prose instead of mathematical lettering.
 - My Knowledge now opens [Draft 7](docs/implementation/concept-panel.md) by default for every subject. Each concept shows one recommended objective or idea, with progress, connections and the full reading view available on demand.
 
 Work on `dev` that is not yet on `main`.

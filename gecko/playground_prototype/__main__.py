@@ -532,6 +532,7 @@ def app_call(path: str, body: dict) -> dict:
     message = dataclasses.asdict(msg)
     if message["card"]:
         message["card"].pop("key", None)  # the scripted evaluation student alone needs this
+        message["card"].pop("reasoning_key", None)
     return {"id": session.id, "message": message, "lines": state.view.get("lines", []),
             "knowledge": progress, "progress": state.progress,
             "learning_goal": state.learning_goal,

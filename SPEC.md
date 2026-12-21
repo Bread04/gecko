@@ -12,6 +12,10 @@
 
 ---
 
+Experimental lesson refinement is specified in [lesson-refinement.md](docs/implementation/lesson-refinement.md)
+and [ADR 0014](docs/adr/0014-reasoned-lesson-checks.md). It is opt-in while evaluated: choice correctness
+and the quality of the student's reasoning are recorded separately, with no understanding credit until review.
+
 ## 1. What Gecko is
 
 Gecko is an AI tutor that lives on the student's screen and works with whatever they are studying,
@@ -555,3 +559,7 @@ up (§5, rule 1).
 - [ ] Where test-set cases come from beyond the screens
 - [x] **Revealing a Gecko-set problem.** Decided 2026-12-05: yes, once the student has solved it or given up, with a retest later after giving up (§5, rule 1).
 - [ ] Privacy: screen captures and voice are sent to AI providers. The student must be told and agree; the knowledge record stays on their computer
+
+### Experimental Learn v2
+
+When GECKO_LEARN_V2=1, the coaching sequence in [ADR 0015](docs/adr/0015-progressive-coaching.md) overrides the teacher page-first sequence in section 8.1. Prerequisite diagnostics remain separate. The revision page ends its own turn. Independent checks follow on continuation.

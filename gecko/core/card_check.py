@@ -62,8 +62,17 @@ def checker_view(args: dict, context: dict) -> str:
 
 
 def solve(model, args: dict, context: dict) -> Solved:
+    system, pick = SYSTEM, PICK
+    if context.get("refined"):
+        system += ("\nAlso check that the question explicitly names what is assessed: conclusion, reason, step "
+                   "or interpretation. If reasonable readings produce different answers, choose verdict "
+                   "ambiguous and explain how to clarify the task in working. A correct conclusion paired "
+                   "with an invalid reason must be assessed as a reason only when the question says so.")
+        parameters = json.loads(json.dumps(PICK.parameters))
+        parameters["properties"]["verdict"]["enum"].append("ambiguous")
+        pick = Tool("pick", PICK.description, parameters)
     try:
-        reply = model.complete(SYSTEM, [{"role": "user", "content": checker_view(args, context)}], [PICK.spec()])
+        reply = model.complete(system, [{"role": "user", "content": checker_view(args, context)}], [pick.spec()])
     except Exception:
         return Solved("unclear")
     cost = getattr(reply, "cost_usd", 0.0)
@@ -75,7 +84,7 @@ def solve(model, args: dict, context: dict) -> Solved:
     except (json.JSONDecodeError, TypeError):
         return Solved("unclear", cost_usd=cost)
     verdict, working = picked.get("verdict"), str(picked.get("working") or "").strip()
-    if verdict in ("none", "several"):
+    if verdict in ("none", "several", "ambiguous"):
         return Solved(verdict, working=working, cost_usd=cost)
     order = _order(args)
     number = picked.get("choice")
@@ -86,6 +95,9 @@ def solve(model, args: dict, context: dict) -> Solved:
 
 def refusal(solved: Solved, args: dict) -> str | None:
     why = f" Its working: \"{solved.working}\"" if solved.working else ""
+    if solved.verdict == "ambiguous":
+        return ("REFUSED: the question is ambiguous about what is being assessed." + why
+                + " Ask for one explicit target and rewrite the choices in parallel form.")
     if solved.verdict == "none":
         return ("REFUSED: an independent check solved this card and found no right choice." + why
                 + ". Work the question again yourself, then fix the choices so exactly one is right.")

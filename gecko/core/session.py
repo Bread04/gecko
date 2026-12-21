@@ -27,10 +27,11 @@ class SessionState:
     plan: dict | None = None  # the lesson map last shown to the student (learn)
     card: dict | None = None  # the card waiting for an answer, with its private right answer (never shown)
     evidence: list[dict] = field(default_factory=list)  # every card answer, marked by code (SPEC §8.1)
-    awaiting_grade: bool = False  # a recall / explain answer the model must judge before replying
+    awaiting_grade: bool = False  # a free answer or refined choice's reasoning must be judged before replying
     probe: dict | None = None  # the Prober's assessment from probe_done: strands and where each stops
-    cycle: dict | None = None  # the idea being taught: {node, stage: paged / checking / repair / passed, misses, ...}
-    progress: dict = field(default_factory=dict)  # per map idea: {passed, open, last_transfer}
+    coaching: dict | None = None  # ungraded Learn v2 interaction and latest reply
+    cycle: dict | None = None  # the idea being taught: {node, stage: paged / checking / reasoning / repair / passed, ...}
+    progress: dict = field(default_factory=dict)  # per idea: passed, open, last_transfer; refined adds initial_pass
     pages: list = field(default_factory=list)  # learn: every lesson page shown, in order (a check may not copy one)
     stages_done: list = field(default_factory=list)  # learn: running-example stages finished (ADR 0009)
     learning_goal: dict | None = None  # agreed session outcome and independent success check; not mastery evidence

@@ -315,7 +315,8 @@ def unchecked_premises(args: dict, previous: dict | None, probe: dict | None, se
 
 
 def is_taught(p: dict | None) -> bool:
-    return bool(p and p.get("passed", 0) >= 1 and not p.get("open") and p.get("last_transfer"))
+    return bool(p and p.get("passed", 0) >= 1 and not p.get("open") and p.get("last_transfer")
+                and (not p.get("refined") or p.get("initial_pass")))
 
 
 APPROACHES = ["worked numbers", "algebra", "picture", "contrast", "analogy", "plain words"]
@@ -360,7 +361,7 @@ def _page_text(args: dict) -> list[tuple[str, str]]:
     return parts
 
 
-def bad_parts(args: dict, idea: dict, repairing: bool, words) -> str | None:
+def bad_parts(args: dict, idea: dict, repairing: bool, words, visual_kinds=("die_mean",)) -> str | None:
     """Each part of a page does its own job (review of a live page, 2026-12-06). Returns why it goes back."""
     question = re.sub(r"[\s$*]+$", "", args.get("question") or "")
     if not question.endswith("?"):
@@ -377,8 +378,8 @@ def bad_parts(args: dict, idea: dict, repairing: bool, words) -> str | None:
         return (f"give at most {MAX_MISCONCEPTIONS} misconceptions: each a wrong idea students really hold about this "
                 "idea, and why it fails, shown on the running example")
     visual = args.get("visual")
-    if visual is not None and (not isinstance(visual, dict) or visual.get("kind") != "die_mean"):
-        return "the supported visual kind is die_mean: exact distributions of independent fair six-sided dice"
+    if visual is not None and (not isinstance(visual, dict) or visual.get("kind") not in visual_kinds):
+        return "the supported visual kinds are: " + ", ".join(visual_kinds)
     tree = args.get("tree")
     if tree:
         p = [tree.get(k) for k in ("p_a", "p_b_given_a", "p_b_given_not_a")]
@@ -430,7 +431,8 @@ def _stage(cycle: dict | None, node: str) -> str | None:
     return cycle["stage"] if cycle and cycle.get("node") == node else None
 
 
-def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, words) -> str | None:
+def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, words,
+             visual_kinds=("die_mean",)) -> str | None:
     """A lesson page must teach the idea learning now, at the right point of its cycle. `pages` are the pages
     shown so far; `words` counts the words a student reads. Returns why it is sent back, or None."""
     node = args.get("node", "")
@@ -443,7 +445,7 @@ def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, wor
         return (f"a page teaches the idea learning now: '{ideas[now]['idea']}' (node {now}). To move on, first "
                 "mark this one taught and the next one now with plan")
     stage = _stage(cycle, node)
-    if stage in ("paged", "checking"):
+    if stage in ("paged", "checking", "reasoning"):
         return "this idea's page is already shown: ask its check card now, a question on what the page taught"
     if stage == "passed":
         return ("the student passed this idea's check, so it needs no second page: ask a transfer check (the "
@@ -474,7 +476,7 @@ def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, wor
             return (f"a {mistake} mistake is taught again with {', '.join(MISTAKES[mistake])}, not "
                     f"{args['approach']}: " + ("show what the idea means before any more numbers"
                                                if mistake == "concept" else "walk through the steps one at a time"))
-    parts = bad_parts(args, ideas[node], stage == "repair", words)
+    parts = bad_parts(args, ideas[node], stage == "repair", words, visual_kinds)
     if parts:
         return parts
     first_here = not any(p.get("node") == node for p in pages)
@@ -485,7 +487,8 @@ def bad_page(args: dict, cycle: dict | None, plan: dict | None, pages: list, wor
     return None
 
 
-def bad_check(args: dict, cycle: dict | None, plan: dict | None) -> str | None:
+def bad_check(args: dict, cycle: dict | None, plan: dict | None, refined: bool = False,
+              progress: dict | None = None) -> str | None:
     """A teacher's question tests a page the student has read. Returns why it is sent back, or None."""
     node = args.get("node", "")
     off = _on_map(node, plan)
@@ -493,6 +496,10 @@ def bad_check(args: dict, cycle: dict | None, plan: dict | None) -> str | None:
         return off
     idea, status = next((n["idea"], n["status"]) for n in plan["nodes"] if n["id"] == node)
     stage = _stage(cycle, node)
+    if stage == "reasoning":
+        if args.get("kind") not in ("explain", "recall") or bool(args.get("transfer")) != bool((cycle or {}).get("reasoning_transfer")):
+            return "ask an explain card on this same idea and transfer level before moving on"
+        return None
     if status == "check":  # a premise the probe left untested: one question measures it, no page teaches it
         if stage == "passed":
             return (f"'{idea}' passed its check, so mark it known with plan and teach the ideas that rest on it")
@@ -506,6 +513,9 @@ def bad_check(args: dict, cycle: dict | None, plan: dict | None) -> str | None:
     if stage == "repair":
         return ("the student missed the last check on this idea, so teach it again first: a repair page with "
                 "teach, naming the mistake. Then check it on a new example")
+    initial = (progress or {}).get(node, {}).get("initial_pass")
+    if refined and args.get("transfer") and (stage == "paged" or not initial):
+        return "the first check after a page is not transfer; establish understanding before a transfer check"
     if stage == "passed" and not args.get("transfer"):
         return ("this idea's check has passed, so the next question is a transfer check: the idea in a new "
                 "situation (transfer: true). Or mark the idea taught and teach the next one")
@@ -547,7 +557,9 @@ def _step(node: str, stage: str, cycle: dict | None) -> dict:
     keep = cycle if cycle and cycle.get("node") == node else {}
     return {"node": node, "stage": stage, "misses": keep.get("misses", 0),
             "approaches": list(keep.get("approaches", [])), "switch": keep.get("switch", False),
-            "foundation": keep.get("foundation", False), "track_stage": keep.get("track_stage")}
+            "foundation": keep.get("foundation", False), "track_stage": keep.get("track_stage"),
+            **({"reasoning_transfer": keep["reasoning_transfer"]} if "reasoning_transfer" in keep else {}),
+            **({"refined": True} if keep.get("refined") else {})}
 
 
 def after_page(cycle: dict | None, args: dict) -> dict:
@@ -560,20 +572,36 @@ def after_page(cycle: dict | None, args: dict) -> dict:
 
 
 def after_card(cycle: dict | None, args: dict) -> dict:
-    return _step(args["node"], "checking", cycle)
+    step = _step(args["node"], "checking", cycle)
+    if args.get("refined"):
+        step["refined"] = True
+    return step
 
 
 def after_answer(cycle: dict | None, progress: dict, ev: dict) -> dict | None:
     """Code moves the idea on: a passed check asks for a transfer next, a miss (or a guess) for a repair page."""
-    if not cycle or cycle["stage"] != "checking" or ev["kind"] not in CHECK_KINDS:
+    if not cycle or cycle["stage"] not in ("checking", "reasoning") or ev["kind"] not in CHECK_KINDS:
         return cycle
+    if ev.get("reasoning_required") and ev["correct"] is True and not ev.get("guessed") and ev.get("reasoning_correct") is None:
+        if ev.get("thinking", "").strip():
+            return cycle  # the grade tool must inspect it first
+        step = _step(cycle["node"], "reasoning", cycle)
+        step["reasoning_transfer"] = bool(ev["transfer"])
+        return step
     p = progress.setdefault(cycle["node"], {"passed": 0, "open": False, "last_transfer": False})
-    if ev["correct"] is True and not ev.get("guessed"):
+    if ev.get("refined"):
+        p["refined"] = True
+    if ev["correct"] is True and not ev.get("guessed") and ev.get("reasoning_correct") is not False:
+        if ev.get("refined"):
+            if ev["transfer"] and not p.get("initial_pass"):
+                return cycle  # a flag alone cannot establish the missing first check
+            if not ev["transfer"]:
+                p["initial_pass"] = True
         p.update(passed=p["passed"] + 1, open=False, last_transfer=bool(ev["transfer"]))
         step = _step(cycle["node"], "passed", cycle)
         step["misses"] = 0
         return step
-    if ev["correct"] is False or ev.get("guessed"):
+    if ev["correct"] is False or ev.get("guessed") or ev.get("reasoning_correct") is False:
         p["open"] = True
         step = _step(cycle["node"], "repair", cycle)
         step["misses"] += 1

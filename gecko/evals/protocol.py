@@ -25,6 +25,8 @@ class Card:
     node: str = ""  # learn: the map idea a teaching card belongs to, so the app can give each idea its own page
     key: str = ""  # never shown: the right choice or model answer, so a scripted eval student can play someone
     #               who knows the idea. A tutor may leave it empty; the student then answers "OK."
+    reasoning_required: bool = False
+    reasoning_key: str = ""  # private rubric for the scripted evaluator; stripped by the app alongside key
 
 
 @dataclass

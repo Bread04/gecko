@@ -55,6 +55,8 @@ class LearnStudent:
         if msg.ended:
             return None
         card = msg.card
+        if card and card.kind in {"explore", "guide", "support"}:
+            return card.key or DONT_KNOW
         if not (card and card.kind in TEACHING and card.key):
             if card and card.concept:  # a probe, or a teaching card from a tutor that gives no key
                 return KNOW if card.concept in self.knows else DONT_KNOW
@@ -66,7 +68,8 @@ class LearnStudent:
         if miss:
             wrong = next(c for c in card.choices if norm(c) != norm(card.key))
             return f"Answer: {wrong} (confidence {80 if self.sure else 50}%) My thinking: I applied what I remembered."
-        return f"Answer: {card.key} (confidence 80%) My thinking: I applied the idea from the page."
+        reasoning = card.reasoning_key or "I applied the idea from the page."
+        return f"Answer: {card.key} (confidence 80%) My thinking: {reasoning}"
 
 
 class PractiseStudent:
