@@ -68,7 +68,26 @@ class MathsPack:
                     "arguments explicitly. Rephrase any ambiguous expression.")
         return None
 
+    def __init__(self, scenes: bool | None = None):
+        """`scenes` switches on the R7b teaching scenes (ADR 0016); unset, GECKO_SCENES=1 does."""
+        from gecko.core.model import read_env
+        from gecko.packs import maths_scenes
+
+        on = read_env("GECKO_SCENES") == "1" if scenes is None else scenes
+        self.scene_kinds = maths_scenes.SCENE_KINDS if on else ()
+        self.scene_prompt = maths_scenes.PROMPT if on else ""
+
+    def scene_for(self, idea: dict) -> str | None:
+        """The teaching scene that fits a lesson-map idea, if scenes are on (the tutor nudges the Teacher)."""
+        if not self.scene_kinds:
+            return None
+        from gecko.packs.maths_scenes import scene_for
+        return scene_for(idea)
+
     def lesson_visual(self, request: dict) -> dict:
+        if request.get("kind") in self.scene_kinds:
+            from gecko.packs.maths_scenes import build
+            return build(request)
         from gecko.packs.maths_visuals import row_operations
         return row_operations(request)
 

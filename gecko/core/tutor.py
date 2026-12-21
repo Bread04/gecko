@@ -149,6 +149,18 @@ class GeckoTutor:
                     teach.parameters["properties"]["insight"] = {"type": "string"}
                     system += "\n\n" + (PROMPTS / "learn-v2.md").read_text(encoding="utf8")
                 toolbox.tools["teach"] = teach
+        scene_kinds = tuple(getattr(pack, "scene_kinds", ()))
+        if role == "teacher" and scene_kinds:  # R7b (ADR 0016): the Teacher fills a scene spec; the pack computes it
+            teach = copy.deepcopy(toolbox.tools["teach"])
+            visual = teach.parameters["properties"]["visual"]
+            visual["properties"]["kind"]["enum"].extend(k for k in scene_kinds if k not in visual["properties"]["kind"]["enum"])
+            pair = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+            visual["properties"].update(
+                title={"type": "string"}, beats={"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4},
+                u=pair, v=pair, target=pair, z={"type": "string"}, hold={"type": "string", "enum": ["y"]},
+                at={"type": "number"})
+            toolbox.tools["teach"] = teach
+            system += "\n\n" + getattr(pack, "scene_prompt", "")
         return toolbox, system
 
     def pack_for(self, subject: str):
@@ -433,11 +445,15 @@ class GeckoTutor:
                 return "REFUSED: one page per turn. The student reads this one and answers its check first."
             if lesson.owes_step_back(state.cycle):
                 return STEP_BACK
-            kinds = ("die_mean",) + (tuple(getattr(pack, "visual_kinds", ())) if self.lesson_refinement else ())
+            kinds = (("die_mean",) + (tuple(getattr(pack, "visual_kinds", ())) if self.lesson_refinement else ())
+                     + tuple(getattr(pack, "scene_kinds", ())))
             bad = (lesson.bad_page(args, state.cycle, state.plan, state.pages, _words, kinds)
                    or lesson.bad_stage(args, (state.plan or {}).get("track"), state.stages_done))
             if bad:
                 return f"REFUSED: {bad}."
+            nudge = _scene_nudge(state, pack, args)
+            if nudge:
+                return nudge
             if args.get("visual", {}).get("kind") not in (None, "die_mean"):
                 try:
                     args["visual"] = pack.lesson_visual(args["visual"])
@@ -717,6 +733,26 @@ def _finish_stage(state: SessionState) -> None:
     ready = not cycle.get("refined") or state.progress.get(cycle.get("node"), {}).get("last_transfer")
     if ready and cycle.get("stage") == "passed" and stage and stage not in state.stages_done:
         state.stages_done = lesson.finished((state.plan or {}).get("track"), state.stages_done + [stage])
+
+
+def _scene_nudge(state: SessionState, pack, args: dict) -> str | None:
+    """R7b: when a teaching scene fits the idea and the page has none, send the page back once.
+
+    The scene is optional in the tool, and a live Teacher left it out on every page (2026-12-21), so code
+    says when one fits. Once per idea: a second page without a scene is accepted, because the Teacher may
+    judge that words teach this student better. Never in a detour, where scenes are blocked.
+    """
+    if args.get("visual") or state.parked or args.get("node") in state.scenes_offered:
+        return None
+    idea = next((n for n in (state.plan or {}).get("nodes", []) if n.get("id") == args.get("node")), None)
+    kind = idea and getattr(pack, "scene_for", lambda _idea: None)(idea)
+    if not kind:
+        return None
+    state.scenes_offered.append(args["node"])
+    return (f"REFUSED: a {kind} teaching scene fits this idea ({idea.get('idea')}). Add 'visual' with a {kind} "
+            "spec (see the teaching scenes notes) so the student can see the idea move and predict in it, then "
+            "send the page again. If words will teach this student better right now, send the page again "
+            "unchanged: this note comes once per idea.")
 
 
 def _step_note(state: SessionState, lost: bool, v2: bool = False) -> str:

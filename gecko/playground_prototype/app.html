@@ -380,6 +380,25 @@
   .bubble span { max-width:70%; padding:6px 12px; border-radius:12px 12px 3px 12px; background:var(--raise); font-size:13.5px; color:var(--soft); white-space:pre-wrap; }
   .donebar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:28px 0 8px; padding:10px 14px; border:1px solid #2f4a2f; background:#17211a; border-radius:8px; color:var(--ink); font-size:14px; }
   .donebar .ok { color:var(--ok); }
+  /* R7b teaching scenes (scenes.js): the reel look set into the page, Computer Modern from the bundled KaTeX */
+  .scene { margin:0 0 18px; padding:12px 16px 10px; border-radius:8px; background:#0b0d14; border:1px solid #1f2330; color:#e9e7e1; text-align:center; }
+  .scene > .label { display:block; text-align:left; color:#8b8e9c; }
+  .scene-cm { font-family:"KaTeX_Main", Georgia, serif; } .scene-tt { font-family:"KaTeX_Typewriter", ui-monospace, monospace; }
+  .scene-title { font-size:24px; font-weight:700; margin:2px 0 0; color:#c9c0fa; }
+  .scene-stage svg { display:block; width:100%; height:auto; } .scene-stage [data-scene-drag] { cursor:grab; touch-action:none; }
+  .scene-read { display:flex; justify-content:center; gap:40px; min-height:22px; font-size:16px; font-variant-numeric:tabular-nums; }
+  .scene-ctl { display:flex; justify-content:center; flex-wrap:wrap; gap:10px 24px; align-items:center; min-height:34px; margin-top:4px; font:13px "KaTeX_Typewriter", ui-monospace, monospace; color:#a7a8b3; }
+  .scene-sl { display:flex; gap:10px; align-items:center; } .scene-sl input { width:140px; accent-color:var(--scene-ac); }
+  .scene-go { background:#f2c27c; color:#0b0d14; border-radius:999px; padding:6px 18px; font:17px "KaTeX_Main", Georgia, serif; }
+  .scene-formula { min-height:40px; margin-top:8px; display:flex; justify-content:center; gap:44px; align-items:center; font-size:20px; }
+  .scene-formula .katex { color:#e9e7e1; }
+  .scene-line { font-size:18px; line-height:1.5; min-height:2.9em; margin:6px auto 0; max-width:30em; }
+  .scene-fb { font-size:17px; font-style:italic; min-height:1.5em; margin:2px auto 0; max-width:32em; } .scene-fb .ok { color:#62d9e3; } .scene-fb .no { color:#ee7fb0; }
+  .scene-foot { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+  .scene-foot button { border:1px solid #2f3444; border-radius:999px; padding:5px 14px; color:#c9c8c3; font-size:13px; } .scene-foot .scene-off { visibility:hidden; }
+  .scene-count { font-size:13px; color:#8b8e9c; }
+  .scene button:focus-visible, .scene input:focus-visible { outline:2px solid #f2c27c; outline-offset:2px; }
+  .lp.result.scene-gated { display:none; }
 </style>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/app-design.css">
@@ -437,6 +456,7 @@
 <script src="/learning.js"></script>
 <link rel="stylesheet" href="/row-operations.css">
 <script src="/row-operations.js"></script>
+<script src="/scenes.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -1033,11 +1053,13 @@ function lessonHTML(L, subject) {  // one lesson page, each part with its own jo
   if (L.visual && L.visual.kind === "die_mean") h += GeckoLearning.visual();
   if (L.visual && L.visual.kind === "row_operations") h += GeckoRowOperations.render(L.visual);
   h += `</div>`;
+  const scene = L.visual && L.visual.beats ? GeckoScenes.render(L.visual) : "";  // R7b: between Notes and Result
+  h += scene;
   let extra = "";
   const R = L.result || {};
   if ((L.derivation || []).length) extra += supplement("Why does this work?", derivationHTML(L.derivation, R, dm, t));
   if (L.symbols && L.symbols.length) extra += supplement("Explain the symbols", symbolsHTML(L.symbols, t));
-  if (R.statement) h += `<div class="lp result"><span class="label">${{definition: "Definition", derived: "Result", rule: "Rule"}[R.kind] || "Result"}</span>
+  if (R.statement) h += `<div class="lp result${scene ? GeckoScenes.gate(L.visual) : ""}"><span class="label">${{definition: "Definition", derived: "Result", rule: "Rule"}[R.kind] || "Result"}</span>
       <div class="stmt">${resultHTML(R, dm, t)}</div>${R.conditions ? `<div class="cond">${t(conditionText(R.conditions))}</div>` : ""}
       </div>`;
   const ex = L.example;

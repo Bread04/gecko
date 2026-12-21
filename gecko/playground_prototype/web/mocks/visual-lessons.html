@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gecko · visual lessons (mock)</title>
+<!-- KaTeX (bundled with the app) ships the Computer Modern faces (KaTeX_Main, KaTeX_Typewriter) used by LaTeX and the reference reels. -->
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<script defer src="/vendor/katex/katex.min.js"></script>
+<style>
+:root{
+  --bg:#090b11; --ink:#e9e7e1; --ink2:#a7a8b3; --ink3:#8b8e9c; --line:#232735;
+  --cyan:#62d9e3; --pink:#ee7fb0; --gold:#f2c27c; --violet:#a99cf5; --magenta:#c45a9a;
+  --serif:"KaTeX_Main","Latin Modern Roman","CMU Serif","Computer Modern",Georgia,serif;
+  --mono:"KaTeX_Typewriter","CMU Typewriter Text","Latin Modern Mono",ui-monospace,monospace;
+  --ui:system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:var(--serif);min-height:100vh;
+  background:radial-gradient(120% 80% at 50% 35%,#121624 0%,var(--bg) 70%)}
+::selection{background:rgba(98,217,227,.3)}
+.bar{display:flex;gap:6px;align-items:center;justify-content:center;padding:16px 16px 0;font-family:var(--ui);font-size:13px}
+.bar button,.nav button{font:inherit;color:var(--ink2);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.bar button:hover,.nav button:hover{color:var(--ink);border-color:#3a4052}
+.bar button[aria-pressed="true"]{color:var(--bg);background:var(--ink);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.reel{max-width:760px;margin:0 auto;padding:28px 20px 40px;text-align:center}
+h1{font-family:var(--serif);font-weight:700;font-size:clamp(40px,6vw,58px);line-height:1.05;margin:0;letter-spacing:-.01em;
+  background:linear-gradient(90deg,var(--cyan),var(--violet) 55%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-size:clamp(24px,3.4vw,34px);margin:14px 0 6px;color:var(--ink)}
+.stage{position:relative;margin:10px auto 0;width:100%;max-width:680px;aspect-ratio:680/400}
+.stage canvas,.stage svg{position:absolute;inset:0;width:100%;height:100%}
+#cv{cursor:grab;touch-action:none}#cv.drag{cursor:grabbing}
+.tx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12px}
+.tx p{font-size:clamp(19px,2.6vw,25px);line-height:1.9;text-align:left;margin:0;max-width:34em}
+.sn{transition:color .35s,text-decoration-color .35s;text-decoration:underline 2px transparent;text-underline-offset:7px;border-radius:3px}
+.pick .sn{cursor:pointer}.pick .sn:hover{background:rgba(255,255,255,.05)}
+.tag{font-family:var(--mono);font-size:12px;letter-spacing:.04em;margin-right:6px;vertical-align:3px}
+.read{font-family:var(--mono);font-size:17px;min-height:26px;display:flex;justify-content:center;gap:48px;margin-top:6px;font-variant-numeric:tabular-nums}
+.ctl{display:flex;justify-content:center;flex-wrap:wrap;gap:18px 28px;min-height:34px;margin-top:10px;font-family:var(--mono);font-size:14px;color:var(--ink2)}
+.ctl label{display:flex;align-items:center;gap:10px}
+.ctl button{font-family:var(--serif);font-size:17px;color:var(--bg);background:var(--gold);border:0;border-radius:999px;padding:7px 20px;cursor:pointer}
+input[type=range]{-webkit-appearance:none;appearance:none;width:150px;height:2px;background:var(--line);border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--ac,var(--ink));border:3px solid var(--bg);box-shadow:0 0 0 1px var(--ac,var(--ink))}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--ac,var(--ink));border:3px solid var(--bg)}
+.formula{font-size:30px;min-height:56px;margin-top:18px;display:flex;justify-content:center;align-items:center;gap:56px}
+.formula .katex{font-size:1.15em}
+.line{font-size:clamp(19px,2.4vw,23px);line-height:1.5;color:var(--ink);margin:16px auto 0;max-width:30em;min-height:2.9em}
+.fb{font-size:19px;font-style:italic;line-height:1.5;margin:6px auto 0;max-width:32em;min-height:1.5em}
+.fb.ok{color:var(--cyan)}.fb.no{color:var(--pink)}.fb.note{color:var(--ink2)}
+.nav{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:22px;font-family:var(--ui);font-size:13px}
+.count{font-family:var(--mono);font-size:13px;color:var(--ink3);min-width:52px}
+.spec{display:none;text-align:left;font-family:var(--mono);font-size:13px;line-height:1.6;color:var(--ink2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:22px auto 0;max-width:680px;white-space:pre-wrap}
+.spec.on{display:block}
+.spec b{color:var(--gold);font-weight:400}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bar" id="bar" role="group" aria-label="Lesson">
+  <button data-s="vec" aria-pressed="false">Vectors</button>
+  <button data-s="sad" aria-pressed="true">Partial derivatives</button>
+  <button data-s="his" aria-pressed="false">History</button>
+  <button data-s="eng" aria-pressed="false">English</button>
+  <span style="width:12px"></span>
+  <button id="specb" aria-pressed="false">Spec</button>
+  <a href="/mocks/visual-in-lesson.html" style="color:var(--ink2);margin-left:10px">Inside a lesson →</a>
+</div>
+<main class="reel">
+  <h1 id="ttl">Partial derivatives</h1>
+  <p class="sub" id="sub">Slice a saddle.</p>
+  <div class="stage">
+    <canvas id="cv" aria-label="Interactive scene"></canvas>
+    <svg id="hs" viewBox="0 0 680 400" aria-label="Timeline" style="display:none"></svg>
+    <div class="tx" id="tx" style="display:none"></div>
+  </div>
+  <div class="read" id="read"></div>
+  <div class="ctl" id="ctl"></div>
+  <div class="formula" id="formula"></div>
+  <p class="line" id="line"></p>
+  <p class="fb" id="fb"></p>
+  <div class="nav"><button id="back">Back</button><span class="count" id="count">1 / 4</span><button id="next">Next</button></div>
+  <div class="spec" id="spec"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {cyan:css('--cyan'),pink:css('--pink'),gold:css('--gold'),violet:css('--violet'),mag:css('--magenta'),ink:css('--ink'),ink2:css('--ink2'),line:css('--line'),bg:css('--bg')};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- lessons: what the Teacher writes (spec) + beats ----------
+const L = {
+  vec:{title:'Vectors',sub:'Scale two arrows. Add them.',scene:'canvas',
+    beats:['Two arrows: u and v.','Scale them. a stretches u, b stretches v.','Add them: put bv on the tip of au. The gold arrow goes from start to finish.','Predict: choose a and b so that w lands on the ring. Then check.'],
+    spec:'{"template": <b>"vector_sum"</b>,\n "u": [2, 0.33], "v": [-0.62, 1.6],\n "sliders": ["a", "b"],\n "predict": {"target": [2.69, 1.3]}}\n\nPython computes au, bv and w, and the a, b that reach the target.'},
+  sad:{title:'Partial derivatives',sub:'Slice a saddle.',scene:'canvas',
+    beats:['Here is a surface. Drag it to turn it. It rises one way and falls the other: a saddle.','Hold y fixed. Slice.','The cut is a curve. Its slope along x is the partial derivative. Move the point.','Predict: where along the slice is the slope zero? Move the point there, then check.'],
+    spec:'{"template": <b>"surface_slice"</b>,\n "z": "(x**2 - y**2)/2", "hold": "y",\n "drag": "x",\n "predict": {"ask": "slope is zero"}}\n\nPython (SymPy) computes the surface, each slice and the slope at every x.'},
+  his:{title:'One shot, a world war',sub:'Follow the causes.',scene:'svg',
+    beats:['Five events, in order. Each one is a fact you can check.','Links show causes. The alliances tied the great powers to each side.','What if the alliances had not existed? Remove them and see what is left.','Predict: which event shows it had become more than a local war? Tap it.'],
+    spec:'{"template": <b>"timeline_causes"</b>,\n "events": ["Triple Alliance 1882", "Triple Entente 1907",\n            "Archduke shot 28 Jun 1914", "Austria-Hungary v Serbia 28 Jul 1914",\n            "Great powers join 1-4 Aug 1914"],\n "links": [[0,4], [1,4], [2,3], [3,4]],\n "toggle": {"remove": [0, 1]},\n "predict": {"tap": 4}}\n\nNo checker for history: facts come from the lesson source and are marked unchecked.'},
+  eng:{title:'Build an argument',sub:'Claim. Evidence. Reasoning.',scene:'text',
+    beats:['Read the paragraph. What is it trying to do?','Every argument starts with a claim: what the writer wants you to believe.','Evidence backs the claim. Reasoning explains why the evidence matters.','Predict: which sentence is the evidence? Tap it.'],
+    spec:'{"template": <b>"text_roles"</b>,\n "sentences": 4,\n "roles": {"claim": [0], "evidence": [1], "reasoning": [2]},\n "predict": {"tap": "evidence"}}\n\nThe text is the student\'s own or the lesson source. Roles are checked against it.'}
+};
+
+const S = {les:'sad',beat:0,done:false,pick:null,off:false,
+  a:1,b:1,yaw:-0.65,pitch:0.42,y0:0,x0:1.2,t:1};
+
+// ---------- canvas setup ----------
+const cv = $('cv'), ctx = cv.getContext('2d');
+function sizeCanvas(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(cv.width/680,0,0,cv.height/400,0,0)}
+function seg(a,b,col,w,alpha=1,dash){ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';if(dash)ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.restore()}
+function arrow(a,b,col,w=3,alpha=1){const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<2)return;const ux=dx/L,uy=dy/L,h=Math.min(14,L*.4);
+  seg(a,[b[0]-ux*h*.7,b[1]-uy*h*.7],col,w,alpha);ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(b[0],b[1]);
+  ctx.lineTo(b[0]-ux*h-uy*h*.45,b[1]-uy*h+ux*h*.45);ctx.lineTo(b[0]-ux*h+uy*h*.45,b[1]-uy*h-ux*h*.45);ctx.closePath();ctx.fill();ctx.restore()}
+function label(t,p,col,size=20,font='serif',align='center'){ctx.save();ctx.fillStyle=col;ctx.font=`${font==='mono'?'':'bold '}${size}px ${font==='mono'?css('--mono'):css('--serif')}`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(t,p[0],p[1]);ctx.restore()}
+
+// ---------- vectors ----------
+const U=[2,0.33],V=[-0.62,1.6],TGT=[1.5*U[0]+0.5*V[0],1.5*U[1]+0.5*V[1]];
+const VO=[230,300],VS=82;const vp=p=>[VO[0]+p[0]*VS,VO[1]-p[1]*VS];
+function drawVec(){
+  ctx.clearRect(0,0,680,400);
+  for(let i=-3;i<=6;i++){seg(vp([i,-1.2]),vp([i,3.6]),C.line,1)}
+  for(let j=-1;j<=3;j++){seg(vp([-2.8,j]),vp([5.4,j]),C.line,1)}
+  seg(vp([-2.8,0]),vp([5.4,0]),'#3a4052',1.2);seg(vp([0,-1.2]),vp([0,3.6]),'#3a4052',1.2);
+  const t=S.t, a=S.beat>=1?S.a:1, b=S.beat>=1?S.b:1;
+  const au=[a*U[0],a*U[1]], bv=[b*V[0],b*V[1]], w=[au[0]+bv[0],au[1]+bv[1]];
+  if(S.beat===3){const p=vp(TGT);ctx.save();ctx.strokeStyle=C.ink2;ctx.lineWidth=1.5;ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(p[0],p[1],11,0,7);ctx.stroke();ctx.restore()}
+  if(S.beat<2){
+    arrow(vp([0,0]),vp(au),C.cyan,3);arrow(vp([0,0]),vp(bv),C.pink,3);
+    label(S.beat?'au':'u',vp([au[0]*1.08+.1,au[1]-.25]),C.cyan,20);label(S.beat?'bv':'v',vp([bv[0]-.3,bv[1]*1.04]),C.pink,20);
+  } else {
+    const k=t;const shift=[bv[0]*1,bv[1]*1];
+    ctx.save();ctx.fillStyle='rgba(98,217,227,0.05)';ctx.beginPath();[[0,0],au,w,bv].map(vp).forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.fill();ctx.restore();
+    seg(vp([0,0]),vp(bv),C.pink,1.3,.7,[5,6]);seg(vp(bv),vp(w),C.cyan,1.3,.7,[5,6]);
+    arrow(vp([0,0]),vp(au),C.cyan,3);
+    const start=[au[0]*k+0*(1-k),au[1]*k];arrow(vp(start),vp([start[0]+shift[0],start[1]+shift[1]]),C.pink,3);
+    if(k>.6)arrow(vp([0,0]),vp(w),C.gold,3.2,Math.min(1,(k-.6)/.4));
+    if(k>.9)label('w',vp([w[0]+.08,w[1]+.28]),C.gold,22);
+  }
+  read([[`a = ${S.a.toFixed(2)}`,C.cyan],[`b = ${S.b.toFixed(2)}`,C.pink]],S.beat>=1);
+}
+
+// ---------- saddle ----------
+const f=(x,y)=>(x*x-y*y)/2;
+function P3(x,y,z){const cy=Math.cos(S.yaw),sy=Math.sin(S.yaw),xr=x*cy-y*sy,yr=x*sy+y*cy,cp=Math.cos(S.pitch),sp=Math.sin(S.pitch);
+  const s=86;return [340+s*xr,205-s*(z*cp*.62+yr*sp),yr]}
+function drawSad(){
+  ctx.clearRect(0,0,680,400);
+  const N=2,st=.2;let segs=[];
+  for(let a=-N;a<=N+1e-9;a+=.25){for(let b=-N;b<N-1e-9;b+=st){
+    segs.push([P3(b,a,f(b,a)),P3(b+st,a,f(b+st,a))]);segs.push([P3(a,b,f(a,b)),P3(a,b+st,f(a,b+st))])}}
+  segs.forEach(([p,q])=>{const d=(p[2]+q[2])/2;seg(p,q,C.cyan,1,.18+.42*(1-(d+2.8)/5.6))});
+  const t=S.t;
+  if(S.beat>=1){const y0=S.y0,k=S.beat===1?t:1;
+    const quad=[P3(-2.3,y0,-2.2),P3(2.3,y0,-2.2),P3(2.3,y0,2.3),P3(-2.3,y0,2.3)];
+    ctx.save();ctx.globalAlpha=k;ctx.fillStyle='rgba(196,90,154,0.16)';ctx.strokeStyle='rgba(238,127,176,0.55)';ctx.lineWidth=1;ctx.beginPath();quad.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+    ctx.save();ctx.strokeStyle=C.pink;ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();const end=-2+4*k;
+    for(let x=-2;x<=end+1e-9;x+=.05){const p=P3(x,y0,f(x,y0));x===-2?ctx.moveTo(p[0],p[1]):ctx.lineTo(p[0],p[1])}ctx.stroke();ctx.restore()}
+  if(S.beat>=2){const x0=S.x0,y0=S.y0,z0=f(x0,y0),d=.65;
+    seg(P3(x0-d,y0,z0-d*x0),P3(x0+d,y0,z0+d*x0),C.gold,2.6);
+    const p=P3(x0,y0,z0);ctx.save();ctx.fillStyle=C.gold;ctx.strokeStyle=C.bg;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],6,0,7);ctx.fill();ctx.stroke();ctx.restore();
+    const hide=S.beat===3&&!S.done;read([[`slice slope = ${hide?'?':(x0>=0?' ':'')+x0.toFixed(2)}`,C.gold]],true)}
+  else read([],false);
+}
+
+// ---------- history ----------
+const EV=[{x:92,ly:118,l:'Triple Alliance',d:'1882'},{x:208,ly:82,l:'Triple Entente',d:'1907'},{x:352,ly:118,l:'Archduke shot',d:'28 Jun 1914'},{x:472,ly:82,l:'Austria-Hungary v Serbia',d:'28 Jul 1914'},{x:592,ly:118,l:'Great powers join',d:'1–4 Aug 1914'}];
+const LK=[[0,4],[1,4],[2,3],[3,4]];
+function drawHis(){
+  const off=i=>S.off&&i<2;let h=`<line x1="40" y1="170" x2="640" y2="170" stroke="${C.line}" stroke-width="1.5"/>`;
+  if(S.beat>=1)LK.forEach(([a,b])=>{if(off(a))return;const x1=EV[a].x,x2=EV[b].x,m=(x1+x2)/2,dep=232+Math.min(120,(x2-x1)*.26);
+    h+=`<path d="M${x1} 212 Q${m} ${dep+30} ${x2} 212" fill="none" stroke="${C.violet}" stroke-width="1.6" opacity=".85" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${S.beat===1?1-S.t:0}"/><circle cx="${x2}" cy="212" r="3.5" fill="${C.violet}"/>`});
+  EV.forEach((e,i)=>{const lone=S.off&&i===4,pk=S.beat===3&&S.pick===i,col=pk?(i===4?C.cyan:C.pink):C.bg;
+    h+=`<g data-i="${i}" style="opacity:${off(i)?.18:1};transition:opacity .5s;cursor:${S.beat===3?'pointer':'default'}"><rect x="${e.x-62}" y="${e.ly-26}" width="124" height="${200-e.ly}" fill="transparent"/>
+    <circle cx="${e.x}" cy="170" r="9" fill="${col}" stroke="${C.ink}" stroke-width="1.6" ${lone?'stroke-dasharray="3 3"':''}/>
+    <text x="${e.x}" y="${e.ly}" text-anchor="middle" font-family="${css('--serif')}" font-size="17" fill="${C.ink}">${lone?'A local war only?':e.l}</text>
+    <text x="${e.x}" y="196" text-anchor="middle" font-family="${css('--mono')}" font-size="13" fill="${C.ink2}">${e.d}</text></g>`});
+  $('hs').innerHTML='<g transform="translate(0,55)">'+h+'</g>';read([],false);
+}
+
+// ---------- english ----------
+const SEN=['Schools should start later in the morning.','In a survey of our year group, 7 in 10 students said they feel sleepy in first period.','If students are half asleep, they cannot take in what is taught, so an early start wastes the first lesson.','A later bell is a cheap way to help everyone learn.'];
+const ROLE=[['Claim',C.violet],['Evidence',C.cyan],['Reasoning',C.gold]];
+function drawEng(){const tx=$('tx');const picking=S.beat===3&&!S.done;tx.className='tx'+(picking?' pick':'');
+  tx.innerHTML='<p>'+SEN.map((s,i)=>{const r=ROLE[i];const show=r&&(S.beat===2||(S.beat===1&&i===0)||(S.beat===3&&S.done&&i===1));
+    const pk=S.beat===3&&S.pick===i&&!S.done;const col=show?r[1]:pk?C.pink:'';
+    const st=col?`color:${col};text-decoration-color:${col}`:'';
+    return `<span class="sn" data-i="${i}" style="${st}">${show?`<span class="tag">${r[0].toUpperCase()}</span>`:''}${s}</span>`}).join(' ')+'</p>';read([],false)}
+
+// ---------- shared ----------
+function read(items,on){$('read').innerHTML=on?items.map(([t,c])=>`<span style="color:${c}">${t}</span>`).join(''):''}
+function tex(src){try{return katex.renderToString(src,{throwOnError:false})}catch(e){return src}}
+function formula(){const b=S.beat,el=$('formula');let h='';
+  if(S.les==='vec'&&b>=1)h=tex(String.raw`\mathbf{w} = a\,\mathbf{u} + b\,\mathbf{v}`);
+  if(S.les==='sad')h=tex(String.raw`z = \frac{x^2 - y^2}{2}`)+(S.done?`<span>${tex(String.raw`\frac{\partial z}{\partial x} = x`)}</span>`:'');
+  el.innerHTML=h}
+function draw(){if(S.les==='vec')drawVec();else if(S.les==='sad')drawSad();else if(S.les==='his')drawHis();else drawEng()}
+function slider(id,lab,min,max,step,val,ac){return `<label style="--ac:${ac}">${lab}<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`}
+function controls(){const b=S.beat;let h='';
+  if(S.les==='vec'&&b>=1){h+=slider('sa','a',-1,2.5,.01,S.a,C.cyan)+slider('sb','b',-1,2.5,.01,S.b,C.pink);if(b===3)h+='<button id="chk">Check</button>'}
+  if(S.les==='sad'){if(b>=1)h+=slider('sy','hold y at',-1.5,1.5,.05,S.y0,C.pink);if(b>=2)h+=slider('sx','point x',-2,2,.05,S.x0,C.gold);if(b===3)h+='<button id="chk">Check</button>'}
+  if(S.les==='his'&&b===2)h+=`<button id="tog">${S.off?'Put the alliances back':'Remove the alliances'}</button>`;
+  $('ctl').innerHTML=h;
+  const on=(id,k)=>{const e=$(id);if(e)e.oninput=()=>{S[k]=+e.value;draw()}};on('sa','a');on('sb','b');on('sy','y0');on('sx','x0');
+  if($('chk'))$('chk').onclick=check;
+  if($('tog'))$('tog').onclick=()=>{S.off=!S.off;fb(S.off?'Without the alliances, nothing ties the other powers to Austria-Hungary or Serbia.':'','note');controls();drawHis()}}
+function fb(t,k){const e=$('fb');e.textContent=t;e.className='fb '+(k||'')}
+function check(){S.done=true;
+  if(S.les==='vec'){const w=[S.a*U[0]+S.b*V[0],S.a*U[1]+S.b*V[1]],d=Math.hypot(w[0]-TGT[0],w[1]-TGT[1]);
+    d<.15?fb('Yes. a = 1.5 and b = 0.5 land w on the ring: any point on the plane is some mix of u and v.','ok'):fb(`Not quite: w is ${d.toFixed(2)} away. The ring needs a = 1.50 and b = 0.50.`,'no')}
+  if(S.les==='sad'){Math.abs(S.x0)<.15?fb('Yes. At x = 0 the slice bottoms out, so its slope is 0, whatever y you hold.','ok'):fb(`Not quite: at x = ${S.x0.toFixed(2)} the slope is ${S.x0.toFixed(2)}. It is zero at x = 0, the bottom of the slice.`,'no')}
+  formula();draw()}
+function animate(){if(reduce){S.t=1;draw();return}S.t=0;const t0=performance.now();
+  const step=now=>{const p=Math.min(1,(now-t0)/900);S.t=1-Math.pow(1-p,3);draw();if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+function render(){const l=L[S.les];$('ttl').textContent=l.title;$('sub').textContent=l.sub;$('line').textContent=l.beats[S.beat];
+  $('count').textContent=`${S.beat+1} / ${l.beats.length}`;$('next').textContent=S.beat===3?'Start again':'Next';$('back').style.visibility=S.beat?'visible':'hidden';
+  $('spec').innerHTML=l.spec;$('cv').style.display=l.scene==='canvas'?'block':'none';$('hs').style.display=l.scene==='svg'?'block':'none';$('tx').style.display=l.scene==='text'?'flex':'none';
+  if(l.scene==='canvas')sizeCanvas();controls();formula();animate()}
+function reset(){S.done=false;S.pick=null;S.off=false;fb('')}
+
+$('bar').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;S.les=b.dataset.s;S.beat=0;reset();
+  document.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+$('specb').onclick=()=>{const on=$('spec').classList.toggle('on');$('specb').setAttribute('aria-pressed',on)};
+$('next').onclick=()=>{S.beat=S.beat===3?0:S.beat+1;reset();render()};
+$('back').onclick=()=>{if(S.beat>0){S.beat--;reset();render()}};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('back').click()});
+$('hs').onclick=e=>{if(S.beat!==3)return;const g=e.target.closest('[data-i]');if(!g)return;S.pick=+g.dataset.i;
+  S.pick===4?(S.done=true,fb('Yes. Between 1 and 4 August, Germany, Russia, France and Britain were at war: a quarrel between two countries had become a European war.','ok')):fb('Not this one. Look for the moment other countries came in.','no');drawHis()};
+$('tx').onclick=e=>{if(S.beat!==3||S.done)return;const s=e.target.closest('[data-i]');if(!s)return;S.pick=+s.dataset.i;
+  if(S.pick===1){S.done=true;fb('Yes. The survey is the evidence: something you can point to. The next sentence is the reasoning that ties it to the claim.','ok')}else fb('Not this one. Evidence is something you can point to, like a number or a quote.','no');drawEng()};
+// drag to turn the saddle
+let drag=null;cv.addEventListener('pointerdown',e=>{if(S.les!=='sad')return;drag=[e.clientX,e.clientY];cv.classList.add('drag');cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;S.yaw+=(e.clientX-drag[0])*.008;S.pitch=Math.max(.08,Math.min(1.2,S.pitch+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY];draw()});
+cv.addEventListener('pointerup',()=>{drag=null;cv.classList.remove('drag')});
+addEventListener('resize',()=>{if(L[S.les].scene==='canvas'){sizeCanvas();draw()}});
+addEventListener('load',()=>document.fonts.ready.then(render));
+</script>
+</body>
+</html>
